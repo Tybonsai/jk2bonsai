@@ -3647,9 +3647,11 @@ shader_t *R_FindShader( const char *name, const int *lightmapIndex, const byte *
 	if ( !shaderText && !Q_stricmpn( strippedName, "saberrgb/", 9 ) ) {
 		shaderText = R_SaberStyle_ShaderText( strippedName );	// a saber blade in any colour (tr_saberstyle.cpp)
 	}
+#ifndef DEDICATED
 	if ( !shaderText && !Q_stricmpn( strippedName, "saberfield/", 11 ) ) {
-		shaderText = R_BloomField_ShaderText( strippedName );	// the hot-core blade's light (tr_bloom.cpp)
+		shaderText = R_BloomField_ShaderText( strippedName );	// the hot-core blade's light (tr_bloom.cpp, not in the server)
 	}
+#endif
 	if ( shaderText ) {
 		// enable this when building a pak file to get a global list
 		// of all explicit shaders
