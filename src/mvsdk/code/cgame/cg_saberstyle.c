@@ -56,6 +56,8 @@
 #define MAX_STYLE_FADE_STEPS	32
 
 #define STYLE_SHEET_STEP_DEG	2.5f		// the sheet is a fan of flat segments
+#define STYLE_FILL_FULL			0.25f		// the wedge between the blade's halves, at the tip, in fin radii:
+#define STYLE_FILL_END			1.0f		// filled with the core's light up to the first, none from the second
 #define STYLE_SHEET_SEGMENTS	48			// at most
 #define STYLE_BLOOM_STEP_DEG	1.5f		// widest bloom strip spacing before the next strip-count tier
 
@@ -287,6 +289,7 @@ static void Style_RegisterSet( int c, const char *prefix ) {
 void CG_SaberStyle_Register( void ) {
 	int c;
 
+	CG_SaberField_Register();		// the hot-core blade (cg_saberStyle 2, cg_saberfield.c)
 	styleRegistered = qfalse;
 	styleNumCustom = 0;
 	memset( styleBlades, 0, sizeof( styleBlades ) );
@@ -303,9 +306,10 @@ void CG_SaberStyle_Register( void ) {
 	}
 }
 
-// Whether blades are drawn in this style: it is chosen (cg_saberStyle) and a package brought it.
+// Whether blades are drawn in a style of this file's: the hot-core blade (cg_saberStyle 2, where the
+// engine draws it), or this one: it is chosen (cg_saberStyle 1, or 2 elsewhere) and a package brought it.
 qboolean CG_SaberStyle_Active( void ) {
-	return (qboolean)( cg_saberStyle.integer && styleRegistered );
+	return (qboolean)( CG_SaberField_Active() || ( cg_saberStyle.integer && styleRegistered ) );
 }
 
 /*
@@ -596,9 +600,14 @@ void CG_SaberStyle_Blade( int clientNum, int bladeNum, vec3_t base, vec3_t dir, 
 	vec3_t		tip, prevTip, motion, d, d1, x, x1, n, p0, p1, p2, p3, mid, view, side, e, fn, q0, q3, meshBase;
 	polyVert_t	v[4];
 	float		radius, margin, phi, angle, dt, m, fade, h, step, glow, sx, ar, sheet, trim, a, hext, text, t0, t1, crowd, sn;
+	float		fill, wedge;
 	int			tier, ci, gi, i, j, k, segs, bt, bl, edge, st, sf, engineBloom, pass;
 	float		strength;
 
+	if ( CG_SaberField_Active() ) {
+		CG_SaberField_Blade( clientNum, bladeNum, base, dir, length, color, rgb );
+		return;
+	}
 	if ( !styleRegistered || length < 0.5f || clientNum < 0 || clientNum >= MAX_CLIENTS ) {
 		return;
 	}
@@ -668,6 +677,21 @@ void CG_SaberStyle_Blade( int clientNum, int bladeNum, vec3_t base, vec3_t dir, 
 
 	radius = style.finRadius * SABER_LENGTH_MAX;		// half-fin radius
 	margin = style.bloomMargin * SABER_LENGTH_MAX;		// bloom strip half width
+
+	// The front fins point ahead of the swing and the back ones behind it, on the two edges of the
+	// fan. Between the edges there was only the sheet, lighter than the core and not drawn at all
+	// below half a degree: a dark wedge down the middle of a blade that sways or turns slowly. A small
+	// fan is filled with the core's own light instead (fill), which fades out as the wedge at the tip
+	// grows from STYLE_FILL_FULL to STYLE_FILL_END fin radii; the sheet fades in as it goes.
+	fill = 0.0f;
+	if ( phi > 0.0f ) {
+		wedge = length * (float)tan( DEG2RAD( phi ) ) / radius;
+		if ( wedge <= STYLE_FILL_FULL ) {
+			fill = 1.0f;
+		} else if ( wedge < STYLE_FILL_END ) {
+			fill = ( STYLE_FILL_END - wedge ) / ( STYLE_FILL_END - STYLE_FILL_FULL );
+		}
+	}
 	m = Style_Flicker();
 	tier = 0;
 	for ( i = 1; i < style.numTiers; i++ ) {
@@ -693,7 +717,7 @@ void CG_SaberStyle_Blade( int clientNum, int bladeNum, vec3_t base, vec3_t dir, 
 
 	// --- swing-plane sheet: the blade's core swept over the fan ---
 	styleGain = style.fadeGain[gi][0];
-	if ( phi > 0.5f && ( cg_saberStyleParts.integer & 1 ) ) {
+	if ( phi > 0.5f && fill < 0.996f && ( cg_saberStyleParts.integer & 1 ) ) {
 		segs = (int)ceil( phi / STYLE_SHEET_STEP_DEG );
 		if ( segs > STYLE_SHEET_SEGMENTS ) {
 			segs = STYLE_SHEET_SEGMENTS;
@@ -703,10 +727,10 @@ void CG_SaberStyle_Blade( int clientNum, int bladeNum, vec3_t base, vec3_t dir, 
 			Style_FanDir( b, phi * ( k + 1 ) / segs, d1, x1 );
 			VectorMA( base, length, d1, p2 );
 			VectorMA( base, length, d, p3 );
-			Style_SetVert( &v[0], base, 0.5f, 1, Style_Fresnel( b->swingY, base ) );
-			Style_SetVert( &v[1], base, 0.5f, 1, Style_Fresnel( b->swingY, base ) );
-			Style_SetVert( &v[2], p2, 0.5f, 0, Style_Fresnel( b->swingY, p2 ) );
-			Style_SetVert( &v[3], p3, 0.5f, 0, Style_Fresnel( b->swingY, p3 ) );
+			Style_SetVert( &v[0], base, 0.5f, 1, ( 1.0f - fill ) * Style_Fresnel( b->swingY, base ) );
+			Style_SetVert( &v[1], base, 0.5f, 1, ( 1.0f - fill ) * Style_Fresnel( b->swingY, base ) );
+			Style_SetVert( &v[2], p2, 0.5f, 0, ( 1.0f - fill ) * Style_Fresnel( b->swingY, p2 ) );
+			Style_SetVert( &v[3], p3, 0.5f, 0, ( 1.0f - fill ) * Style_Fresnel( b->swingY, p3 ) );
 			if ( engineBloom ) {
 				Style_EmitQuad( styleEmitSheetShader[ci][tier], v );	// the engine renders it in HDR
 			} else {
@@ -740,6 +764,20 @@ void CG_SaberStyle_Blade( int clientNum, int bladeNum, vec3_t base, vec3_t dir, 
 				Style_EmitQuad( styleEmitFinShader[ci][tier], v );
 			} else {
 				Style_AddQuad( styleFinShader[ci][tier], v );
+			}
+			if ( j == 0 && fill > 0.004f ) {
+				// the wedge to the back fins' edge: this fin's light on the axis (s = 0.5), across the fan
+				Style_FanDir( b, phi, d1, x1 );
+				VectorMA( base, length, d1, q3 );
+				Style_SetVert( &v[0], base, 0.5f, 1, fill * Style_Fresnel( fn, base ) );
+				Style_SetVert( &v[1], base, 0.5f, 1, fill * Style_Fresnel( fn, base ) );
+				Style_SetVert( &v[2], q3, 0.5f, 0, fill * Style_Fresnel( fn, q3 ) );
+				Style_SetVert( &v[3], tip, 0.5f, 0, fill * Style_Fresnel( fn, tip ) );
+				if ( engineBloom ) {
+					Style_EmitQuad( styleEmitFinShader[ci][tier], v );
+				} else {
+					Style_AddQuad( styleFinShader[ci][tier], v );
+				}
 			}
 		}
 	}

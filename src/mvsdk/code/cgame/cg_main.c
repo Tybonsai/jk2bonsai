@@ -517,6 +517,7 @@ vmCvar_t	cg_aimBlend;
 vmCvar_t	cg_saberStyleDebug;
 vmCvar_t	cg_saberStyleParts;
 vmCvar_t	cg_engineBloom;
+vmCvar_t	cg_engineBloomField;
 vmCvar_t	cg_saberBloom;
 vmCvar_t	cg_engineSaberRGB;
 vmCvar_t	cg_saberRGB;
@@ -711,6 +712,7 @@ static cvarTable_t cvarTable[] = { // bk001129
 	{ &cg_saberStyleDebug, "cg_saberStyleDebug", "0", 0 },
 	{ &cg_saberStyleParts, "cg_saberStyleParts", "11", 0 },	// 1 sheet, 2 fins, 4 cross discs (off: they read as knobs of light), 8 bloom
 	{ &cg_engineBloom, "r_bloom", "0", 0 },	// an engine with HDR bloom sets this; otherwise it stays 0
+	{ &cg_engineBloomField, "r_bloomField", "0", 0 },	// and this when it draws light computed from a distance (the hot-core blade)
 	{ &cg_saberBloom, "cg_saberBloom", "0", CVAR_ARCHIVE },	// saber style: 0 glow baked into the textures, 1 the engine's HDR bloom
 	// a blade in a colour of the player's own (userinfo color2 "x<rrggbb>"): the renderer makes its textures
 	// (tr_saberstyle.cpp), and says so here; another engine leaves this 0 and the nearest of the six is drawn.

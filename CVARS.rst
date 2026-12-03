@@ -86,7 +86,7 @@ Client-Side
 -----------
 
 :Name: cg_saberStyle
-:Values: "0", "1"
+:Values: "0", "1", "2"
 :Default: "1"
 :Description:
    | 0: JK2's own lightsaber blade
@@ -94,6 +94,14 @@ Client-Side
      sheet, fins that give it body from every side, cross discs and
      glow) in ``gfx/effects/sabers/style/``. Without such a package:
      JK2's own
+   | 2: The hot-core blade: a flat white-hot core with a clean edge
+     into a soft glow of the blade's colour, drawn as light for the
+     HDR bloom pass. A swing sweeps the blade's whole shape from
+     where it was a frame before, joined frame to frame into one
+     arc, its older part fading through the colour for fast swings;
+     the blade flickers a little. Needs ``r_bloom`` and
+     ``r_bloomField``; without them: as 1. Settings > Graphics >
+     Saber Glow: Hot Core
 
 ..
 
@@ -106,8 +114,9 @@ Client-Side
    | 0: Baked into the blade's textures. ``cg_saberGlow`` scales it
    | 1: The engine's HDR bloom (``r_bloom``)
 
-   The menu sets it together with ``r_dynamicGlow`` as one choice
-   (Saber Glow: Baked, Dynamic, HDR Bloom).
+   The menu sets it together with ``r_dynamicGlow`` and
+   ``cg_saberStyle`` as one choice (Saber Glow: Baked, Dynamic,
+   HDR Bloom, Hot Core).
 
 ..
 
@@ -435,7 +444,7 @@ Client-Side
 :Description:
    Enable / Disable dynamic glow effect. In the menus it is the Dynamic
    choice of Settings > Graphics > Saber Glow, which turns it off for
-   the other two (Baked, HDR Bloom).
+   the other three (Baked, HDR Bloom, Hot Core).
 
 ..
 
@@ -491,6 +500,27 @@ Client-Side
 
    The saber style (``cg_saberStyle``) uses it only in its HDR Bloom style
    (``cg_saberBloom 1``, Settings > Graphics > Saber Glow: HDR Bloom).
+
+..
+
+:Name: r_bloomField
+:Values: "0", "1"
+:Default: "1" (read only)
+:Description:
+   Says that this renderer draws light sources computed from a
+   distance (shader stage keyword ``bloomField``): the hot-core blade
+   (``cg_saberStyle 2``). 0 when the graphics driver lacks what they
+   need (the max blend equation, the shaders).
+
+   A ``bloomField core|glow <gain> <shape> <floor> <fade>
+   <bloom gain>`` stage is drawn only in the bloom pass. Its texture
+   coordinates are the distance from a centre line in units of a
+   radius; a core is flat to ``1 - shape`` and gone at 1, a glow
+   falls by e every ``shape``. The vertex colour is the hue (its
+   largest channel the flicker), alpha a fade. Pieces are blended
+   with max, so overlapping pieces make one shape. The shaders
+   ``saberfield/core`` and ``saberfield/glow`` are made by the
+   renderer when no file has them.
 
 ..
 

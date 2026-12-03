@@ -1225,10 +1225,10 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 			// draw
 			//
 			if ( g_bRenderBloomObjects )
-				RB_BloomBeginDecode();	// bloomOnly textures are sqrt-encoded HDR emission
+				RB_BloomBeginDecode( pStage );	// bloomOnly textures are sqrt-encoded HDR emission; bloomField stages compute it
 			R_DrawElements( input->numIndexes, input->indexes );
 			if ( g_bRenderBloomObjects )
-				RB_BloomEndDecode();
+				RB_BloomEndDecode( pStage );
 		}
 	}
 }

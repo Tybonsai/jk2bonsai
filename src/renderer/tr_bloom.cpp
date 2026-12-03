@@ -18,6 +18,19 @@
 //
 // Needs OpenGL 2.0 shaders and framebuffer objects (GL 3.0 or ARB/EXT_framebuffer_object). Without
 // them r_bloom is forced to 0 and nothing changes.
+//
+// bloomField stages (the hot-core blade, cgame's cg_saberfield.c) are light sources computed from a
+// distance rather than read from a texture. Their texture coordinates are the distance from the
+// source's centre line in units of its radius; the stage turns that into a flat core with a short soft
+// edge (core) or an exponential fall-off (glow), coloured by the vertex colour (a hue whose largest
+// channel is the flicker). They are drawn with a max blend: every profile falls with the distance, so
+// the most of the pieces at a pixel is the profile of the nearest piece, and a blade, its swing and
+// their glow drawn as overlapping pieces add up to one shape with no seams. With such sources in the
+// view the composite is a variant of its own: the light and its bloom (at the gain the stage asks for)
+// are added to the scene before a filmic curve of their own (Hejl and Burgess-Dawson's published
+// approximation, a stronger shoulder and a weaker toe than T: the white-hot core clips, the glow
+// keeps its colour, and a dim glow adds little over a lit background), and the result is lerped to
+// white by the core's coverage (alpha).
 
 #include "tr_local.h"
 #include <chrono>
@@ -36,6 +49,7 @@ cvar_t	*r_bloomProfile;
 cvar_t	*r_bloomBlit;
 cvar_t	*r_sceneFbo;
 cvar_t	*r_bloomInPlace;
+cvar_t	*r_bloomField;
 
 bool	g_bRenderBloomObjects = false;
 
@@ -60,6 +74,8 @@ static PFNGLUNIFORM1IPROC					b_glUniform1i;
 static PFNGLUNIFORM1FPROC					b_glUniform1f;
 static PFNGLUNIFORM2FPROC					b_glUniform2f;
 static PFNGLUNIFORMMATRIX3FVPROC			b_glUniformMatrix3fv;
+static PFNGLUNIFORM4FPROC					b_glUniform4f;
+static PFNGLBLENDEQUATIONPROC				b_glBlendEquation;
 static PFNGLGENFRAMEBUFFERSPROC				b_glGenFramebuffers;
 static PFNGLBINDFRAMEBUFFERPROC				b_glBindFramebuffer;
 static PFNGLFRAMEBUFFERTEXTURE2DPROC		b_glFramebufferTexture2D;
@@ -80,6 +96,7 @@ typedef struct {
 	GLuint	emitSceneFbo, emitSceneDepth;	// emission buffer on the scene framebuffer's depth
 	GLuint	progCompositeRect;	// composite reading the scene framebuffer in place
 	GLuint	progDown, progBlur, progComposite, progShow, progDecode;
+	GLuint	progField, progCompositeField, progCompositeRectField;	// bloomField sources (0: not available)
 	int		frameUsed;			// last frame the pass ran (bloominfo)
 	int		surfaces;			// bloom surfaces in the last pass
 	int		rects, rectPixels;	// work rectangles of the last pass and their total area
@@ -292,6 +309,38 @@ static const char *fsDecode =
 	"varying vec4 col;\n"
 	"void main() { vec4 t = texture2D( tex, uv ); gl_FragColor = vec4( t.rgb * t.rgb * emitScale * col.rgb, t.a * col.a ); }\n";
 
+// bloomField stages: the light from a distance (uv, in radii). col: the hue with its largest channel at
+// the flicker / shimmerMax, alpha the fade. A core is flat to 1 - edge radii and gone at 1; its strength
+// eases from gain down to gain x fadeLevel as the fade goes to 0 (white-hot to coloured); alpha is its
+// coverage, which the composite lerps to white. A glow is gain x exp( -(x - 1) / falloff ) outside 1;
+// its alpha only marks the pixel as drawn. Weak channels are lifted to the colour floor. The light is
+// written as it is: the field composite puts it through its own display curve. A distance that is not
+// a number (a sliver of a piece, edge on) draws nothing.
+static const char *fsField =
+	"#version 120\n"
+	"uniform vec4 field;\n"			// gain, shape (core: edge softness; glow: falloff), colour floor, fade level
+	"uniform vec2 kind;\n"				// 1 core, 2 glow; shimmerMax
+	"varying vec2 uv;\n"
+	"varying vec4 col;\n"
+	"void main() {\n"
+	"	float top = max( col.r, max( col.g, col.b ) );\n"
+	"	float x = length( uv );\n"
+	"	if ( !( x < 1e6 ) || top < 1e-4 ) discard;\n"
+	"	float w = col.a;\n"
+	"	float level, cover;\n"
+	"	if ( kind.x < 1.5 ) {\n"
+	"		float p = 1.0 - smoothstep( 1.0 - field.y, 1.0, x );\n"
+	"		level = p * w * pow( max( field.w, 1e-6 ), 1.0 - w );\n"
+	"		cover = p * smoothstep( 0.4, 1.0, w );\n"
+	"	} else {\n"
+	"		level = exp( -max( x - 1.0, 0.0 ) / field.y ) * w;\n"
+	"		cover = 0.0;\n"
+	"	}\n"
+	"	if ( !( level > 0.0 ) ) discard;\n"
+	"	vec3 v = max( col.rgb / top, field.z ) * ( field.x * top * kind.y * level );\n"
+	"	gl_FragColor = vec4( min( v, 60000.0 ), max( cover, 0.004 ) );\n"
+	"}\n";
+
 // r_bloomDebug: show a buffer (HDR, scaled) through the same tonemapper
 static const char *fsShow =
 	"#version 120\n"
@@ -325,6 +374,7 @@ static qboolean LoadGL( void ) {
 	LOADGL( b_glUniform1f, "glUniform1f" );
 	LOADGL( b_glUniform2f, "glUniform2f" );
 	LOADGL( b_glUniformMatrix3fv, "glUniformMatrix3fv" );
+	LOADGL( b_glUniform4f, "glUniform4f" );
 	LOADGL( b_glGenFramebuffers, "glGenFramebuffers" );
 	LOADGL( b_glBindFramebuffer, "glBindFramebuffer" );
 	LOADGL( b_glFramebufferTexture2D, "glFramebufferTexture2D" );
@@ -608,6 +658,43 @@ static qboolean BloomInit( void ) {
 	bloom.progDecode = CompileProgram( "decode", vsDecode, fsDecode );
 	if ( !bloom.progDown || !bloom.progBlur || !bloom.progComposite || !bloom.progShow || !bloom.progDecode )
 		return qfalse;
+	{
+		// bloomField sources (optional: without them r_bloomField is 0 and the game draws another blade).
+		// Their composite leaves the scene under the core and lerps to white by the core's coverage,
+		// past the 0.004 every drawn pixel has.
+		static const char *white = "	d = mix( d, vec3( 1.0 ), clamp( ( e.a - 0.004 ) / 0.996, 0.0, 1.0 ) );\n"
+			"	gl_FragColor = vec4( pow( d / post.x, vec3( post.y ) ), 1.0 );\n";
+		static const char *curve =
+			"vec3 F( vec3 c ) { vec3 x = max( c - 0.004, 0.0 ); return ( x * ( 6.2 * x + 0.5 ) ) / ( x * ( 6.2 * x + 1.7 ) + 0.06 ); }\n"
+			"vec3 Finv( vec3 y ) {\n"
+			"	y = clamp( y, 0.0, 0.995 );\n"
+			"	vec3 a = 6.2 * ( y - 1.0 ), b = 1.7 * y - 0.5, c = 0.06 * y;\n"
+			"	return ( -b - sqrt( max( b * b - 4.0 * a * c, 0.0 ) ) ) / ( 2.0 * a ) + 0.004;\n"
+			"}\n"
+			"void main() {\n";
+		static char fsCompositeField[16384], fsCompositeRectField[16384];
+		Q_strncpyz( fsCompositeField, fsComposite, sizeof( fsCompositeField ) );
+		StrReplace( fsCompositeField, sizeof( fsCompositeField ), "void main() {\n", curve );
+		StrReplace( fsCompositeField, sizeof( fsCompositeField ), "	vec3 h = Tinv( s );\n", "	vec3 h = Finv( s );\n" );
+		StrReplace( fsCompositeField, sizeof( fsCompositeField ), "T( h * ( 1.0 - e.a ) + e.rgb + b ) - T( h )", "F( h + e.rgb + b ) - F( h )" );
+		StrReplace( fsCompositeField, sizeof( fsCompositeField ), "	gl_FragColor = vec4( pow( d / post.x, vec3( post.y ) ), 1.0 );\n", white );
+		Q_strncpyz( fsCompositeRectField, fsCompositeField, sizeof( fsCompositeRectField ) );
+		StrReplace( fsCompositeRectField, sizeof( fsCompositeRectField ), "#version 120\n", "#version 120\n#extension GL_ARB_texture_rectangle : enable\n" );
+		StrReplace( fsCompositeRectField, sizeof( fsCompositeRectField ), "uniform sampler2D scene;", "uniform sampler2DRect scene;" );
+		StrReplace( fsCompositeRectField, sizeof( fsCompositeRectField ), "texture2D( scene, uv )", "texture2DRect( scene, gl_FragCoord.xy )" );
+		b_glBlendEquation = (PFNGLBLENDEQUATIONPROC)WIN_GL_GetProcAddress( "glBlendEquation" );
+		if ( !b_glBlendEquation )
+			b_glBlendEquation = (PFNGLBLENDEQUATIONPROC)WIN_GL_GetProcAddress( "glBlendEquationEXT" );
+		if ( b_glBlendEquation ) {
+			bloom.progField = CompileProgram( "field", vsDecode, fsField );
+			bloom.progCompositeField = CompileProgram( "composite (field)", vsBlur, fsCompositeField );
+			bloom.progCompositeRectField = b_glTextureBarrier ? CompileProgram( "composite (field, in place)", vsBlur, fsCompositeRectField ) : 0;
+		}
+		if ( !bloom.progField || !bloom.progCompositeField ) {
+			ri.Printf( PRINT_WARNING, "bloom: no light sources computed from a distance (bloomField)\n" );
+			ri.Cvar_Set( "r_bloomField", "0" );
+		}
+	}
 	Invert3( SRGB_2_AP1, AP1_2_SRGB );
 	ri.Printf( PRINT_ALL, "HDR bloom initialised (r_bloom %d)\n", r_bloom->integer );
 	return qtrue;
@@ -625,6 +712,9 @@ void R_BloomRegisterCvars( void ) {
 	r_bloomBlit = ri.Cvar_Get( "r_bloomBlit", "1", CVAR_TEMP );		// 0: copy the scene depth instead of blitting it (for testing)
 	r_sceneFbo = ri.Cvar_Get( "r_sceneFbo", "1", CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );	// draw frames into a framebuffer object (with r_gammamethod 2)
 	r_bloomInPlace = ri.Cvar_Get( "r_bloomInPlace", "0", CVAR_TEMP );	// 1: composite reads the scene framebuffer in place instead of a copy
+	// tells the game module that bloomField stages are drawn (0 once the bloom pass finds it cannot)
+	r_bloomField = ri.Cvar_Get( "r_bloomField", "1", CVAR_ROM );
+	ri.Cvar_Set( "r_bloomField", "1" );
 }
 
 static void ProfShutdown( void );
@@ -638,6 +728,9 @@ void R_BloomShutdown( void ) {
 		if ( bloom.progCompositeRect ) b_glDeleteProgram( bloom.progCompositeRect );
 		if ( bloom.progShow ) b_glDeleteProgram( bloom.progShow );
 		if ( bloom.progDecode ) b_glDeleteProgram( bloom.progDecode );
+		if ( bloom.progField ) b_glDeleteProgram( bloom.progField );
+		if ( bloom.progCompositeField ) b_glDeleteProgram( bloom.progCompositeField );
+		if ( bloom.progCompositeRectField ) b_glDeleteProgram( bloom.progCompositeRectField );
 	}
 	ProfShutdown();
 	if ( scene.state > 0 )
@@ -773,17 +866,76 @@ static void BindUnit( int unit, GLuint tex ) {
 	qglBindTexture( GL_TEXTURE_2D, tex );
 }
 
-void RB_BloomBeginDecode( void ) {
+// a bloomField stage's vertex colour: its largest channel is the flicker over this
+#define BLOOMFIELD_SHIMMER_MAX	1.25f
+
+void RB_BloomBeginDecode( const shaderStage_t *stage ) {
 	if ( bloom.state != BLOOM_OK )
 		return;
+	if ( stage->bloomField ) {
+		const GLuint p = bloom.progField;
+		if ( !p ) {
+			qglColorMask( GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );	// not drawn (r_bloomField 0)
+			return;
+		}
+		b_glUseProgram( p );
+		b_glUniform4f( b_glGetUniformLocation( p, "field" ), stage->bloomFieldParm[0], stage->bloomFieldParm[1],
+			stage->bloomFieldParm[2], stage->bloomFieldParm[3] );
+		b_glUniform2f( b_glGetUniformLocation( p, "kind" ), stage->bloomField == BLOOMFIELD_CORE ? 1.0f : 2.0f, BLOOMFIELD_SHIMMER_MAX );
+		b_glBlendEquation( GL_MAX );	// the nearest piece's profile: no seams where pieces overlap
+		return;
+	}
 	b_glUseProgram( bloom.progDecode );
 	b_glUniform1i( b_glGetUniformLocation( bloom.progDecode, "tex" ), glState.currenttmu );
 	b_glUniform1f( b_glGetUniformLocation( bloom.progDecode, "emitScale" ), r_bloomEmitScale->value );
 }
 
-void RB_BloomEndDecode( void ) {
-	if ( bloom.state == BLOOM_OK )
-		b_glUseProgram( 0 );
+void RB_BloomEndDecode( const shaderStage_t *stage ) {
+	if ( bloom.state != BLOOM_OK )
+		return;
+	if ( stage->bloomField ) {
+		if ( !bloom.progField ) {
+			qglColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+			return;
+		}
+		b_glBlendEquation( GL_FUNC_ADD );
+	}
+	b_glUseProgram( 0 );
+}
+
+// The bloom gain the view's bloomField sources ask for, or a negative number: there are none.
+static float FieldBloomGain( const drawSurfsCommand_t *cmd ) {
+	int entityNum, fogNum, dlighted;
+	shader_t *shader;
+	for ( int i = 0; i < cmd->numDrawSurfs; i++ ) {
+		R_DecomposeSort( cmd->drawSurfs[i].sort, &entityNum, &shader, &fogNum, &dlighted );
+		if ( shader->hasBloomField )
+			return shader->bloomFieldGain > 0.0f ? shader->bloomFieldGain : 0.0f;
+	}
+	return -1.0f;
+}
+
+/*
+Shader text for the hot-core blade's two light sources (cgame's cg_saberfield.c), so they need no file:
+  saberfield/core  the white-hot core: gain 40, flat to 0.65 radii, weak channels lifted to 0.1 (white),
+                   its strength easing to 0.036 of that as the swing behind the blade fades
+  saberfield/glow  the glow round it: gain 2.9, falling by e every 1.2 radii, weak channels lifted to 0.15
+Both ask for a bloom gain of 0.1: the glow is drawn, the bloom only softens it. A .shader file with
+either name replaces it.
+*/
+const char *R_BloomField_ShaderText( const char *name ) {
+	static char text[512];
+	const char *field;
+
+	if ( !Q_stricmp( name, "saberfield/core" ) )
+		field = "core 40 0.35 0.1 0.036 0.1";
+	else if ( !Q_stricmp( name, "saberfield/glow" ) )
+		field = "glow 2.9 1.2 0.15 1 0.1";
+	else
+		return NULL;
+	Com_sprintf( text, sizeof( text ), "{\n\tcull none\n\tnopicmip\n\tnomipmaps\n\t{\n\t\tmap $whiteimage\n"
+		"\t\tblendFunc GL_ONE GL_ONE\n\t\trgbGen exactVertex\n\t\talphaGen vertex\n\t\tbloomField %s\n\t}\n}\n", field );
+	return text;
 }
 
 static int CountBloomSurfaces( const drawSurfsCommand_t *cmd ) {
@@ -1219,7 +1371,10 @@ void RB_BloomPass( const void *data ) {
 		bloom.emitSceneDepth = scene.depthTex;
 	}
 	const qboolean sceneDepth = (qboolean)( inScene && bloom.emitSceneFbo );
-	const qboolean inPlace = (qboolean)( inScene && bloom.progCompositeRect && r_bloomInPlace->integer );
+	// bloomField sources bring their own bloom gain and composite (white core); others use r_bloomGain
+	const float fieldGain = FieldBloomGain( cmd );
+	const qboolean field = (qboolean)( fieldGain >= 0.0f && bloom.progCompositeField );
+	const qboolean inPlace = (qboolean)( inScene && ( field ? bloom.progCompositeRectField : bloom.progCompositeRect ) && r_bloomInPlace->integer );
 	const GLuint emitFbo = sceneDepth ? bloom.emitSceneFbo : bloom.emitFbo;
 
 	if ( !bloom.blit ) {
@@ -1324,7 +1479,7 @@ void RB_BloomPass( const void *data ) {
 	b_glBindFramebuffer( GL_FRAMEBUFFER, SceneFbo() );
 	qglViewport( 0, 0, w, h );
 	qglScissor( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY, backEnd.viewParms.viewportWidth, vh );
-	const float scale = r_bloomGain->value;
+	const float scale = field ? fieldGain : r_bloomGain->value;
 	if ( r_bloomDebug->integer ) {
 		b_glUseProgram( bloom.progShow );
 		b_glUniform1i( b_glGetUniformLocation( bloom.progShow, "src" ), 0 );
@@ -1339,7 +1494,8 @@ void RB_BloomPass( const void *data ) {
 	} else {
 		float toeMatch, straightMatch, shoulderMatch;
 		FilmConstants( &toeMatch, &straightMatch, &shoulderMatch );
-		const GLuint p = inPlace ? bloom.progCompositeRect : bloom.progComposite;
+		const GLuint p = field ? ( inPlace ? bloom.progCompositeRectField : bloom.progCompositeField )
+			: ( inPlace ? bloom.progCompositeRect : bloom.progComposite );
 		b_glUseProgram( p );
 		b_glUniform1i( b_glGetUniformLocation( p, "scene" ), 0 );
 		b_glUniform1i( b_glGetUniformLocation( p, "bloomTex" ), 1 );
@@ -1419,5 +1575,6 @@ void R_BloomRegisterCvars( void ) {}
 void R_BloomShutdown( void ) {}
 void RB_BloomPass( const void *data ) {}
 void R_BloomInfo_f( void ) {}
+const char *R_BloomField_ShaderText( const char *name ) { return NULL; }
 
 #endif

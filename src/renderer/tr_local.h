@@ -399,7 +399,15 @@ typedef struct {
 	// Drawn only into the HDR bloom buffer (tr_bloom.cpp), never into the scene. Its texture holds
 	// emission / r_bloomEmitScale.
 	qboolean		bloomOnly;
+
+	// A distance-profile light source for the bloom pass (bloomField, implies bloomOnly): the texture
+	// coordinates are the distance from the source's centre line in units of its radius, and the
+	// emission is computed from that distance (tr_bloom.cpp). BLOOMFIELD_NONE for ordinary stages.
+	int				bloomField;
+	float			bloomFieldParm[5];	// gain, shape (core: edge softness; glow: falloff), colour floor, fade level, bloom gain
 } shaderStage_t;
+
+enum { BLOOMFIELD_NONE, BLOOMFIELD_CORE, BLOOMFIELD_GLOW };
 
 struct shaderCommands_s;
 
@@ -507,6 +515,10 @@ Ghoul2 Insert End
 
 	// True if this shader has a bloomOnly stage (tr_bloom.cpp).
 	qboolean hasBloom;
+
+	// True if a stage is a bloomField source (tr_bloom.cpp), and the bloom gain it asks for.
+	qboolean hasBloomField;
+	float bloomFieldGain;
 
 	qboolean isAdvancedRemap;
 
@@ -1272,8 +1284,9 @@ void	RB_BloomPass( const void *drawSurfsCmd );	// a drawSurfsCommand_t
 void	R_BloomInfo_f( void );
 void	R_SceneFboBegin( void );
 GLuint	R_SceneFboFinish( void );
-void	RB_BloomBeginDecode( void );
-void	RB_BloomEndDecode( void );
+void	RB_BloomBeginDecode( const shaderStage_t *stage );
+void	RB_BloomEndDecode( const shaderStage_t *stage );
+const char	*R_BloomField_ShaderText( const char *name );
 
 extern	cvar_t	*r_nobind;						// turns off binding to appropriate textures
 extern	cvar_t	*r_singleShader;				// make most world faces use default shader

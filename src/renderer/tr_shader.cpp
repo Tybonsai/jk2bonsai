@@ -1726,6 +1726,35 @@ static qboolean ParseStage( shaderStage_t *stage, const char **text )
 			continue;
 		}
 
+		// bloomField <core|glow> <gain> <shape> <colour floor> <fade level> <bloom gain>: a light source
+		// for the bloom pass whose emission is computed from a distance (tr_bloom.cpp)
+		else if ( !Q_stricmp( token, "bloomField" ) )
+		{
+			token = COM_ParseExt( text, qfalse );
+			if ( !Q_stricmp( token, "core" ) )
+				stage->bloomField = BLOOMFIELD_CORE;
+			else if ( !Q_stricmp( token, "glow" ) )
+				stage->bloomField = BLOOMFIELD_GLOW;
+			else
+			{
+				ri.Printf( PRINT_WARNING, "WARNING: bloomField needs core or glow in shader '%s'\n", shader.name );
+				return qfalse;
+			}
+			for ( int k = 0; k < 5; k++ )
+			{
+				token = COM_ParseExt( text, qfalse );
+				if ( !token[0] )
+				{
+					ri.Printf( PRINT_WARNING, "WARNING: bloomField needs five numbers in shader '%s'\n", shader.name );
+					return qfalse;
+				}
+				stage->bloomFieldParm[k] = atof( token );
+			}
+			stage->bloomOnly = qtrue;
+
+			continue;
+		}
+
 		//
 		// surfaceSprites <type> ...
 		//
@@ -2267,6 +2296,12 @@ static qboolean ParseShader( const char **text )
 			if ( stages[s].bloomOnly )
 			{
 				shader.hasBloom = qtrue;
+			}
+
+			if ( stages[s].bloomField )
+			{
+				shader.hasBloomField = qtrue;
+				shader.bloomFieldGain = stages[s].bloomFieldParm[4];
 			}
 
 			s++;
@@ -3611,6 +3646,9 @@ shader_t *R_FindShader( const char *name, const int *lightmapIndex, const byte *
 	}
 	if ( !shaderText && !Q_stricmpn( strippedName, "saberrgb/", 9 ) ) {
 		shaderText = R_SaberStyle_ShaderText( strippedName );	// a saber blade in any colour (tr_saberstyle.cpp)
+	}
+	if ( !shaderText && !Q_stricmpn( strippedName, "saberfield/", 11 ) ) {
+		shaderText = R_BloomField_ShaderText( strippedName );	// the hot-core blade's light (tr_bloom.cpp)
 	}
 	if ( shaderText ) {
 		// enable this when building a pak file to get a global list

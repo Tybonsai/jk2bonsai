@@ -5160,8 +5160,9 @@ static void UI_RunMenuScript(const char **args)
 		else if (Q_stricmp(name, "saberGlow") == 0)
 		{	// one Saber Glow setting for what were two that fight each other: JK2MV's dynamic glow
 			// (r_dynamicGlow, a glow pass over the baked blade) and the blade style (cg_saberBloom:
-			// 0 glow baked into the textures, 1 the engine's HDR bloom). ui_saberGlow: 0 Baked,
-			// 1 Dynamic, 2 HDR Bloom. "get" reads the two cvars into it, anything else applies it.
+			// 0 glow baked into the textures, 1 the engine's HDR bloom), and the hot-core blade
+			// (cg_saberStyle 2). ui_saberGlow: 0 Baked, 1 Dynamic, 2 HDR Bloom, 3 Hot Core. "get" reads
+			// the cvars into it, anything else applies it.
 			const char *arg = "";
 
 			String_Parse(args, &arg);
@@ -5169,7 +5170,8 @@ static void UI_RunMenuScript(const char **args)
 			{
 				vmCvar_t strength;
 
-				trap_Cvar_Set("ui_saberGlow", trap_Cvar_VariableValue("cg_saberBloom") ? "2"
+				trap_Cvar_Set("ui_saberGlow", trap_Cvar_VariableValue("cg_saberStyle") == 2 ? "3"
+					: trap_Cvar_VariableValue("cg_saberBloom") ? "2"
 					: trap_Cvar_VariableValue("r_dynamicGlow") ? "1" : "0");
 				// the baked glow's strength, a slider on the same page: registered as the game module does
 				// (on the main menu that module is not loaded: its default and its place in the config)
@@ -5178,13 +5180,20 @@ static void UI_RunMenuScript(const char **args)
 			else
 			{
 				int mode = (int)trap_Cvar_VariableValue("ui_saberGlow");
-				vmCvar_t bloom;
+				vmCvar_t bloom, style;
 
 				trap_Cvar_Set("r_dynamicGlow", mode == 1 ? "1" : "0");
 				// registered here as the game module does: on the main menu that module is not loaded,
 				// and a cvar only set would not be written to the config
 				trap_Cvar_Register(&bloom, "cg_saberBloom", "0", CVAR_ARCHIVE);
 				trap_Cvar_Set("cg_saberBloom", mode == 2 ? "1" : "0");
+				// the hot-core blade is a blade of its own (cg_saberStyle 2); leaving it goes back to the
+				// layered blade (1), and JK2's own blade (0, not offered here) is left as it is
+				trap_Cvar_Register(&style, "cg_saberStyle", "1", CVAR_ARCHIVE);
+				if (mode == 3)
+					trap_Cvar_Set("cg_saberStyle", "2");
+				else if (trap_Cvar_VariableValue("cg_saberStyle") == 2)
+					trap_Cvar_Set("cg_saberStyle", "1");
 			}
 		}
 		else if (Q_stricmp(name, "updatevideosetup") == 0)

@@ -48,6 +48,7 @@ set(MVCGAMESOURCES
 	"${SRCDir}/cgame/cg_newDraw.c"
 	"${SRCDir}/cgame/cg_players.c"
 	"${SRCDir}/cgame/cg_saberstyle.c"
+	"${SRCDir}/cgame/cg_saberfield.c"
 	"${SRCDir}/cgame/cg_playerstate.c"
 	"${SRCDir}/cgame/cg_predict.c"
 	"${SRCDir}/cgame/cg_saga.c"
