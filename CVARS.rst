@@ -1,0 +1,1093 @@
+.. Keep this file in sync with wiki entries
+
+======================
+New and Modified Cvars
+======================
+
+:Name: com_busyWait
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   Enable / Disable old "busy" game loop using 100% CPU time.
+
+..
+
+:Name: com_debugMessage
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   Print warnings about field overflows in network messages. Useful
+   for debugging modules.
+
+..
+
+:Name: com_timestamps
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Print timestamps in qconsole.log and system console.
+
+..
+
+:Name: jk2bonsai
+:Values: (read only)
+:Description:
+   jk2bonsai's version, in a client's userinfo and a server's serverinfo.
+   ``JK2MV`` beside it is the version of JK2MV this engine is based on, as
+   JK2MV reports its own.
+
+..
+
+:Name: fs_forcegame
+:Values: Foldername
+:Default: "" (Not set)
+:Description:
+   Overrides the active folder, allowing a server/client to store configs and
+   other data in a specific folder independent of the active mod (``fs_game``).
+   All new configs, screenshots, demos, etc. stored by the game end up in the
+   specified folder. This folder may also be "base".
+
+   Load order:
+
+   | ``base``
+   | ``fs_basegame cvar``
+   | ``fs_game cvar``
+   | ``fs_forcegame cvar``
+
+..
+
+:Name: fs_assetspathjka
+:Values: Foldername
+:Default: "" (Not set on portable); autodetected for non-portable
+:Description:
+   Sets the path to load JKA assets from.
+
+..
+
+:Name: fs_basejka
+:Values: Foldername
+:Default: "basejka" (if fs_assetspathjka is empty); "base" (if fs_assetspathjka is set)
+:Description:
+   Name of the folder containing the JKA assets within fs_assetspathjka. If
+   fs_assetspathjka is not set the game tries to load assets from the specified
+   folder in fs_basepath and fs_homepath.
+
+..
+
+:Name: fs_loadjka
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Enables loading of JKA assets when fs_assetspathjka point to a valid JKA
+   folder.
+
+-----------
+Client-Side
+-----------
+
+:Name: cg_saberStyle
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   | 0: JK2's own lightsaber blade
+   | 1: The blade a package brings, drawn from its layers (a core
+     sheet, fins that give it body from every side, cross discs and
+     glow) in ``gfx/effects/sabers/style/``. Without such a package:
+     JK2's own
+
+..
+
+:Name: cg_saberBloom
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   The glow of the ``cg_saberStyle`` blade.
+
+   | 0: Baked into the blade's textures. ``cg_saberGlow`` scales it
+   | 1: The engine's HDR bloom (``r_bloom``)
+
+   The menu sets it together with ``r_dynamicGlow`` as one choice
+   (Saber Glow: Baked, Dynamic, HDR Bloom).
+
+..
+
+:Name: cg_saberGlow
+:Values: "0" - "2"
+:Default: "1"
+:Description:
+   Strength of the baked glow round a ``cg_saberStyle`` blade. 0: none,
+   1: as it was made.
+
+..
+
+:Name: cg_saberRGB
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   | 0: Every player's blade is drawn in the nearest of JK2's six colours
+   | 1: A player's own colour is drawn (userinfo ``color2``,
+     ``x<rrggbb>``; the SABER COLOR sliders in the menu set it). Needs
+     ``r_saberRGB`` and a ``cg_saberStyle`` blade
+
+..
+
+:Name: cg_saberStyleParts
+:Values: Sum of "1", "2", "4", "8"
+:Default: "11"
+:Description:
+   The layers of the ``cg_saberStyle`` blade that are drawn, for
+   looking at them one at a time.
+
+   | 1: The sheet
+   | 2: The fins
+   | 4: The cross discs
+   | 8: The bloom
+
+..
+
+:Name: cg_saberStyleDebug
+:Values: "0", "1", "2"
+:Default: "0"
+:Description:
+   | 0: Off
+   | 1: Print each ``cg_saberStyle`` blade drawn
+   | 2: And its pose and the camera's
+
+..
+
+:Name: cg_animSets
+:Values: "0", "1", "2", "3"
+:Default: "1"
+:Description:
+   A mod's new animations: its movement sets
+   (``models/players/_humanoid/movesets.cfg``: a clip per gait and
+   direction for each weapon class and saber style) and its idles.
+
+   | 0: JK2's animations throughout
+   | 1: The mod's
+   | 2: And print each change of a player's animations
+   | 3: And where the own blade is, every frame
+
+   Without such a mod it changes nothing.
+
+..
+
+:Name: cg_animSetsMove
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   With ``cg_animSets`` on: the movement clips (0: JK2's run and walk).
+
+..
+
+:Name: cg_animSetsIdle
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   With ``cg_animSets`` on: the idles, stances and the weapons' poses
+   (0: JK2's).
+
+..
+
+:Name: cg_torsoSync
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   When the upper body takes up the animation the legs are playing:
+
+   | 0: It joins at the frame JK2 estimates (for comparing)
+   | 1: It joins at the frame the legs are on, so the two halves
+     stay in step
+
+..
+
+:Name: cg_spineEase
+:Values: Milliseconds
+:Default: "150"
+:Description:
+   The time over which the spine takes up or lets go of the legs'
+   motion when the upper body starts or ends an animation of its own
+   (an attack on the run). 0: at once, as JK2 does (the head snaps
+   round when a swing ends).
+
+..
+
+:Name: cg_aimHold
+:Values: Milliseconds
+:Default: "1000"
+:Description:
+   Firing a gun on the move with a movement set, the upper body runs
+   with the legs and takes the aim for a shot. This is how long it
+   stays at the aim after the last shot, so that single shots do not
+   pump it up and down. 0: back as soon as the shot is over.
+
+..
+
+:Name: cg_aimBlend
+:Values: Milliseconds
+:Default: "0"
+:Description:
+   The blend from the aim (``cg_aimHold``) back into the legs' clip.
+   0: 150, as every other change.
+
+..
+
+:Name: cl_autoDemo
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   When enabled, starts recording a demo automatically on joining a
+   server. Current and single last demo are stored
+   in ``demos/LastDemo`` directory.
+
+..
+
+:Name: cl_autoDemoFormat
+:Values: Format String
+:Default: "%t_%m"
+:Description:
+   Filename format for demos saved with ``saveDemo`` command. Valid
+   format tokens are:
+
+   | %d: local date
+   | %m: map
+   | %n: custom name supplied as an argument to ``saveDemo`` command
+   | %p: player name
+   | %t: sequence of server timestamps when ``saveDemo`` was executed
+   | %%: % character
+
+..
+
+:Name: cl_aviFrameRate
+:Values: Integer from 1 to 1000
+:Default: "30"
+:Description:
+   Frame rate for recording with ``video`` command.
+
+..
+
+:Name: cl_aviMotionJpeg
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Record AVI using Motion JPEG video compression format. Much smaller
+   file size for little quality loss.
+
+..
+
+:Name: cl_aviMotionJpegQuality
+:Values: Integer from 0 to 100
+:Default: "90"
+:Description:
+   JPEG quality used by AVI Motion JPEG compression. Lower values result
+   in worse quality and smaller file size.
+
+..
+
+:Name: cl_drawRecording
+:Values: "0", "1", "2"
+:Default: "1"
+:Description:
+   | 0: don't draw any demo recording indicator
+   | 1: draw filename and demo size near the top of the screen
+   | 2: draw red dot in the bottom left corner
+
+..
+
+:Name: con_height
+:Values: Decimal > 0
+:Default: "0.5"
+:Description:
+   Fraction of a screen which should be occupied by in-game console.
+
+..
+
+:Name: con_scale
+:Values: Decimal > 0
+:Default: "1"
+:Description:
+   Scale console font relative to it's original size.
+
+..
+
+:Name: con_timestamps
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Draw local timestamps in console and condump output.
+
+..
+
+:Name: in_mouse
+:Values: "0", "1", "2", "3"
+:Default: "1"
+:Description:
+   Mouse input mode
+
+   | 0: Mouse disabled.
+   | 1: Same as in retail client - high latency, follows desktop mouse speed and acceleration settings.
+   | 2: Raw, no acceleration, lowest latency.
+   | 3: Raw, lowest latency but with desktop mouse speed and acceleration settings.
+
+..
+
+:Name: mv_allowDownload
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Enable / Disable Downloads. If you turn this off, the download
+   popup will not appear and you will not be asked wether a file
+   should be downloaded.
+
+..
+
+:Name: mv_apienabled
+:Values: "0", "1", "2", "3"
+:Default: Max supported MVAPI level
+:Description:
+   Max MVAPI level modules can use. 0 disables MVAPI SysCalls
+   completely.
+
+..
+
+:Name: mv_consoleShiftRequirement
+:Values: "0", "1", 2
+:Default: "1"
+:Description:
+   | 0: shift is not required to open/close the console.
+   | 1: shift is required to open the console but not to close it.
+   | 2: shift is required to both, open and to close the console.
+
+..
+
+:Name: mv_nameShadows
+:Values: "0", "1", 2
+:Default: "2"
+:Description:
+   | 0: no name shadows at all.
+   | 1: name shadows enabled on every version.
+   | 2: name shadows enabled in 1.02 mode.
+
+..
+
+:Name: mv_menuOverride
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   Allow loading custom UI modules in the main menu. Beware! This
+   gives full control over downloaded content to the mod, there will
+   be no download popup. Use only for testing.
+
+..
+
+:Name: mv_baseClientCode
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   A pk3 in ``base/`` whose ``mv.info`` names the game version and says
+   ``override server cgame`` has its ``cgame.qvm`` used even on a
+   server whose game folder ships client code of its own (never on a
+   pure server). Such a pk3 is client code for stock servers; the
+   player then sees that server as someone without its download
+   does. 0: the server's client code runs.
+
+..
+
+:Name: mv_baseAnimations
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   The same for the player skeletons and their animation table
+   (``models/players/_humanoid/*.gla``, ``animation.cfg``) of a pk3
+   whose ``mv.info`` says ``override server animations``, where a
+   server's mod brings its own. That mod's own new animations then do
+   not play. Takes effect on the next map load.
+
+..
+
+:Name: mv_slowrefresh
+:Values: Integer >= 0
+:Default: "3"
+:Description:
+   Number of requests on a serverlist refresh sent per second to
+   servers in the list. Some providers filter packets on a high number
+   of requests to a lot of different IP addresses in a short
+   time. (e.g. two major ISPs in Germany: "Kabel Deutschland", "Kabel
+   BW").
+
+..
+
+:Name: r_consoleFont
+:Values: "0", "1", "2"
+:Default: "1"
+:Description:
+   Font used in console, timer, message input field and other places:
+
+   | 0: Original charsgrid_med
+   | 1: Code New Roman
+   | 2: M+ 1M
+
+..
+
+:Name: r_dynamicGlow
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   Enable / Disable dynamic glow effect. In the menus it is the Dynamic
+   choice of Settings > Graphics > Saber Glow, which turns it off for
+   the other two (Baked, HDR Bloom).
+
+..
+
+:Name: r_environmentMapping
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Disable environment mapping for better performance on low-end
+   machines.
+
+..
+
+:Name: r_ext_multisample
+:Values: "0", "2", "4", "8", "16"
+:Default: "0"
+:Description:
+   Multisample anti-aliasing. May not work on all machines.
+
+..
+
+:Name: r_ext_texture_filter_anisotropic
+:Values: "0", "2", "4", "8", "16"
+:Default: "2"
+:Description:
+   Anisotropic filtering level. Higher values increase image quality
+   with little performance loss.
+
+..
+
+:Name: r_fontSharpness
+:Values: Decimal >= 0
+:Default: "1"
+:Description:
+   Relative font sharpness (doesn't affect console font).
+
+   | 0: Always use original low-res fonts
+   | 1: Best quality (in fau's opinion)
+
+..
+
+:Name: r_bloom
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   HDR bloom for shader stages marked ``bloomOnly`` (lightsaber blades
+   that use it). Those stages are drawn only into a 16-bit float
+   buffer as HDR emission, blurred in screen space and composited with
+   the scene through a filmic tonemapper, so bright glow bleaches
+   toward white instead of stacking saturated colour. Pixels without
+   bloom are left untouched. Needs OpenGL 2.0 shaders and framebuffer
+   objects; without them it switches itself off. ``bloominfo`` prints
+   its state.
+
+   The saber style (``cg_saberStyle``) uses it only in its HDR Bloom style
+   (``cg_saberBloom 1``, Settings > Graphics > Saber Glow: HDR Bloom).
+
+..
+
+:Name: r_saberRGB
+:Values: "1"
+:Default: "1" (read only)
+:Description:
+   Says that this renderer makes the saber style's textures for a blade
+   of any colour: shaders and images named
+   ``saberrgb/<rrggbb>/<layer>`` have no file and are made from the
+   colourless layers in ``gfx/effects/sabers/style/param/``
+   (tr_saberstyle.cpp). The game module reads it: without it a player's
+   own saber colour (userinfo ``color2``, ``x<rrggbb>``) is drawn as
+   the nearest of JK2's six.
+
+..
+
+:Name: r_bloomSigma
+:Values: Any positive value
+:Default: "0.011"
+:Description:
+   Width (gaussian sigma) of the bloom as a fraction of the view height.
+
+..
+
+:Name: r_bloomGain
+:Values: Any value >= 0
+:Default: "0.75"
+:Description:
+   Strength of the bloom added to the HDR emission.
+
+..
+
+:Name: r_bloomEmitScale
+:Values: Any positive value
+:Default: "64"
+:Description:
+   ``bloomOnly`` textures hold sqrt( emission / this ). Must match the
+   value the textures were made with.
+
+..
+
+:Name: r_bloomDownsample
+:Values: "1" - "4"
+:Default: "2"
+:Description:
+   Resolution divisor of the blur buffers.
+
+..
+
+:Name: r_bloomDebug
+:Values: "0", "1", "2"
+:Default: "0"
+:Description:
+   | 0: Off
+   | 1: Show the HDR emission buffer
+   | 2: Show the blurred bloom buffer
+
+..
+
+:Name: r_bloomRect
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   | 0: Every bloom pass covers the whole view (for testing)
+   | 1: The passes cover only rectangles around the glowing surfaces,
+     each widened by the blur's reach (separate sabers get separate
+     rectangles). The image is identical and the pass is much cheaper
+
+..
+
+:Name: r_bloomProfile
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   | 0: Off
+   | 1: Time each bloom stage on the GPU. ``bloominfo`` prints the
+     averages; ``bloominfo reset`` prints them and starts over
+
+..
+
+:Name: r_bloomBlit
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Blit the scene depth and colour the bloom needs instead of copying
+   them (0, for testing).
+
+..
+
+:Name: r_bloomInPlace
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: The bloom composite reads the scene framebuffer in place instead
+   of a copy. Slower on the GPUs measured (for testing).
+
+..
+
+:Name: r_clothPhysics
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Cloth and hair physics: the coats, capes, skirts, hair and braids of
+   models that carry the data for it swing, fall and stay outside the
+   body. 0: they keep to the animation.
+
+..
+
+:Name: r_clothPhysicsDebug
+:Values: "0", "1", "2"
+:Default: "0"
+:Description:
+   | 0: Off
+   | 1: Print every simulated piece each frame (its swing, its cost)
+     and its resets
+   | 2: And draw the simulation's points, links and capsules
+
+..
+
+:Name: r_clothItem
+:Values: A piece's key
+:Default: "" (Not set)
+:Description:
+   The piece of cloth or hair being tuned (``clothphys_edit`` sets it;
+   ``r_clothLabel`` says what it is). While it is set, that piece runs
+   with the ``r_cloth_*`` settings: ``r_cloth_stiffness``,
+   ``r_cloth_damping``, ``r_cloth_relative``, ``r_cloth_maxSpeed``,
+   ``r_cloth_travel``, ``r_cloth_turn``, ``r_cloth_reach``,
+   ``r_cloth_gravity``, ``r_cloth_iterations``, ``r_cloth_backstop``,
+   ``r_cloth_thickness``, ``r_cloth_cone``, ``r_cloth_smooth``,
+   ``r_cloth_soft``, ``r_cloth_drape``. ``clothphys_save`` writes them
+   as the piece's own settings file (``clothphysics/<key>.cfg``), which
+   is read from then on. What each of them does is described at the
+   top of tr_clothphys.cpp.
+
+..
+
+:Name: r_sceneFbo
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   With post-process gamma (``r_gammamethod 2``), draw each frame into a
+   framebuffer object. The gamma pass then reads it without copying the
+   screen, and the bloom uses its depth directly. Not used with
+   multisampling. Takes effect after ``vid_restart``.
+
+..
+
+:Name: r_clearColor
+:Values: "r g b" (0 - 1 each)
+:Default: "" (Not set)
+:Description:
+   Colour ``r_clear`` clears the screen to, overriding its built-in
+   palette. A neutral grey is useful for testing effects that blend
+   through a tonemapper, which saturated colours throw off.
+
+..
+
+:Name: r_gammamethod
+:Values: "0", "1", "2"
+:Default: "2"
+:Description:
+   Method for applying gamma correction. Keep in mind that using
+   non-functional gamma method disables not only ``r_gamma``, but also
+   ``r_overbrightbits``.
+
+   | 0: Pre-processing. Causes washed out colors. Use as last resort.
+   | 1: Hardware gamma. Works only in fullscreen.
+   | 2: Post-processing. Works in both fullscreen and windowed.
+
+..
+
+:Name: r_highdpi
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Enable / Disable high DPI rendering when desktop scaling is
+   enabled.
+
+..
+
+:Name: r_openglMipMaps
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Enable / Disable OpenGL mipmap generation. Disable to restore
+   original downsampling algorithms.
+
+..
+
+:Name: r_saberGlow
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Enable / Disable dynamic glow on saber shaders. Turn off
+   if it breaks your custom saber model.
+
+..
+
+:Name: r_textureLODBias
+:Values: Decimal
+:Default: "0"
+:Description:
+   Adjust OpenGL texture Level of Detail bias. Useful for some low
+   quality video drivers. Small negative values (eg "-0.2") can help
+   with distant textures appearing blurry.
+
+..
+
+:Name: s_muteWhenMinimized
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Mute all sounds when client window is minimized.
+
+..
+
+:Name: s_muteWhenUnfocused
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Mute all sounds when client window is unfocused.
+
+..
+
+:Name: r_printMissingModels
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Print a warning when a model fails to load.
+
+..
+
+:Name: con_opacity
+:Values: 1 >= Decimal >= 0
+:Description:
+   Opacity of the in-game console.
+
+..
+
+:Name: con_skipNotifyKeyword
+:Values: String
+:Default: "" (Not set)
+:Description:
+   Keyword used by modules to print messags into the console that
+   should not appear as notifications. JKA uses the builtin keyword
+   ``[skipnotify]`` and some mods seem to have adopted this. To increase
+   compatibility with those mods this cvar can be used.
+
+..
+
+:Name: ui_saberR, ui_saberG, ui_saberB
+:Values: "0" - "255"
+:Default: The player's saber colour
+:Description:
+   The three sliders of the menu's SABER COLOR pop-up. The menu writes
+   the colour they mix into the userinfo (``color2``, ``x<rrggbb>``;
+   ``color1`` becomes the nearest of JK2's six).
+
+..
+
+:Name: ui_cc_code, ui_cc_skin
+:Values: A character's parts, and its colours
+:Default: "" (Not set)
+:Description:
+   The character last made in the character creator.
+
+..
+
+:Name: ui_cc_applied
+:Values: "cc_<parts>/<colours>"
+:Default: "" (Not set)
+:Description:
+   The created character last applied: the first tile of the menu's
+   character grid.
+
+..
+
+:Name: ui_cc_gridRows
+:Values: "0" - "5"
+:Default: "0"
+:Description:
+   Rows of the menu's character grid. 0: as many as show every head.
+
+-----------
+Server-Side
+-----------
+
+:Name: mv_apiConnectionless
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Controls if game module may use MVAPI 1 to receive and send
+   connectionless packets with arbitrary source and destination. When
+   disabled SysCalls always return qtrue as if error occured.
+
+..
+
+:Name: mv_serverversion
+:Valid: "auto", "1.04", "1.03", "1.02"
+:Default: "1.04"
+:Description:
+   Decides which gameversion the server will run on. "auto" will host
+   a 1.04 server if assets5.pk3 is found, 1.03 if assets2.pk3
+   is available and if only assets0.pk3 and assets1.pk3 can be found
+   it will host a 1.02 server. *Make sure you have only mods
+   compatible with the hosted gameversion in your base/mod directory.
+   The dedicated server expects you to know what you are doing.*
+
+..
+
+:Name: mv_httpdownloads
+:Valid: "0", "1"
+:Default: "0"
+:Description:
+   Switches http downloads on and off.
+
+..
+
+:Name: mv_httpserverport
+:Valid: 0-65535 (TCP Port), Any URL (http://...)
+:Default: "0"
+:Description:
+   If a number is provided it decides on which TCP port the builtin
+   HTTP-Server will listen on. If set to zero it will automatically
+   choose a port between 18200 and 18215, trying every single one till
+   it finds an unused port. Make sure that this port is opened in your
+   Firewall / NAT. Since JK2MV 1.1 external HTTP Servers are
+   supported. The URL should point to the GameData directory of your
+   file server. Note that clients also need at least JK2MV 1.1 in case
+   you are using a URL. Older JK2MV versions will not detect the
+   availability of HTTP Downloads in this case.
+
+..
+
+:Name: mv_fixnamecrash
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Blocks the use of chars from the extended ASCII table which can
+   cause a crash if used correctly.
+
+..
+
+:Name: mv_fixforcecrash
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Blocks the use of malformed forceconfig strings which can cause a
+   crash if used correctly.
+
+..
+
+:Name: mv_fixgalaking
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Blocks the use of "galak_mech" as a playermodel on the serverside
+   so legacy clients will not crash. Only useful in 1.02 mode.
+
+..
+
+:Name: mv_fixbrokenmodels
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Blocks the use of "kyle/fpls" and "morgan" as a playermodel. These
+   models have invisible parts and thus are some kind of ghosting.
+   Only useful in 1.02 mode.
+
+..
+
+:Name: mv_fixturretcrash
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Removes all blaster missiles from the game before hitting the
+   engine limit to prevent players from crashing a server with the
+   turret/sentry.
+
+..
+
+:Name: mv_blockchargejump
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Blocks a hack which can be used to jump higher then normally
+   possible.
+
+..
+
+:Name: mv_blockspeedhack
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Blocks the speedhack which can be used to run faster.
+
+..
+
+:Name: mv_fixsaberstealing
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Prevents spectators from stealing saber.
+
+..
+
+:Name: mv_fixplayerghosting
+:Valid: "0", "1"
+:Default: "1"
+:Description:
+   Prevents "player ghosting" bug, where players can freely walk
+   through affected player.
+
+..
+
+:Name: mv_resetServerTime
+:Valid: "0", "1", "2"
+:Default: "1"
+:Description:
+   Reset internal server time on map restart. Helps to avoid high
+   server time bugs. Breaks queue in duel gametype on basejk. May
+   cause issues with other mods.
+
+   | 0: Never (compatible)
+   | 1: Always except in Duel gametype
+   | 2: Always
+
+..
+
+:Name: sv_autoWhitelist
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Automatically add IPs of players to a whitelist. Whitelisted IPs
+   are can still access the server while it's under a DOS attack and
+   they are stored in ipwhitelist.dat file. Collecting IP addresses
+   without consent may be against European Union's General Data
+   Protection Regulation.
+
+..
+
+:Name: sv_enforceSnaps
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   Ignore the client preference for "snaps" and try to send a snapshot per
+   server frame (sv_fps) if sv_maxSnaps and the client rate permit it.
+
+..
+
+:Name: sv_floodProtect
+:Values: Integer >= 0
+:Default: "3"
+:Description:
+   | 0: Disable flood protection.
+   | 1: Original flood protection - 1 client command per second.
+   | 2+: Relaxed flood protection - Allow sv_floodProtect commands
+   at once (burst), after this 1 command per second (rate).
+
+..
+
+:Name: sv_hibernateTime
+:Values: Integer >= 0
+:Default: "0"
+:Description:
+   Switches the server to a hibernation mode in which it
+   uses less CPU power when no player is connected.
+   The value is the time in milliseconds after which it automatically
+   switches to the said state when the last player disconnected from the server.
+   The value zero disables hibernation mode.
+
+..
+
+:Name: sv_hibernateFps
+:Values: Integer >= 1
+:Default: "5"
+:Description:
+   The fps to use while the server is in hibernation mode.
+
+..
+
+:Name: sv_maxOOBRate
+:Valid: 1-1000
+:Default: "20"
+:Description:
+   Max out-of-bound requests handled per second. Increasing rate
+   improves server responsiveness at the cost of higher CPU usage.
+
+..
+
+:Name: sv_maxRate
+:Valid: "0", Integer >= 1000
+:Default: "90000"
+:Description:
+   Maximum rate for each client. The client rate limits the maximum amount of
+   snapshots sent to a client.
+
+..
+
+:Name: sv_maxSnaps
+:Valid: Integer > 0
+:Default: "30"
+:Description:
+   Maximum amount of snapshots each client should receive. This can also be
+   limited by the client rate.
+
+..
+
+:Name: sv_minRate
+:Valid: Integer >= 1000
+:Default: "1000"
+:Description:
+   Minimum rate for each client. The client rate limits the maximum amount of
+   snapshots sent to a client.
+
+..
+
+:Name: sv_minSnaps
+:Valid: Integer > 0
+:Default: "1"
+:Description:
+   Minimum amount of snapshots each client should receive. This can also be
+   limited by the client rate.
+
+..
+
+:Name: sv_pingFix
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Enable more accurate and bug-free ping calculation.
+
+..
+
+:Name: sv_dynamicSnapshots
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Try to send partial snapshots if a snapshot message would otherwise overflow.
+   This should help to avoid clients from dropping due to
+   ``CL_ParseServerMessage: read past end of server message`` when maps or mods
+   cause a lot of commands to be sent to a client in a short interval on a busy
+   server.
+
+..
+
+:Name: g_moveSets
+:Values: "0", "1"
+:Default: "0" (read only, set by the game module)
+:Description:
+   1: This server's game module chooses the movement sets' animations
+   itself (it found a mod's ``movesets.cfg``). On a server that does
+   not, the client's game module translates JK2's (``cg_animSets``).
+
+============
+New Commands
+============
+
+* ``bloominfo [reset]``: the state of the HDR bloom, and its timings (``r_bloomProfile``)
+* ``charCreator menu``: opens the character creator. The menu drives it
+  with the same command: ``next <slot>``, ``prev <slot>``, ``random``,
+  ``apply``, ``turn <degrees>`` and more (ui_charcreator.c)
+* ``clothphys_list``: the cloth and hair pieces drawn lately
+* ``clothphys_edit [<key>|next|prev|part <id>]``: picks the piece to
+  tune and copies its settings into the ``r_cloth_*`` cvars
+* ``clothphys_save``: writes them as that piece's settings file
+* ``clothphys_reload``: reads the settings files again
+* ``clothphys_defaults``: puts the piece's own settings back into the cvars
+* ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name>``:
+  queues mouse and key input as if it came from the devices, for test scripts
+
+==================
+Undocumented Cvars
+==================
+
+* com_maxfpsMinimized
+* com_maxfpsUnfocused
+* in_nograb
+* mv_coloredTextShadows
+* net_dropsim (dev cvar)
+* net_enabled
+* r_allowsoftwaregl
+* r_convertModelBones
+* r_loadSkinsJKA
+* r_noborder
+* r_centerWindow
+* s_sdlBits
+* s_sdlSpeed
+* s_sdlChannels
+* s_sdlDevSamps
+* s_sdlMixSamps
+
+=============
+Other Changes
+=============
+
+* cl_avidemo replaced by cl_aviFrameRate
+* cl_conspeed renamed to con_speed

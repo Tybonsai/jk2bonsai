@@ -1,0 +1,315 @@
+; The Windows installer (CPack's NSIS generator fills in the @...@ names).
+;
+; It installs the program into a folder of its own (by default <system drive>\Games\<name>), asks
+; where Jedi Knight II: Jedi Outcast is and writes that into jk2path.txt beside the program. The
+; program reads the game's own files from there and keeps settings, downloads and mods in the base
+; folder of its own folder (sys_win32.cpp).
+;
+; Without the pages: <installer> /S [/JK2=<the game's folder>] [/D=<folder to install to>]
+
+Unicode true
+!include MUI2.nsh
+!include LogicLib.nsh
+!include nsDialogs.nsh
+!include FileFunc.nsh
+!include TextFunc.nsh
+!include "@CPACK_NSIS_INCLFILE@"
+
+!define APPNAME "@CPACK_PACKAGE_NAME@"
+!define DESCRIPTION "@CPACK_PACKAGE_DESCRIPTION_SUMMARY@"
+!define ABOUTURL "@CPACK_NSIS_URL_INFO_ABOUT@"
+!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
+!define JK2KEY "SOFTWARE\LucasArts Entertainment Company LLC\Star Wars JK II Jedi Outcast\1.0"
+
+!define INST_DIR "@CPACK_TEMPORARY_DIRECTORY@"
+
+Name "${APPNAME}"
+SetCompressor /SOLID /FINAL LZMA
+ManifestDPIAware true
+OutFile "@CPACK_TOPLEVEL_DIRECTORY@/@CPACK_OUTPUT_FILE_NAME@"
+RequestExecutionLevel admin
+
+Var JK2Dir			; the game's GameData folder, or empty
+Var JK2Typed		; what the game's page holds
+Var JK2Edit
+Var OldDir			; a version installed before: its folder
+Var OldUninstall	; ... and its quiet uninstall command
+
+!define MUI_ABORTWARNING
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Setup will install ${APPNAME} in the following folder. Your settings, downloads and mods will be kept in its base folder.$\r$\n$\r$\nJedi Knight II itself is not copied or changed: the next page asks where it is."
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
+!insertmacro MUI_PAGE_DIRECTORY
+Page custom JK2Page JK2PageLeave
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+
+; A folder someone named ($R0) as the game's GameData folder ($R1), or empty: GameData itself, the
+; folder it is in, or its base folder.
+Function CheckJK2
+	StrCpy $R1 ""
+	StrCpy $R2 $R0 "" -1
+	${If} $R2 == "\"
+		StrCpy $R0 $R0 -1
+	${EndIf}
+	${If} $R0 == ""
+		Return
+	${EndIf}
+	${If} ${FileExists} "$R0\base\assets0.pk3"
+		StrCpy $R1 $R0
+	${ElseIf} ${FileExists} "$R0\GameData\base\assets0.pk3"
+		StrCpy $R1 "$R0\GameData"
+	${ElseIf} ${FileExists} "$R0\assets0.pk3"
+		${GetParent} $R0 $R1
+	${EndIf}
+FunctionEnd
+
+!macro TryJK2
+	${If} $JK2Dir == ""
+	${AndIf} $R0 != ""
+		Call CheckJK2
+		StrCpy $JK2Dir $R1
+	${EndIf}
+!macroend
+
+; Where the game is, as far as the computer says
+Function FindJK2
+	StrCpy $JK2Dir ""
+	; what an installation before this one was told
+	${If} $OldDir != ""
+	${AndIf} ${FileExists} "$OldDir\jk2path.txt"
+		FileOpen $R3 "$OldDir\jk2path.txt" r
+		FileRead $R3 $R0
+		FileClose $R3
+		${TrimNewLines} $R0 $R0
+		!insertmacro TryJK2
+	${EndIf}
+	; the game's own installer (from CD), and Steam once the game has been started
+	ReadRegStr $R0 HKLM "${JK2KEY}" "Install Path"
+	!insertmacro TryJK2
+	ReadRegStr $R0 HKLM "${JK2KEY}" "InstallPath"
+	!insertmacro TryJK2
+	; GOG
+	ReadRegStr $R0 HKLM "SOFTWARE\GOG.com\Games\1428935917" "path"
+	!insertmacro TryJK2
+	; Steam's first library
+	ReadRegStr $R0 HKLM "SOFTWARE\Valve\Steam" "InstallPath"
+	${If} $R0 != ""
+		StrCpy $R0 "$R0\steamapps\common\Jedi Outcast"
+		!insertmacro TryJK2
+	${EndIf}
+FunctionEnd
+
+Function .onInit
+	SetShellVarContext all
+	SetRegView 32
+
+	; a version installed before
+	StrCpy $OldDir ""
+	StrCpy $OldUninstall ""
+	ReadRegStr $R0 HKLM "${UNINSTKEY}" "DisplayVersion"
+	${If} $R0 != ""
+		ReadRegStr $OldDir HKLM "${UNINSTKEY}" "InstallLocation"
+		StrCpy $OldDir $OldDir -1 1 ; without the quotes
+		ReadRegStr $OldUninstall HKLM "${UNINSTKEY}" "QuietUninstallString"
+		MessageBox MB_ICONINFORMATION "${APPNAME} $R0 is installed. Setup will replace it with ${APPNAME} ${APPVERSION}. Your settings and mods stay." /SD IDOK
+	${EndIf}
+
+	; the folder to install to, unless one was given (/D=)
+	${If} $INSTDIR == ""
+		${If} $OldDir != ""
+			StrCpy $INSTDIR $OldDir
+		${Else}
+			StrCpy $R0 $WINDIR 2
+			StrCpy $INSTDIR "$R0\Games\${APPNAME}"
+		${EndIf}
+	${EndIf}
+
+	; the game: as given (/JK2=), else as found
+	${GetParameters} $R3
+	ClearErrors
+	${GetOptions} $R3 "/JK2=" $R0
+	${If} ${Errors}
+		Call FindJK2
+	${Else}
+		Call CheckJK2
+		StrCpy $JK2Dir $R1
+	${EndIf}
+	StrCpy $JK2Typed $JK2Dir
+FunctionEnd
+
+; Sets $R3 if the folder to install to is in ${ROOT}
+!macro UnderFolder ROOT
+	StrLen $R1 "${ROOT}"
+	StrCpy $R2 $INSTDIR $R1
+	${If} "${ROOT}" != ""
+	${AndIf} $R2 == "${ROOT}"
+		StrCpy $R3 1
+	${EndIf}
+!macroend
+
+Function DirLeave
+	; never the game's own folder: the uninstaller offers to delete base
+	${If} ${FileExists} "$INSTDIR\base\assets0.pk3"
+		MessageBox MB_ICONEXCLAMATION "This folder holds Jedi Knight II's own files. Choose a folder of its own for ${APPNAME}: it finds the game where it is."
+		Abort
+	${EndIf}
+	; a folder Windows protects: the program cannot keep its files there
+	StrCpy $R3 0
+	!insertmacro UnderFolder "$PROGRAMFILES32"
+	!insertmacro UnderFolder "$PROGRAMFILES64"
+	!insertmacro UnderFolder "$WINDIR"
+	${If} $R3 == 1
+		MessageBox MB_YESNO|MB_ICONEXCLAMATION "Windows does not let programs write in this folder. Installed here, ${APPNAME} keeps your settings, downloads and mods in Documents\${APPNAME} instead of its own folder.$\r$\n$\r$\nInstall here anyway?" IDYES protected_ok
+		Abort
+		protected_ok:
+	${EndIf}
+FunctionEnd
+
+Function JK2Page
+	!insertmacro MUI_HEADER_TEXT "Jedi Knight II" "Where is Jedi Knight II: Jedi Outcast installed?"
+	nsDialogs::Create 1018
+	Pop $R0
+	${If} $R0 == error
+		Abort
+	${EndIf}
+	${NSD_CreateLabel} 0 0 100% 40u "${APPNAME} is only the program. It plays with the game's own files (assets0.pk3 and the others), which it reads from your copy of Jedi Knight II: Jedi Outcast where they are. Nothing is copied from that folder and nothing in it is changed."
+	Pop $R0
+	${NSD_CreateLabel} 0 48u 100% 12u "The game's folder (the one GameData is in, or GameData itself):"
+	Pop $R0
+	${NSD_CreateDirRequest} 0 62u 76% 13u "$JK2Typed"
+	Pop $JK2Edit
+	${NSD_CreateBrowseButton} 78% 61u 22% 15u "Browse..."
+	Pop $R0
+	${NSD_OnClick} $R0 JK2Browse
+	${If} $JK2Dir == ""
+		${NSD_CreateLabel} 0 86u 100% 24u "Setup did not find the game on this computer. If it is installed, choose its folder."
+	${Else}
+		${NSD_CreateLabel} 0 86u 100% 24u "Setup found the game here."
+	${EndIf}
+	Pop $R0
+	nsDialogs::Show
+FunctionEnd
+
+Function JK2Browse
+	Pop $R1 ; the button
+	${NSD_GetText} $JK2Edit $R0
+	nsDialogs::SelectFolderDialog "The folder Jedi Knight II: Jedi Outcast is installed in" "$R0"
+	Pop $R0
+	${If} $R0 != error
+		${NSD_SetText} $JK2Edit "$R0"
+	${EndIf}
+FunctionEnd
+
+Function JK2PageLeave
+	${NSD_GetText} $JK2Edit $R0
+	StrCpy $JK2Typed $R0
+	Call CheckJK2
+	StrCpy $JK2Dir $R1
+	${If} $JK2Dir == ""
+		MessageBox MB_ICONEXCLAMATION "Jedi Knight II was not found in this folder: there is no base\assets0.pk3 in it or in its GameData folder.$\r$\n$\r$\n${APPNAME} needs the game. Install Jedi Knight II: Jedi Outcast (from CD, Steam or GOG), then choose its folder here."
+		Abort
+	${EndIf}
+	${IfNot} ${FileExists} "$JK2Dir\base\assets5.pk3"
+		MessageBox MB_ICONEXCLAMATION "This copy of Jedi Knight II is version 1.02 or 1.03. ${APPNAME} plays all three versions, but needs the game's 1.04 update installed (base\assets5.pk3).$\r$\n$\r$\nInstall the 1.04 update, then come back to this page."
+		Abort
+	${EndIf}
+FunctionEnd
+
+Section "install"
+	; (without the pages nothing has checked the folder)
+	${If} ${FileExists} "$INSTDIR\base\assets0.pk3"
+		Abort "$INSTDIR holds Jedi Knight II's own files: ${APPNAME} needs a folder of its own."
+	${EndIf}
+
+	; a version installed before goes first; it keeps the base folder when it is not asked
+	${If} $OldUninstall != ""
+		ExecWait '$OldUninstall _?=$OldDir'
+		Delete "$OldDir\uninstall.exe"
+		RMDir "$OldDir"
+	${EndIf}
+
+	SetOutPath $INSTDIR
+	@CPACK_NSIS_FULL_INSTALL@
+
+	; where the game is, for the program
+	${If} $JK2Dir != ""
+		FileOpen $R0 "$INSTDIR\jk2path.txt" w
+		FileWrite $R0 "$JK2Dir$\r$\n"
+		FileClose $R0
+	${EndIf}
+
+	WriteUninstaller "$INSTDIR\uninstall.exe"
+
+	; Start menu
+	CreateDirectory "$SMPROGRAMS\${APPNAME}"
+	CreateShortCut "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk" "$INSTDIR\${MAIN_EXE_NAME}.exe"
+	CreateShortCut "$SMPROGRAMS\${APPNAME}\Uninstall.lnk" "$INSTDIR\uninstall.exe"
+
+	; Desktop
+	CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\${MAIN_EXE_NAME}.exe"
+
+	; the entry in the list of installed programs
+	WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "${APPNAME} - ${DESCRIPTION}"
+	WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
+	WriteRegStr HKLM "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"
+	WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
+	WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\mv.ico$\""
+	WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "${APPNAME}"
+!if "${ABOUTURL}" != ""
+	WriteRegStr HKLM "${UNINSTKEY}" "HelpLink" "${ABOUTURL}"
+!endif
+	WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${APPVERSION}"
+	WriteRegDWORD HKLM "${UNINSTKEY}" "NoModify" 1
+	WriteRegDWORD HKLM "${UNINSTKEY}" "NoRepair" 1
+SectionEnd
+
+Function un.onInit
+	SetShellVarContext all
+	SetRegView 32
+FunctionEnd
+
+Section "uninstall"
+	; Start menu
+	Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
+	Delete "$SMPROGRAMS\${APPNAME}\Uninstall.lnk"
+	RMDir "$SMPROGRAMS\${APPNAME}"
+
+	; Desktop
+	Delete "$DESKTOP\${APPNAME}.lnk"
+
+	@CPACK_NSIS_DELETE_FILES@
+	@CPACK_NSIS_DELETE_DIRECTORIES@
+	Delete "$INSTDIR\jk2path.txt"
+	; (what the program writes beside itself to find things again)
+	Delete "$INSTDIR\huffman.dat"
+	Delete "$INSTDIR\servercache.dat"
+
+	; What the player made: settings, downloads, screenshots, mods. Deleted only on a yes, and never
+	; where the game's own files are. (A base folder that is empty by now goes without a question.)
+	RMDir "$INSTDIR\base"
+	${If} $INSTDIR != ""
+	${AndIf} ${FileExists} "$INSTDIR\base\*.*"
+		${If} ${FileExists} "$INSTDIR\base\assets0.pk3"
+			MessageBox MB_ICONINFORMATION "$INSTDIR\base holds Jedi Knight II's own files and is kept." /SD IDOK
+		${Else}
+			MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your settings, downloads, screenshots and mods?$\r$\n$\r$\n$INSTDIR\base$\r$\n$\r$\nYes deletes everything in that folder. No keeps it. Other folders you added beside it are kept either way." /SD IDNO IDNO keep_base
+			RMDir /r "$INSTDIR\base"
+			Delete "$INSTDIR\errorlog-*.txt"
+			Delete "$INSTDIR\crashlog-*.txt"
+			keep_base:
+		${EndIf}
+	${EndIf}
+
+	; Always delete uninstaller as the last action
+	Delete "$INSTDIR\uninstall.exe"
+
+	; The folders go only if they are empty
+	RMDir "$INSTDIR\base"
+	RMDir "$INSTDIR"
+
+	; the entry in the list of installed programs
+	DeleteRegKey HKLM "${UNINSTKEY}"
+SectionEnd

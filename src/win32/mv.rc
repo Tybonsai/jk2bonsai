@@ -1,0 +1,34 @@
+#include "mv_setup.h"
+
+JK2MV_ICON ICON "../../res/mv.ico"
+
+1 VERSIONINFO
+FILEFLAGSMASK 0x3fL
+#ifdef _DEBUG
+FILEFLAGS 0x29L
+#else
+FILEFLAGS 0x28L
+#endif
+FILEOS 0x4L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "000004b0"
+    BEGIN
+      VALUE "Comments", "jk2bonsai, based on JK2MV (JK2 MultiVersion)"
+      VALUE "CompanyName", "jk2bonsai"
+      VALUE "FileDescription", "jk2bonsai Client"
+      VALUE "FileVersion", BONSAI_VERSION
+      VALUE "InternalName", "jk2bonsai"
+      VALUE "LegalCopyright", "jk2mv.org and jk2bonsai contributors"
+      VALUE "ProductName", "jk2bonsai"
+      VALUE "ProductVersion", BONSAI_VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0, 1200
+  END
+END

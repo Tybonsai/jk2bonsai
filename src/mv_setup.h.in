@@ -1,0 +1,14 @@
+#ifndef MV_SETUP_H
+#define MV_SETUP_H
+
+#define BONSAI_VERSION "@BONSAI_VERSION@"	// jk2bonsai's own (VERSION.txt)
+#define JK2MV_VERSION "@MV_VERSION@"	// the JK2MV this is based on: what it reports as JK2MV
+#define Q3_VERSION "JK2MV: v" JK2MV_VERSION
+
+#cmakedefine Backtrace_FOUND
+#ifdef Backtrace_FOUND
+#define Q_BACKTRACE 1
+#include <@Backtrace_HEADER@>
+#endif
+
+#endif /* MV_SETUP_H */

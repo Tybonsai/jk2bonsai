@@ -1,0 +1,108 @@
+# Builds the Windows packages, the installer and the portable archive, on every push and pull
+# request to main, as a check.
+#
+# A release is made from main by raising the version: a push to main whose VERSION.txt names a
+# version that has no release yet makes release v<version> on that commit, with both packages
+# attached. A push that leaves the version as it is only builds.
+name: Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 (${{ matrix.package }})
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: installer
+            portable: 'OFF'
+            pattern: '*.exe'
+          - package: portable
+            portable: 'ON'
+            pattern: '*.zip'
+
+    steps:
+    - uses: actions/checkout@v4
+
+    # The installer is made with NSIS, which the Windows images bring; if one does not, get it
+    - name: NSIS
+      if: matrix.package == 'installer'
+      shell: pwsh
+      run: |
+        if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+
+    - name: Configure
+      shell: pwsh
+      run: >
+        cmake -S . -B build/actions -A x64
+        -DBuildPortableVersion=${{ matrix.portable }}
+        "-DProjectURL=${{ github.server_url }}/${{ github.repository }}"
+
+    - name: Build and package
+      shell: pwsh
+      run: cmake --build build/actions --config Release --target PACKAGE
+
+    # what NSIS said, when the installer could not be made
+    - uses: actions/upload-artifact@v4
+      if: failure() && matrix.package == 'installer'
+      with:
+        name: nsis-log
+        path: build/actions/out/_CPack_Packages/**/NSISOutput.log
+        if-no-files-found: ignore
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: jk2bonsai-windows-x64-${{ matrix.package }}
+        path: build/actions/out/${{ matrix.pattern }}
+        if-no-files-found: error
+
+  release:
+    name: Release (when VERSION.txt is new)
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the tag and the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Is this version released?
+      id: version
+      run: |
+        version=$(head -n 1 VERSION.txt | tr -d '[:space:]')
+        echo "tag=v$version" >> "$GITHUB_OUTPUT"
+        if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          echo "v$version is released already: nothing to do"
+          echo "new=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "new=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - uses: actions/download-artifact@v4
+      if: steps.version.outputs.new == 'true'
+      with:
+        pattern: jk2bonsai-windows-x64-*
+        merge-multiple: true
+        path: packages
+
+    - name: Release
+      if: steps.version.outputs.new == 'true'
+      env:
+        TAG: ${{ steps.version.outputs.tag }}
+      run: |
+        ls -l packages
+        gh release create "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          --title "jk2bonsai ${TAG#v}" --generate-notes
