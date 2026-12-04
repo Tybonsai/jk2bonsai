@@ -17,6 +17,9 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set(ProjectName "jk2bonsai" CACHE STRING "Project Name")
 # The project's own page, for packages that name one (a release build is given the repository's)
 set(ProjectURL "" CACHE STRING "Project URL")
+# The GitHub repository (owner/name) whose newest release the client compares itself with at start
+# (src/client/cl_update.cpp); empty: no check
+set(UpdateRepository "Tybonsai/jk2bonsai" CACHE STRING "GitHub repository the client checks for a newer release")
 project(${ProjectName})
 
 # Two versions. jk2bonsai's own is the first line of VERSION.txt: the packages, the installer, the

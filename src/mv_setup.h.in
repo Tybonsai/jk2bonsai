@@ -4,6 +4,7 @@
 #define BONSAI_VERSION "@BONSAI_VERSION@"	// jk2bonsai's own (VERSION.txt)
 #define JK2MV_VERSION "@MV_VERSION@"	// the JK2MV this is based on: what it reports as JK2MV
 #define Q3_VERSION "JK2MV: v" JK2MV_VERSION
+#define BONSAI_UPDATE_REPO "@UpdateRepository@"	// the GitHub repository whose releases the client checks ("" for none)
 
 #cmakedefine Backtrace_FOUND
 #ifdef Backtrace_FOUND

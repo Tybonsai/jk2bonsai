@@ -933,43 +933,12 @@ void CL_ForwardCommandToServer( const char *string ) {
 ===================
 CL_RequestMotd
 
+jk2bonsai asks GitHub for its own newest release instead of asking JK2MV's message-of-the-day server,
+which judged this engine by the JK2MV version it is based on (cl_update.cpp). Once per run.
 ===================
 */
 void CL_RequestMotd( void ) {
-	char		info[MAX_INFO_STRING];
-
-	if ( !cl_motd->integer ) {
-		return;
-	}
-	Com_Printf( "Resolving %s\n", UPDATE_SERVER_NAME );
-	if ( !NET_StringToAdr( UPDATE_SERVER_NAME, &cls.updateServer  ) ) {
-		Com_Printf( "Couldn't resolve address\n" );
-		return;
-	}
-	cls.updateServer.port = BigShort( PORT_UPDATE );
-	Com_Printf( "%s resolved to %i.%i.%i.%i:%i\n", UPDATE_SERVER_NAME,
-		cls.updateServer.ip[0], cls.updateServer.ip[1],
-		cls.updateServer.ip[2], cls.updateServer.ip[3],
-		BigShort( cls.updateServer.port ) );
-
-	info[0] = 0;
-  // NOTE TTimo xoring against Com_Milliseconds, otherwise we may not have a true randomization
-  // only srand I could catch before here is tr_noise.c l:26 srand(1001)
-  // https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=382
-  // NOTE: the Com_Milliseconds xoring only affects the lower 16-bit word,
-  //   but I decided it was enough randomization
-	Com_sprintf( cls.updateChallenge, sizeof( cls.updateChallenge ), "%i", ((rand() << 16) ^ rand()) ^ Com_Milliseconds());
-
-
-	Info_SetValueForKey( info, "challenge", cls.updateChallenge );
-	Info_SetValueForKey( info, "renderer", cls.glconfig.renderer_string );
-//	Info_SetValueForKey( info, "version", com_version->string );
-
-	// Always send the jk2mv "version" to the MOTD server
-	Info_SetValueForKey( info, "version", va("%s %s %s", Q3_VERSION, PLATFORM_STRING, __DATE__ ) );
-	Info_SetValueForKey( info, "JK2MV", JK2MV_VERSION );
-
-	NET_OutOfBandPrint( NS_CLIENT, cls.updateServer, "getmotd \"%s\"\n", info );
+	CL_UpdateCheck_Start();
 }
 
 /*
@@ -2486,6 +2455,8 @@ void CL_Frame ( int msec ) {
 	SP_CheckForLanguageUpdates();	// will take zero time to execute unless language changes, then will reload strings.
 									//	of course this still doesn't work for menus...
 
+	CL_UpdateCheck_Frame();			// a newer jk2bonsai release, once the check has an answer
+
 	if ( cls.state == CA_DISCONNECTED && !( cls.keyCatchers & KEYCATCH_UI )
 		&& !com_sv_running->integer ) {
 		// if disconnected, bring up the menu
@@ -2893,7 +2864,7 @@ void CL_Init( void ) {
 	// register our variables
 	//
 	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 );
-	cl_motd = Cvar_Get ("cl_motd", "1", 0);
+	cl_motd = Cvar_Get ("cl_motd", "1", CVAR_ARCHIVE);	// 0: no release check (cl_update.cpp)
 
 	cl_timeout = Cvar_Get ("cl_timeout", "200", 0);
 
@@ -3055,6 +3026,8 @@ void CL_Init( void ) {
 	G2VertSpaceClient = new CMiniHeap(G2_VERT_SPACE_CLIENT_SIZE * 1024);
 #endif
 
+	CL_UpdateCheck_Start();
+
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
 
@@ -3075,6 +3048,8 @@ void CL_Shutdown( void ) {
 		return;
 	}
 	recursive = qtrue;
+
+	CL_UpdateCheck_Shutdown();
 
 #ifdef G2_COLLISION_ENABLED
 	if (G2VertSpaceClient)

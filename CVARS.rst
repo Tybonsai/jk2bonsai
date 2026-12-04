@@ -85,6 +85,22 @@ New and Modified Cvars
 Client-Side
 -----------
 
+:Name: cl_motd
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   | 0: No release check
+   | 1: Once per run, at start, the client asks GitHub for the newest
+     release of jk2bonsai (``https://api.github.com/repos/Tybonsai/jk2bonsai/releases/latest``;
+     the request carries only the program's name and version). When it is
+     newer than this build, the menus and the loading screen say so
+     (``cl_motdString``) and the console gives the release page. It
+     replaces JK2MV's message of the day: no request goes to
+     update.jk2mv.org. Saved in the config. A build made with
+     ``-DUpdateRepository=`` (empty) never checks.
+
+..
+
 :Name: cg_saberStyle
 :Values: "0", "1", "2"
 :Default: "1"

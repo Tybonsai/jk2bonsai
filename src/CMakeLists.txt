@@ -279,6 +279,9 @@ if (BuildMVMP)
 	endif()
 	set(MVMPIncludeDirs ${MVMPIncludeDirs} ${OPENGL_INCLUDE_DIR})
 	set(MVMPLibraries ${MVMPLibraries} ${OPENGL_LIBRARIES})
+	if(WIN32)
+		set(MVMPLibraries ${MVMPLibraries} "winhttp")	# the release check (client/cl_update.cpp)
+	endif()
 
 	if(UseInternalOpenAL)
 		# OpenAL
@@ -354,6 +357,7 @@ if (BuildMVMP)
 		"client/cl_parse.cpp"
 		"client/cl_scrn.cpp"
 		"client/cl_ui.cpp"
+		"client/cl_update.cpp"
 		"client/snd_dma.cpp"
 		"client/snd_mem.cpp"
 		"client/snd_mix.cpp"
