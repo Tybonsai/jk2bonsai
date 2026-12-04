@@ -1,0 +1,256 @@
+//----------------------------------------------------------------------------------------------
+//
+//  jk2bonsai's bug reports: the player writes what went wrong and sends it to jk2bonsai's issue
+//  tracker (src/client/cl_report.cpp). Opened from Setup, JK2MV, Report a Bug, or with the
+//  console command bugreport (the UI command bonsaiBugPopup). Its look is the download pop-up's.
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"bonsai_bugreport"
+		visible				0
+		fullscreen			0
+		rect				120 100 400 260
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			exec			"bonsai_bugreport open"
+			setFocus		bugText
+		}
+
+		onESC
+		{
+			close			bonsai_bugreport
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 400 260
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			text			"Report a Bug"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 400 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		190
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			ask
+			text			"What went wrong, and what were you doing?"
+			style			0
+			decoration
+			font			2
+			textscale		.6
+			rect			20 36 360 20
+			forecolor		1 1 1 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			bugText
+			type			ITEM_TYPE_EDITFIELD
+			style			WINDOW_STYLE_FILLED
+			text			""
+			cvar			"ui_bugReport"
+			maxChars		250
+			maxPaintChars	46
+			rect			20 60 360 24
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		6
+			textaligny		2
+			font			2
+			textscale		.6
+			backcolor		0 0 0 .6
+			border			1
+			bordercolor		.4 .4 .8 1
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			bugLog
+			type			ITEM_TYPE_MULTI
+			text			"Include the end of the console:"
+			cvar			"ui_bugReportLog"
+			cvarFloatList
+			{
+				"Yes"		1
+				"No"		0
+			}
+			rect			20 96 360 20
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			public1
+			text			"Reports are public at github.com/Tybonsai/jk2bonsai/issues."
+			style			0
+			decoration
+			font			2
+			textscale		.5
+			rect			20 128 360 20
+			forecolor		.7 .7 .7 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			public2
+			text			"Your name, folders and addresses are taken out."
+			style			0
+			decoration
+			font			2
+			textscale		.5
+			rect			20 145 360 20
+			forecolor		.7 .7 .7 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			status
+			cvar			"cl_reportStatus"
+			style			0
+			decoration
+			font			2
+			textscale		.6
+			rect			20 172 360 20
+			forecolor		.235 .882 .847 1
+			visible			1
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		180
+			textaligny		1
+		}
+
+		itemDef
+		{
+			name			bugSendButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			40 210 140 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			bugSendText
+			text			"Send"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			40 210 140 30
+			textalignx		70
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"bonsai_bugreport send"
+			}
+
+			mouseEnter
+			{
+				show		bugSendButton
+			}
+
+			mouseExit
+			{
+				hide		bugSendButton
+			}
+		}
+
+		itemDef
+		{
+			name			bugCloseButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			220 210 140 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			bugCloseText
+			text			"Close"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			220 210 140 30
+			textalignx		70
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		bonsai_bugreport
+			}
+
+			mouseEnter
+			{
+				show		bugCloseButton
+			}
+
+			mouseExit
+			{
+				hide		bugCloseButton
+			}
+		}
+	}
+}

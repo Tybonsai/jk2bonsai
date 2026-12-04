@@ -280,7 +280,7 @@ if (BuildMVMP)
 	set(MVMPIncludeDirs ${MVMPIncludeDirs} ${OPENGL_INCLUDE_DIR})
 	set(MVMPLibraries ${MVMPLibraries} ${OPENGL_LIBRARIES})
 	if(WIN32)
-		set(MVMPLibraries ${MVMPLibraries} "winhttp" "bcrypt")	# the release check and updater (client/cl_update.cpp)
+		set(MVMPLibraries ${MVMPLibraries} "winhttp" "bcrypt")	# the release check and updater, the reporter (client/cl_update.cpp, cl_report.cpp)
 	endif()
 
 	if(UseInternalOpenAL)
@@ -358,6 +358,7 @@ if (BuildMVMP)
 		"client/cl_scrn.cpp"
 		"client/cl_ui.cpp"
 		"client/cl_update.cpp"
+		"client/cl_report.cpp"
 		"client/snd_dma.cpp"
 		"client/snd_mem.cpp"
 		"client/snd_mix.cpp"

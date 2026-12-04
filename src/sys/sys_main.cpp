@@ -20,6 +20,7 @@
 #include "../sys/sys_local.h"
 #include "../sys/sys_public.h"
 #include "con_local.h"
+#include <mv_setup.h>
 
 cvar_t *com_minimized;
 cvar_t *com_unfocused;
@@ -129,6 +130,16 @@ static void Sys_ErrorDialog(const char *error) {
 
 	FILE *fp = fopen(crashLogPath, "w");
 	if (fp) {
+		// the error itself first: the crash reporter (cl_report.cpp) reads it from the "Error:" line
+		char oneLine[1024];
+		Q_strncpyz(oneLine, error, sizeof(oneLine));
+		for (char *c = oneLine; *c; c++) {
+			if (*c == '\n' || *c == '\r') *c = ' ';
+		}
+		fprintf(fp, "---jk2bonsai Error log------------------\n");
+		fprintf(fp, "Error:              %s\n", oneLine);
+		fprintf(fp, "Build Version:      jk2bonsai " BONSAI_VERSION ", JK2MV " JK2MV_VERSION "\n");
+		fprintf(fp, "\n---Console Log--------------------------\n");
 		ConsoleLogWriteOut(fp);
 		fclose(fp);
 

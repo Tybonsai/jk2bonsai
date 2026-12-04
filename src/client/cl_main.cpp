@@ -2456,6 +2456,7 @@ void CL_Frame ( int msec ) {
 									//	of course this still doesn't work for menus...
 
 	CL_UpdateCheck_Frame();			// a newer jk2bonsai release, once the check has an answer
+	CL_Report_Frame();				// the last run's crash report, a report on its way
 
 	if ( cls.state == CA_DISCONNECTED && !( cls.keyCatchers & KEYCATCH_UI )
 		&& !com_sv_running->integer ) {
@@ -3028,6 +3029,7 @@ void CL_Init( void ) {
 
 	CL_UpdateCheck_Init();
 	CL_UpdateCheck_Start();
+	CL_Report_Init();				// crash, error and bug reports (and the last run's logs)
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
@@ -3051,6 +3053,7 @@ void CL_Shutdown( void ) {
 	recursive = qtrue;
 
 	CL_UpdateCheck_Shutdown();
+	CL_Report_Shutdown();
 
 #ifdef G2_COLLISION_ENABLED
 	if (G2VertSpaceClient)

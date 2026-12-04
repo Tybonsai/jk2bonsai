@@ -93,6 +93,19 @@ The releases of this repository have an installer and a portable archive, both 6
 
 A build of your own is portable unless it is configured with `BuildPortableVersion=OFF`.
 
+## Crash and bug reports
+
+When jk2bonsai crashes or stops with an error, it writes a log in its folder, and at the next start
+it offers to report it: the first time it asks whether to send reports automatically, ask each
+time, or never (Setup, JK2MV, Crash Reports changes it later). A report becomes an issue in this
+repository's [Issues](https://github.com/Tybonsai/jk2bonsai/issues), so it is public. It holds the
+error, the call stack, the names of the loaded modules, the version, and the last lines of the
+console; the player's name, the computer's account name, folders, addresses, e-mail, chat and
+anything about rcon or passwords are taken out before it is sent. Players can also report a bug
+at any time: Setup, JK2MV, Report a Bug, or `bugreport` in the console. The `cl_crashReport` and
+`cl_reportUrl` entries in [CVARS.rst](CVARS.rst) say more. A build of your own sends its reports
+here too, unless it is configured with an empty `ReportURL` (or another relay).
+
 ## License
 
 jk2bonsai is free software under the GPLv2, as JK2MV and Jedi Knight II's released source code

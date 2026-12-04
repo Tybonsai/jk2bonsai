@@ -315,6 +315,25 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiReportPopup" ) == 0 )
+	{ // the engine offers the last run's crash report on the main menu (src/client/cl_report.cpp)
+		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_report" ) )
+		{
+			Menus_ActivateByName( "bonsai_report" );
+		}
+		return qtrue;
+	}
+
+	if ( Q_stricmp (cmd, "bonsaiBugPopup" ) == 0 )
+	{ // the console command bugreport (src/client/cl_report.cpp); in game the engine opened the menus first
+		if ( Menus_FindByName( "bonsai_bugreport" ) )
+		{
+			trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+			Menus_ActivateByName( "bonsai_bugreport" );
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "bonsaiUpdatePopup" ) == 0 )
 	{ // the engine offers a newer jk2bonsai on the main menu (src/client/cl_update.cpp)
 		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_update" ) )

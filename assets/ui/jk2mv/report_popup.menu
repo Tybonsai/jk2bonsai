@@ -1,0 +1,413 @@
+//----------------------------------------------------------------------------------------------
+//
+//  jk2bonsai's crash reports: shown on the main menu after the game crashed or stopped with an
+//  error, when the player has not chosen yet or chose to be asked (cl_crashReport 0 or 1;
+//  src/client/cl_report.cpp opens it with the UI command bonsaiReportPopup). The first time it
+//  asks whether to send reports automatically; after Ask each time, whether to send this one.
+//  Its look is the download pop-up's.
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"bonsai_report"
+		visible				0
+		fullscreen			0
+		rect				145 85 340 280
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onESC
+		{
+			exec			"bonsai_report discard"
+			close			bonsai_report
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 340 280
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			text			"jk2bonsai Crash Report"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 340 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		160
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			what
+			cvar			"cl_reportWhat"
+			style			0
+			decoration
+			font			2
+			textscale		.6
+			rect			20 36 300 20
+			forecolor		1 1 1 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			summary
+			cvar			"cl_reportSummary"
+			style			0
+			decoration
+			font			2
+			textscale		.6
+			rect			20 58 300 20
+			forecolor		.235 .882 .847 1
+			visible			1
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		1
+		}
+
+		itemDef
+		{
+			name			why1
+			text			"A report helps get it fixed. It holds the error, the"
+			style			0
+			decoration
+			font			2
+			textscale		.55
+			rect			20 88 300 20
+			forecolor		1 1 1 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			why2
+			text			"game's version and the end of the console, without"
+			style			0
+			decoration
+			font			2
+			textscale		.55
+			rect			20 105 300 20
+			forecolor		1 1 1 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			why3
+			text			"your name, folders or addresses. It is public on GitHub."
+			style			0
+			decoration
+			font			2
+			textscale		.55
+			rect			20 122 300 20
+			forecolor		1 1 1 1
+			visible			1
+		}
+
+		itemDef
+		{
+			name			askFirst
+			text			"Send crash reports automatically?"
+			style			0
+			decoration
+			font			2
+			textscale		.65
+			rect			20 158 300 20
+			forecolor		1 1 1 1
+			visible			1
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			askFirst2
+			text			"(Setup, JK2MV, Crash Reports changes it later.)"
+			style			0
+			decoration
+			font			2
+			textscale		.5
+			rect			20 180 300 20
+			forecolor		.7 .7 .7 1
+			visible			1
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			askThis
+			text			"Send this report?"
+			style			0
+			decoration
+			font			2
+			textscale		.65
+			rect			20 158 300 20
+			forecolor		1 1 1 1
+			visible			1
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "1" }
+		}
+
+		itemDef
+		{
+			name			yesButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			15 225 96 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			yesText
+			text			"Yes"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.6
+			rect			15 225 96 30
+			textalignx		48
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"seta cl_crashReport 2 ; bonsai_report send"
+				close		bonsai_report
+			}
+
+			mouseEnter
+			{
+				show		yesButton
+			}
+
+			mouseExit
+			{
+				hide		yesButton
+			}
+		}
+
+		itemDef
+		{
+			name			askEachButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			117 225 106 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			askEachText
+			text			"Ask each time"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.6
+			rect			117 225 106 30
+			textalignx		53
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"seta cl_crashReport 1"
+			}
+
+			mouseEnter
+			{
+				show		askEachButton
+			}
+
+			mouseExit
+			{
+				hide		askEachButton
+			}
+		}
+
+		itemDef
+		{
+			name			neverButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			229 225 96 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			neverText
+			text			"Never"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.6
+			rect			229 225 96 30
+			textalignx		48
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"seta cl_crashReport 3 ; bonsai_report discard"
+				close		bonsai_report
+			}
+
+			mouseEnter
+			{
+				show		neverButton
+			}
+
+			mouseExit
+			{
+				hide		neverButton
+			}
+		}
+
+		itemDef
+		{
+			name			sendButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 225 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			sendText
+			text			"Send"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			20 225 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "1" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"bonsai_report send"
+				close		bonsai_report
+			}
+
+			mouseEnter
+			{
+				show		sendButton
+			}
+
+			mouseExit
+			{
+				hide		sendButton
+			}
+		}
+
+		itemDef
+		{
+			name			dontSendButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			190 225 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			dontSendText
+			text			"Don't send"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			190 225 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"cl_crashReport"
+			showCvar		{ "1" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"bonsai_report discard"
+				close		bonsai_report
+			}
+
+			mouseEnter
+			{
+				show		dontSendButton
+			}
+
+			mouseExit
+			{
+				hide		dontSendButton
+			}
+		}
+	}
+}

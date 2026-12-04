@@ -604,7 +604,8 @@ void CL_UpdateCheck_Frame( void ) {
 
 	// the pop-up, once, on the main menu
 	if ( updateOffered && !updatePopupShown && cls.state == CA_DISCONNECTED && cls.uiStarted
-		&& ( cls.keyCatchers & KEYCATCH_UI ) && !com_sv_running->integer ) {
+		&& ( cls.keyCatchers & KEYCATCH_UI ) && !com_sv_running->integer
+		&& !CL_Report_Waiting() ) {		// after the crash report's question
 		updatePopupShown = qtrue;
 		Cbuf_AddText( "bonsaiUpdatePopup\n" );
 	}

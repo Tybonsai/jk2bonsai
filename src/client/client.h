@@ -470,6 +470,12 @@ void CL_UpdateCheck_Start( void );
 void CL_UpdateCheck_Frame( void );
 void CL_UpdateCheck_Shutdown( void );
 
+// cl_report: crash, error and bug reports to jk2bonsai's issue tracker
+void CL_Report_Init( void );
+void CL_Report_Frame( void );
+void CL_Report_Shutdown( void );
+qboolean CL_Report_Waiting( void );
+
 //
 // cl_main
 //

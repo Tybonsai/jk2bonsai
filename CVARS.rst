@@ -112,6 +112,55 @@ Client-Side
 
 ..
 
+:Name: cl_crashReport
+:Values: "0", "1", "2", "3"
+:Default: "0"
+:Description:
+   What to do after the game crashed or stopped with a fatal error (it
+   writes ``crashlog-<time>.txt`` or ``errorlog-<time>.txt`` in its home
+   folder). At the next start:
+
+   | 0: Not chosen yet: a pop-up on the main menu asks whether to send
+     crash reports automatically (Yes, Ask each time, Never)
+   | 1: Ask each time: the pop-up asks whether to send this one
+   | 2: Send automatically, without asking
+   | 3: Never send, never ask
+
+   A report goes to jk2bonsai's report relay, which opens an issue at
+   ``https://github.com/Tybonsai/jk2bonsai/issues`` (public; the same crash
+   again becomes a comment on its issue). It holds the exception or the
+   error, the call stack (as offsets in each module), the modules' names
+   and versions, the version of the game, and the last 150 lines of the
+   console. Before it leaves, the player's name, the account name, the
+   game's and home folders, addresses, e-mail, chat lines and lines about
+   rcon or passwords are taken out. Setup, JK2MV, Crash Reports changes
+   it. Saved in the config; ``cl_reportLast`` (also saved) is the newest
+   log already looked at. A build configured with no relay
+   (``-DReportURL=``) sends nothing and shows neither the pop-up nor the
+   rows.
+
+   The console command ``bugreport`` opens the bug report pop-up (also
+   Setup, JK2MV, Report a Bug): the player writes what went wrong, and
+   the end of the console goes with it unless they turn that off
+   (``ui_bugReportLog``). ``bugreport <text>`` sends one straight away.
+   One bug report a minute. ``cl_reportStatus`` (read-only) says how the
+   last one went.
+
+..
+
+:Name: cl_reportUrl
+:Values: URL
+:Default: the build's relay (``-DReportURL=...``)
+:Description:
+   Where reports are sent. Only the command line can change it (``+set
+   cl_reportUrl ...``), and it is read once at start, so a server cannot
+   redirect reports. HTTPS only, but for an address on this computer
+   (``http://127.0.0.1:<port>/report``, for testing a relay). On the
+   command line, quote it:
+   the engine reads ``//`` as the start of a comment.
+
+..
+
 :Name: cg_saberStyle
 :Values: "0", "1", "2"
 :Default: "1"

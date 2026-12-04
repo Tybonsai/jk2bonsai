@@ -1229,6 +1229,85 @@ LINES_INSERT 2677 [
 			}
 		}
 
+		// jk2bonsai's crash and bug reports (src/client/cl_report.cpp), when this build sends any
+		itemDef
+		{
+			name				crashreports
+			group				mvoptions
+			type				ITEM_TYPE_MULTI
+			text				"Crash Reports:"
+			descText			"After a crash or error: send a report to jk2bonsai's issues on GitHub, without your name, folders or addresses."
+			cvar				"cl_crashReport"
+			cvarFloatList
+			{
+				"Ask each time"		1
+				"Send automatically"	2
+				"Never send"		3
+			}
+			cvarTest			"cl_reportOn"
+			showCvar			{ "1" }
+
+			rect				305 211 300 20
+			textalign			ITEM_ALIGN_RIGHT
+			textalignx			165
+			textaligny			-2
+			font				2
+			textscale			0.8
+			forecolor			1 1 1 1
+			visible				0
+
+			action
+			{
+				play			"sound/interface/button1.wav"
+			}
+
+			mouseenter
+			{
+				show			highlight3
+			}
+
+			mouseexit
+			{
+				hide			highlight3
+			}
+		}
+
+		itemDef
+		{
+			name				reportbug
+			group				mvoptions
+			type				ITEM_TYPE_BUTTON
+			text				"Report a Bug..."
+			descText			"Tell jk2bonsai's developers what went wrong: it opens an issue on GitHub."
+			cvarTest			"cl_reportOn"
+			showCvar			{ "1" }
+
+			rect				305 311 300 20
+			textalign			ITEM_ALIGN_RIGHT
+			textalignx			165
+			textaligny			-2
+			font				2
+			textscale			0.8
+			forecolor			1 1 1 1
+			visible				0
+
+			action
+			{
+				play			"sound/interface/button1.wav"
+				open			bonsai_bugreport
+			}
+
+			mouseenter
+			{
+				show			highlight8
+			}
+
+			mouseexit
+			{
+				hide			highlight8
+			}
+		}
+
 		itemDef
 		{
 			name                    keyBindStatus

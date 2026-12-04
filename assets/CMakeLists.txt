@@ -67,6 +67,8 @@ set(AssetsFiles
 	"ui/jk2mv/download_info.menu"
 	"ui/jk2mv/download_popup.menu"
 	"ui/jk2mv/update_popup.menu"
+	"ui/jk2mv/report_popup.menu"
+	"ui/jk2mv/bugreport_popup.menu"
 
 	"vm/cgame_102.map"
 	"vm/cgame_103.map"
