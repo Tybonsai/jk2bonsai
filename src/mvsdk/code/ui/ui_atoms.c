@@ -315,7 +315,16 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
-	if ( Q_stricmp (cmd, "ui_openmenu" ) == 0 ) 
+	if ( Q_stricmp (cmd, "bonsaiUpdatePopup" ) == 0 )
+	{ // the engine offers a newer jk2bonsai on the main menu (src/client/cl_update.cpp)
+		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_update" ) )
+		{
+			Menus_ActivateByName( "bonsai_update" );
+		}
+		return qtrue;
+	}
+
+	if ( Q_stricmp (cmd, "ui_openmenu" ) == 0 )
 	{
 		if ( trap_Cvar_VariableValue ( "developer" ) )
 		{

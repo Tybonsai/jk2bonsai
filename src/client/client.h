@@ -462,9 +462,10 @@ extern	cvar_t	*cl_autoDemoFormat;
 //=================================================
 
 //
-// cl_update: jk2bonsai's release check
+// cl_update: jk2bonsai's release check and updater
 //
 
+void CL_UpdateCheck_Init( void );
 void CL_UpdateCheck_Start( void );
 void CL_UpdateCheck_Frame( void );
 void CL_UpdateCheck_Shutdown( void );

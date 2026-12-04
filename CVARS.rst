@@ -99,6 +99,17 @@ Client-Side
      update.jk2mv.org. Saved in the config. A build made with
      ``-DUpdateRepository=`` (empty) never checks.
 
+   A copy installed with jk2bonsai's installer (``uninstall.exe`` beside
+   the program) is also offered the update in a pop-up on the main menu.
+   Update now (the command ``bonsai_update``) downloads the release's
+   installer, checks it against the SHA-256 GitHub gives for it, closes
+   the game, installs it quietly into the same folder (Windows asks
+   whether the installer may make changes) and starts the game again.
+   Settings, downloads and mods stay. Later (``bonsai_update cancel``)
+   closes it until the next start. ``cl_updateVersion`` and
+   ``cl_updateStatus`` (read-only) hold the version offered and what the
+   updater is doing. A portable copy only gets the notice.
+
 ..
 
 :Name: cg_saberStyle

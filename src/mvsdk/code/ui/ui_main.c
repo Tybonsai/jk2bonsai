@@ -1294,6 +1294,7 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	{
 		UI_ParseMenu("ui/jk2mv/download_popup.menu");
 		UI_ParseMenu("ui/jk2mv/download_info.menu");
+		UI_ParseMenu("ui/jk2mv/update_popup.menu");		// jk2bonsai's updater (src/client/cl_update.cpp)
 	}
 
 	Com_Printf("UI menu load time = %d milli seconds\n", trap_Milliseconds() - start);

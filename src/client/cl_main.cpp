@@ -3026,6 +3026,7 @@ void CL_Init( void ) {
 	G2VertSpaceClient = new CMiniHeap(G2_VERT_SPACE_CLIENT_SIZE * 1024);
 #endif
 
+	CL_UpdateCheck_Init();
 	CL_UpdateCheck_Start();
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );

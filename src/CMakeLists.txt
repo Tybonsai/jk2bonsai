@@ -280,7 +280,7 @@ if (BuildMVMP)
 	set(MVMPIncludeDirs ${MVMPIncludeDirs} ${OPENGL_INCLUDE_DIR})
 	set(MVMPLibraries ${MVMPLibraries} ${OPENGL_LIBRARIES})
 	if(WIN32)
-		set(MVMPLibraries ${MVMPLibraries} "winhttp")	# the release check (client/cl_update.cpp)
+		set(MVMPLibraries ${MVMPLibraries} "winhttp" "bcrypt")	# the release check and updater (client/cl_update.cpp)
 	endif()
 
 	if(UseInternalOpenAL)
