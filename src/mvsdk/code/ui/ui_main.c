@@ -5176,7 +5176,7 @@ static void UI_RunMenuScript(const char **args)
 					: trap_Cvar_VariableValue("r_dynamicGlow") ? "1" : "0");
 				// the baked glow's strength, a slider on the same page: registered as the game module does
 				// (on the main menu that module is not loaded: its default and its place in the config)
-				trap_Cvar_Register(&strength, "cg_saberGlow", "1", CVAR_ARCHIVE);
+				trap_Cvar_Register(&strength, "cg_saberGlow", "0.3", CVAR_ARCHIVE);	// cg_main.c's default
 			}
 			else
 			{

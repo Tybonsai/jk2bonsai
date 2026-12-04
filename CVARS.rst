@@ -149,7 +149,7 @@ Client-Side
 
 :Name: cg_saberGlow
 :Values: "0" - "2"
-:Default: "1"
+:Default: "0.3"
 :Description:
    Strength of the baked glow round a ``cg_saberStyle`` blade. 0: none,
    1: as it was made.

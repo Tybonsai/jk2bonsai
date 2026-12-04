@@ -720,7 +720,7 @@ static cvarTable_t cvarTable[] = { // bk001129
 	{ &cg_engineSaberRGB, "r_saberRGB", "0", 0 },
 	{ &cg_saberRGB, "cg_saberRGB", "1", CVAR_ARCHIVE },
 	// the baked style's glow (the halo round the blade): 0 none, 1 as baked, up to 2
-	{ &cg_saberGlow, "cg_saberGlow", "1", CVAR_ARCHIVE },
+	{ &cg_saberGlow, "cg_saberGlow", "0.3", CVAR_ARCHIVE },	// (1 is as the blade was made)
 
 	{ &cg_duelHeadAngles, "cg_duelHeadAngles", "0", 0 },
 

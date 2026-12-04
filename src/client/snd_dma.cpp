@@ -289,8 +289,9 @@ void S_Init( void )
 
 	Com_Printf("\n------- sound initialization -------\n");
 
-	s_volume = Cvar_Get("s_volume", "0.8", CVAR_ARCHIVE | CVAR_GLOBAL);
-	s_musicVolume = Cvar_Get("s_musicvolume", "0.5", CVAR_ARCHIVE | CVAR_GLOBAL);
+	// jk2bonsai's defaults (the user, 2026-12-04): Settings > Audio shows them as 5 and 20
+	s_volume = Cvar_Get("s_volume", "0.05", CVAR_ARCHIVE | CVAR_GLOBAL);
+	s_musicVolume = Cvar_Get("s_musicvolume", "0.2", CVAR_ARCHIVE | CVAR_GLOBAL);
 
 	//rww - multiply s_musicVolume by this value. Set in cgame when necessary.
 	s_musicMult = Cvar_Get ("s_musicMult", "1", 0);
