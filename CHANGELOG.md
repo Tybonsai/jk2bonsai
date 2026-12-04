@@ -1,8 +1,26 @@
 # Changelog
 
 What changed in each version of jk2bonsai, newest first. The game shows a version's notes the
-first time it starts after an update (What's New, in Setup, JK2MV, or `changelog` in the console),
+first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
+
+## 0.2.6
+
+- Setup, JK2MV is now Setup, JK2BONSAI: JK2MV's settings and jk2bonsai's (Overhead Names, Crash
+  Reports, Report a Bug, What's New) on one page. The settings come with the game's own files, so
+  a setting a new version adds shows up there after an update, in JK2's own menus and in menu
+  themes alike.
+- Overhead Names starts on Aimed Player in new configs: the name of the player you aim at is drawn
+  above their head. Existing configs keep their setting.
+- Menu themes get their settings from the game too: every settings page's settings (display,
+  graphics, sound, game, controls) are defined by the game and a theme only places them, so new
+  settings reach themed menus with an update.
+- JK2's own Setup shows the newer settings: More Video has Saber Glow (Dynamic, Baked, HDR Bloom
+  or Hot Core, in place of the Dynamic Glow switch), Baked Glow Strength and Cloth and Hair
+  Physics; Game Options has Field of View, Third Person, Show Frame Rate, Show Match Timer and the
+  three Animations settings.
+- Settings lists scroll when they have more settings than fit: turn the mouse wheel over the list
+  or move through it with the arrow keys. A thin bar at the right shows where you are.
 
 ## 0.2.5
 

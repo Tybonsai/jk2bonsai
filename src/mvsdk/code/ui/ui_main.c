@@ -1299,6 +1299,7 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	}
 	UI_ParseMenu("ui/jk2mv/bugreport_popup.menu");		// a bug report, on the main menu and in game (cl_report.cpp)
 	UI_ParseMenu("ui/jk2mv/changelog_popup.menu");		// What's New, on the main menu and in game (cl_update.cpp)
+	Menus_ExpandEngineRows();							// the engine's settings onto their pages (ui/jk2mv/settings.txt)
 
 	Com_Printf("UI menu load time = %d milli seconds\n", trap_Milliseconds() - start);
 
@@ -8916,6 +8917,10 @@ void UI_RegisterCvars( void ) {
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
 		trap_Cvar_Register( cv->vmCvar, cv->cvarName, cv->defaultString, cv->cvarFlags );
+	}
+	{	// the client game's, with its default (cg_main.c), so that the settings show it before the first game
+		static vmCvar_t overheadNames;
+		trap_Cvar_Register( &overheadNames, "cg_overheadNames", "1", CVAR_ARCHIVE );
 	}
 
 	widescreenModificationCount = ui_widescreen.modificationCount;

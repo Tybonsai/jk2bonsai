@@ -45,6 +45,20 @@ data; without it, the game looks and plays as it does in JK2MV.
   `ingame.txt`, the menus, the art of sliders, scroll bars and switches). Only this engine's menu
   module loads them, so a theme in `base` never breaks a server's mod. Menus have a few new
   keywords for rows with a value column, focus plates and descriptions (`ui_shared.c`).
+- **The engine's settings list.** Every setting of the settings pages, Jedi Knight II's, JK2MV's
+  and jk2bonsai's, is defined once, in `assets/ui/jk2mv/settings.txt` (in `assetsmv.pk3`, so every
+  update brings it): what each one is (label, help text, cvar, choices or range, action) and the
+  page it belongs on. JK2's labels are its own string ids, read from the player's install. A menu
+  only places them and gives them a look. `engineRows <pages> <rows> <step>` makes an item the
+  template row of a page of the list, or of several pages one after the other: it becomes one row
+  for each of their settings, `<rows>` of them show at once and the rest scroll (the mouse wheel
+  over the list, or the arrow keys: the row in focus is brought into view; a thin bar at the right
+  shows where the list is). `settingOverride <name>` gives a template's row the menu's own words,
+  and `setting <name>` makes one item one setting where a menu wants it somewhere of its own. Rows
+  of one `group` are alternatives for one place. A setting a new version adds appears on its page
+  in every menu set without a change to it: JK2's own Setup draws MORE VIDEO, GAME OPTIONS and
+  JK2BONSAI from the list (its own rows for the same settings give way to the list's, and what its
+  VIDEO page has stays there), a theme draws every page.
 
 Two things work without a mod:
 
@@ -62,7 +76,7 @@ The settings and commands of all of these are in [CVARS.rst](CVARS.rst), with JK
 of the data a mod brings are described at the top of the source files named above.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md), in each release's notes, and in
-the game: the first time a new version starts, the main menu shows What's New (Setup, JK2MV, What's
+the game: the first time a new version starts, the main menu shows What's New (Setup, JK2BONSAI, What's
 New, or `changelog` in the console, shows it again).
 
 ## Building
@@ -113,12 +127,12 @@ A build of your own is portable unless it is configured with `BuildPortableVersi
 
 When jk2bonsai crashes or stops with an error, it writes a log in its folder, and at the next start
 it offers to report it: the first time it asks whether to send reports automatically, ask each
-time, or never (Setup, JK2MV, Crash Reports changes it later). A report becomes an issue in this
+time, or never (Setup, JK2BONSAI, Crash Reports changes it later). A report becomes an issue in this
 repository's [Issues](https://github.com/Tybonsai/jk2bonsai/issues), so it is public. It holds the
 error, the call stack, the names of the loaded modules, the version, and the last lines of the
 console; the player's name, the computer's account name, folders, addresses, e-mail, chat and
 anything about rcon or passwords are taken out before it is sent. Players can also report a bug
-at any time: Setup, JK2MV, Report a Bug, or `bugreport` in the console. The `cl_crashReport` and
+at any time: Setup, JK2BONSAI, Report a Bug, or `bugreport` in the console. The `cl_crashReport` and
 `cl_reportUrl` entries in [CVARS.rst](CVARS.rst) say more. A build of your own sends its reports
 here too, unless it is configured with an empty `ReportURL` (or another relay).
 

@@ -127,7 +127,7 @@ Client-Side
 
    After an update it holds the notes of every version since the one the
    player had, in a new install this version's. ``cl_lastVersion`` (saved)
-   is the version whose notes were last shown. Setup, JK2MV, What's New,
+   is the version whose notes were last shown. Setup, JK2BONSAI, What's New,
    and the command ``changelog`` show every version's at any time. Saved
    in the config.
 
@@ -154,14 +154,14 @@ Client-Side
    and versions, the version of the game, and the last 150 lines of the
    console. Before it leaves, the player's name, the account name, the
    game's and home folders, addresses, e-mail, chat lines and lines about
-   rcon or passwords are taken out. Setup, JK2MV, Crash Reports changes
+   rcon or passwords are taken out. Setup, JK2BONSAI, Crash Reports changes
    it. Saved in the config; ``cl_reportLast`` (also saved) is the newest
    log already looked at. A build configured with no relay
    (``-DReportURL=``) sends nothing and shows neither the pop-up nor the
    rows.
 
    The console command ``bugreport`` opens the bug report pop-up (also
-   Setup, JK2MV, Report a Bug): the player writes what went wrong, and
+   Setup, JK2BONSAI, Report a Bug): the player writes what went wrong, and
    the end of the console goes with it unless they turn that off
    (``ui_bugReportLog``). ``bugreport <text>`` sends one straight away.
    One bug report a minute. ``cl_reportStatus`` (read-only) says how the
@@ -340,7 +340,7 @@ Client-Side
 
 :Name: cg_overheadNames
 :Values: "0", "1", "2"
-:Default: "0"
+:Default: "1"
 :Description:
    Where players' names are drawn.
 
@@ -353,7 +353,7 @@ Client-Side
    A name above a head is small, in the player's own colours, with a drop
    shadow, and fades out between 1024 and 2048 units away. It is not drawn
    through walls, for a player who is dead, or for one who mind-tricks you.
-   Setup, JK2MV, Overhead Names in JK2's own menus. Saved in the config.
+   Setup, JK2BONSAI, Overhead Names in JK2's own menus. Saved in the config.
 
 ..
 

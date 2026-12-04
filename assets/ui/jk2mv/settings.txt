@@ -1,0 +1,1269 @@
+//----------------------------------------------------------------------------------------------
+//
+//  The engine's settings list: every setting of the settings pages, Jedi Knight II's, JK2MV's
+//  and jk2bonsai's, and the page each belongs on. It comes with the engine (assetsmv.pk3), so a
+//  setting added here reaches players with an update. A menu only places them and gives them a
+//  look (ui_shared.c, "The engine's settings list"):
+//
+//    itemDef { ... setting <name> ... }                 this item is that setting
+//    itemDef { ... engineRows <pages> <rows> <step> }   a template: one row per setting of the page
+//                                                       (or pages), in this order; <rows> show at
+//                                                       once and the rest scroll
+//    itemDef { settingOverride <name> ... }             the menu's own words for a template's row
+//
+//  row <page> { <item keywords> }: a row says what it is (name, type, text, descText, cvar, its
+//  choices, its action), the menu how it looks; the menu adds its own click sound. A row with
+//  cvarTest and showCvar is left out by a template when its test fails as the menu loads. Rows of
+//  one group (group <name>, one after the other) are alternatives for one place, told apart by a
+//  cvar test as they are drawn. Labels and help texts are the game's own string ids (@MENUS0_...)
+//  where Jedi Knight II has them, read from the player's own install.
+//
+//  JK2's own menus draw three pages from here (setup.menu_patch): Setup, JK2BONSAI (bonsai), MORE
+//  VIDEO (display and graphics, without what its VIDEO page has) and GAME OPTIONS (game, audio's
+//  voice, language). A theme draws every page.
+//
+//----------------------------------------------------------------------------------------------
+
+//------------------------------------------------------------------------------------------------
+// bonsai
+
+// JK2MV's
+
+row bonsai {
+	name			nameshadows
+	type			ITEM_TYPE_MULTI
+	text			@MV_COLORED_TEXT_SHADOWS
+	descText		@MV_COLORED_TEXT_SHADOWS_INFO
+	cvar			"mv_coloredTextShadows"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 @MENUS0_DEFAULT 2 }
+}
+
+row bonsai {
+	name			autodemo
+	type			ITEM_TYPE_MULTI
+	text			@MV_AUTO_DEMO
+	descText		@MV_AUTO_DEMO_INFO
+	cvar			"cl_autoDemo"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row bonsai {
+	name			drawrecording
+	type			ITEM_TYPE_MULTI
+	text			@MV_DEMO_INDICATOR
+	descText		@MV_DEMO_INDICATOR_INFO
+	cvar			"cl_drawRecording"
+	cvarFloatList	{ @MENUS0_OFF 0 @MV_DETAILED 1 @MV_RED_DOT 2 }
+}
+
+row bonsai {
+	name			savedemobind
+	type			ITEM_TYPE_BIND
+	text			@MV_SAVE_DEMO_KEY
+	descText		@MV_SAVE_DEMO_KEY_INFO
+	cvar			"saveDemo"
+	mouseenter		{ show keybindstatus }
+	mouseexit		{ show keybindstatus }
+}
+
+row bonsai {
+	name			savelastdemobind
+	type			ITEM_TYPE_BIND
+	text			@MV_SAVE_LAST_DEMO_KEY
+	descText		@MV_SAVE_LAST_DEMO_KEY_INFO
+	cvar			"saveDemoLast"
+	mouseenter		{ show keybindstatus }
+	mouseexit		{ show keybindstatus }
+}
+
+row bonsai {
+	name			consolefont
+	type			ITEM_TYPE_MULTI
+	text			@MV_CONSOLE_FONT
+	descText		@MV_SELECT_CONSOLE_FONT
+	cvar			"r_consoleFont"
+	cvarFloatList	{ @MV_ORIGINAL 0 "Code New Roman" 1 "M+ 1M Bold" 2 }
+}
+
+row bonsai {
+	name			consolescale
+	type			ITEM_TYPE_SLIDER
+	text			@MV_FONT_SIZE
+	descText		@MV_ADJUST_CONSOLE_FONT_SIZE
+	cvarFloat		"con_scale" 1 1 3
+}
+
+row bonsai {
+	name			consoletimestamps
+	type			ITEM_TYPE_MULTI
+	text			@MV_CONSOLE_TIMESTAMPS
+	descText		@MV_PRINT_TIMESTAMPS
+	cvar			"con_timestamps"
+	cvarFloatList	{ @MENUS0_ON 1 @MENUS0_OFF 0 }
+}
+
+row bonsai {
+	name			consoleshift
+	type			ITEM_TYPE_MULTI
+	text			@MV_CONSOLE_SHIFT
+	descText		@MV_CONSOLE_SHIFT_INFO
+	cvar			"mv_consoleShiftRequirement"
+	cvarFloatList	{ @MENUS0_OFF 0 @MV_CONSOLE_SHIFT_OPEN 1 @MV_CONSOLE_SHIFT_BOTH 2 }
+}
+
+// jk2bonsai's
+
+row bonsai {	// players' names above their heads (cgame: cg_overheadNames)
+	name			overheadnames
+	type			ITEM_TYPE_MULTI
+	text			"Overhead Names:"
+	descText		"Players' names above their heads: the player you aim at (instead of mid-screen), or everyone you can see."
+	cvar			"cg_overheadNames"
+	cvarFloatList	{ @MENUS0_OFF 0 "Aimed Player" 1 "Everyone" 2 }
+}
+
+row bonsai {	// crash and error reports (src/client/cl_report.cpp), when this build sends any
+	name			crashreports
+	type			ITEM_TYPE_MULTI
+	text			"Crash Reports:"
+	descText		"After a crash or error: send a report to jk2bonsai's issues on GitHub, without your name, folders or addresses."
+	cvar			"cl_crashReport"
+	cvarFloatList	{ "Ask each time" 1 "Send automatically" 2 "Never send" 3 }
+	cvarTest		"cl_reportOn"
+	showCvar		{ "1" }
+}
+
+row bonsai {
+	name			reportbug
+	type			ITEM_TYPE_BUTTON
+	text			"Report a Bug..."
+	descText		"Tell jk2bonsai's developers what went wrong: it opens an issue on GitHub."
+	cvarTest		"cl_reportOn"
+	showCvar		{ "1" }
+	action			{ open bonsai_bugreport }
+}
+
+row bonsai {	// What's New (src/client/cl_update.cpp)
+	name			whatsnew
+	type			ITEM_TYPE_BUTTON
+	text			"What's New..."
+	descText		"What changed in this version of jk2bonsai and the ones before it."
+	action			{ uiScript bonsaiChangelog }
+}
+
+//------------------------------------------------------------------------------------------------
+// display
+
+row display {
+	name			aspectratio
+	group			aspect
+	type			ITEM_TYPE_MULTI
+	text			@MV_ASPECT_RATIO
+	descText		@MENUS1_CHANGE_THE_DISPLAY_RESOLUTION
+	cvar			"ui_r_aspectratio"
+	cvarFloatList	{ @MV_RES_NATIVE -1 "4:3" 0 "16:9" 1 "16:10" 2 }
+	cvarTest		"ui_r_aspectratio"
+	hideCvar		{ "-1" }
+	action			{ uiScript glCustom ; uiScript update "ui_r_aspectratio" ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {	// the same, while the screen's own resolution is used
+	name			aspectratio_native
+	group			aspect
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_VIDEO_MODE
+	descText		@MENUS1_CHANGE_THE_DISPLAY_RESOLUTION
+	cvar			"ui_r_aspectratio"
+	cvarFloatList	{ @MV_RES_NATIVE -1 "4:3" 0 "16:9" 1 "16:10" 2 }
+	cvarTest		"ui_r_aspectratio"
+	showCvar		{ "-1" }
+	action			{ uiScript glCustom ; uiScript update "ui_r_aspectratio" ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {	// the resolutions of each aspect ratio (none below 640 x 480: no menu can be read there)
+	name			resolution_43
+	group			resolution
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_VIDEO_MODE
+	descText		@MENUS1_CHANGE_THE_DISPLAY_RESOLUTION
+	cvar			"ui_r_mode"
+	cvarFloatList	{ "640 X 480" 3 "800 X 600" 4 "960 X 720" 5 "1024 X 768" 6 "1152 X 864" 7 "1280 X 1024" 8 "1600 X 1200" 9 "2048 X 1536" 10 }
+	cvarTest		"ui_r_aspectratio"
+	showCvar		{ "0" }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {
+	name			resolution_169
+	group			resolution
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_VIDEO_MODE
+	descText		@MENUS1_CHANGE_THE_DISPLAY_RESOLUTION
+	cvar			"ui_r_mode"
+	cvarFloatList	{ "960 X 540" 11 "960 X 544" 12 "1024 X 576" 13 "1024 X 600" 14 "1136 X 640" 15 "1280 X 720" 16 "1366 X 768" 17 "1600 X 900" 18 "1920 X 1080" 19 "2048 X 1152" 20 "2560 X 1440" 21 "2880 X 1620" 22 "3200 X 1800" 23 "3840 X 2160" 24 "4096 X 2304" 25 "5120 X 2880" 26 }
+	cvarTest		"ui_r_aspectratio"
+	showCvar		{ "1" }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {
+	name			resolution_1610
+	group			resolution
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_VIDEO_MODE
+	descText		@MENUS1_CHANGE_THE_DISPLAY_RESOLUTION
+	cvar			"ui_r_mode"
+	cvarFloatList	{ "1280 X 800" 27 "1440 X 900" 28 "1680 X 1050" 29 "1920 X 1200" 30 "2560 X 1600" 31 }
+	cvarTest		"ui_r_aspectratio"
+	showCvar		{ "2" }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {
+	name			fullscreen
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_FULL_SCREEN
+	descText		@MENUS1_TOGGLE_BETWEEN_FULL_SCREEN
+	cvar			"ui_r_fullscreen"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {
+	name			colordepth
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_COLOR_DEPTH
+	descText		@MENUS1_CHANGE_THE_NUMBER_OF
+	cvar			"ui_r_colorbits"
+	cvarFloatList	{ @MENUS0_DEFAULT 0 @MENUS0_16_BIT 16 @MENUS0_32_BIT 32 }
+	action			{ uiScript glCustom ; uiScript update "ui_r_colorbits" ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {
+	name			antialiasing
+	type			ITEM_TYPE_MULTI
+	text			@MV_ANTIALIASING
+	descText		@MV_MULTISAMPLE_ANTIALIASING
+	cvar			"ui_r_ext_multisample"
+	cvarFloatList	{ @MENUS0_OFF 0 "2x" 2 "4x" 4 "8x" 8 "16x" 16 }
+	action			{ setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row display {
+	name			brightness
+	type			ITEM_TYPE_SLIDER
+	text			@MENUS0_VIDEO_BRIGHTNESS
+	descText		@MENUS1_ADJUST_THE_BRIGHTNESS
+	cvarFloat		"r_gamma" 1 .5 3
+}
+
+row display {
+	name			vsync
+	type			ITEM_TYPE_MULTI
+	text			@MENUS3_VIDEO_SYNC
+	descText		@MENUS3_VIDEO_SYNC_DESC
+	cvar			"r_swapInterval"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+
+//------------------------------------------------------------------------------------------------
+// graphics
+
+row graphics {
+	name			quality
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_VIDEO_QUALITY
+	descText		@MENUS1_SELECT_PRESET_GRAPHIC
+	cvar			"ui_r_glCustom"
+	cvarFloatList	{ @MENUS1_HIGH_QUALITY 0 @MENUS1_NORMAL 1 @MENUS1_FAST 2 @MENUS1_FASTEST 3 @MENUS1_CUSTOM 4 }
+	action			{ uiScript update "ui_r_glCustom" ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row graphics {
+	name			geometrydetail
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_GEOMETRIC_DETAIL
+	descText		@MENUS1_ADJUST_THE_NUMBER_OF
+	cvar			"ui_r_lodbias"
+	cvarFloatList	{ @MENUS0_LOW 2 @MENUS0_MEDIUM 1 @MENUS0_HIGH 0 }
+	action			{ uiScript glCustom ; uiScript update "ui_r_lodbias" ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row graphics {
+	name			texturedetail
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_TEXTURE_DETAIL
+	descText		@MENUS1_SELECT_THE_RESOLUTION
+	cvar			"ui_r_picmip"
+	cvarFloatList	{ @MENUS0_LOW 3 @MENUS0_MEDIUM 2 @MENUS0_HIGH 1 @MENUS0_VERY_HIGH 0 }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row graphics {
+	name			texturequality
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_TEXTURE_QUALITY
+	descText		@MENUS1_SELECT_THE_NUMBER_OF
+	cvar			"ui_r_texturebits"
+	cvarFloatList	{ @MENUS0_DEFAULT 0 @MENUS0_16_BIT 16 @MENUS0_32_BIT 32 }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row graphics {
+	name			texturefilter
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_TEXTURE_FILTER
+	descText		@MENUS1_ADJUST_HOW_WELL_THE_TEXTURES
+	cvar			"ui_r_texturemode"
+	cvarStrList		{ @MENUS1_BILINEAR , "GL_LINEAR_MIPMAP_NEAREST" , @MENUS1_TRILINEAR , "GL_LINEAR_MIPMAP_LINEAR" }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row graphics {
+	name			detailshaders
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_DETAILED_SHADERS
+	descText		@MENUS1_HIDE_OR_UNHIDE_TEXTURES
+	cvar			"ui_r_detailtextures"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+	action			{ uiScript glCustom ; setcvar ui_r_modified 1 ; show applyChanges }
+}
+
+row graphics {
+	name			anisotropic
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_ANISOTROPIC_FILTERING
+	descText		@MENUS1_TOGGLE_ADVANCED_TEXTURE
+	cvar			"r_ext_texture_filter_anisotropic"
+	cvarFloatList	{ @MENUS0_OFF 0 "2x" 2 "4x" 4 "8x" 8 "16x" 16 }
+	cvarTest		"r_ext_texture_filter_anisotropic_avail"
+	disableCvar		{ 0 }
+}
+
+row graphics {
+	name			dynamiclights
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_DYNAMIC_LIGHTS
+	descText		@MENUS1_TOGGLE_TO_TURN_ON_MOVING
+	cvar			"r_dynamiclight"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row graphics {
+	name			wallmarks
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_WALL_MARKS
+	descText		@MENUS1_TOGGLE_TO_DISPLAY_SCORCH
+	cvar			"cg_marks"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+
+// jk2bonsai's
+
+row graphics {	// Dynamic: JK2MV's glow pass (r_dynamicGlow); Baked, HDR Bloom, Hot Core: the blade style (cg_saberBloom,
+				// cg_saberStyle). The choice is kept in ui_saberGlow and applied by the UI code (uiScript saberGlow).
+				// Not "saberglow": JK2's main menus have a picture of that name, and a setting's name is its own
+	name			saberglowstyle
+	type			ITEM_TYPE_MULTI
+	text			"Saber Glow:"
+	descText		"How lightsabers glow: the engine's glow pass, baked into the blade, HDR bloom, or a white-hot core."
+	cvar			"ui_saberGlow"
+	cvarFloatList	{ "Dynamic" 1 "Baked" 0 "HDR Bloom" 2 "Hot Core" 3 }
+	action			{ uiScript saberGlow set }
+}
+
+row graphics {
+	name			saberglowstrength
+	type			ITEM_TYPE_SLIDER
+	text			"Baked Glow Strength:"
+	descText		"The glow round a blade with Saber Glow on Baked or Dynamic. At the left there is none."
+	cvarFloat		"cg_saberGlow" 0.3 0 2
+}
+
+row graphics {	// created characters' cloth and hair (src/renderer/tr_clothphys.cpp)
+	name			clothphysics
+	type			ITEM_TYPE_MULTI
+	text			"Cloth and Hair Physics:"
+	descText		"Coats, capes and hair of created characters swing and drape. Off: they move with the body."
+	cvar			"r_clothPhysics"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+// Jedi Knight II's
+
+row graphics {
+	name			glextensions
+	type			ITEM_TYPE_MULTI
+	text			@MENUS1_GL_EXTENSIONS
+	descText		@MENUS2_TOGGLE_GL_EXTENSIONS
+	cvar			"ui_r_allowExtensions"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+	action			{ setcvar ui_r_modified 1 show applyChanges }
+}
+
+row graphics {
+	name			advancedvideo
+	type			ITEM_TYPE_BUTTON
+	text			@MENUS2_SHOW_DRIVER_INFO
+	descText		@MENUS2_SHOW_ADVANCED_INFORMATION
+	action			{ open videodriverMenu }
+}
+
+
+//------------------------------------------------------------------------------------------------
+// audio
+
+row audio {
+	name			effectsvolume
+	type			ITEM_TYPE_SLIDER
+	text			@MENUS0_EFFECTS_VOLUME
+	descText		@MENUS1_ADJUST_VOLUME_FOR_SOUND
+	cvarFloat		"s_volume" 0 0 1
+}
+
+row audio {
+	name			musicvolume
+	type			ITEM_TYPE_SLIDER
+	text			@MENUS0_MUSIC_VOLUME
+	descText		@MENUS1_ADJUST_VOLUME_FOR_MUSIC
+	cvarFloat		"s_musicvolume" 0 0 1
+}
+
+row audio {
+	name			soundquality
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_SOUND_QUALITY
+	descText		@MENUS2_TRADE_CLARITY_OF_SOUND
+	cvar			"s_khz"
+	cvarFloatList	{ @MENUS0_LOW 11 @MENUS0_MEDIUM 22 @MENUS0_HIGH 44 }
+	action			{ uiScript update "s_khz" }
+}
+
+row audio {
+	name			eax
+	type			ITEM_TYPE_MULTI
+	text			@MENUS3_EAX
+	descText		@MENUS3_EAX
+	cvar			"s_UseOpenAL"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+	action			{ uiScript update s_khz }
+}
+
+row audio {
+	name			voicelanguage
+	type			ITEM_TYPE_MULTI
+	text			@MENUS1_VOICE
+	descText		@MENUS3_CHOOSE_THE_LANGUAGE_TO
+	cvar			"s_language"
+	cvarStrList		{ English english Francais francais Deutsch deutsch "Español" espanol }
+	action			{ show langapply }
+}
+
+
+//------------------------------------------------------------------------------------------------
+// game
+
+row game {
+	name			crosshair
+	type			ITEM_TYPE_MULTI
+	text			@MENUS2_DRAW_CROSSHAIR
+	descText		@MENUS2_TOGGLE_TO_SHOW_OR_HIDE
+	cvar			"cg_drawcrosshair"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			identifytarget
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_IDENTIFY_TARGET
+	descText		@MENUS2_TOGGLE_TO_HAVE_THE_CROSSHAIR
+	cvar			"cg_drawCrosshairNames"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			forcemodels
+	type			ITEM_TYPE_MULTI
+	text			@MENUS2_FORCE_PLAYER_MODELS
+	descText		@MENUS2_FORCE_ALL_PLAYER_MODELS
+	cvar			"cg_forceModel"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			defermodels
+	type			ITEM_TYPE_MULTI
+	text			@MENUS2_DEFER_PLAYER_MODELS
+	descText		@MENUS2_DEFERS_LOADING_OF_NEW
+	cvar			"cg_deferPlayers"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			teamchatsonly
+	type			ITEM_TYPE_MULTI
+	text			@MENUS2_TEAM_CHATS_ONLY
+	descText		@MENUS2_IGNORE_NON_TEAM_CHATS
+	cvar			"cg_teamChatsOnly"
+	cvarFloatList	{ @MENUS0_NO 0 @MENUS0_YES 1 }
+}
+
+row game {
+	name			simpleitems
+	type			ITEM_TYPE_MULTI
+	text			@MENUS2_SIMPLE_ITEMS
+	descText		@MENUS2_RENDER_ICONS_FOR_ITEMS
+	cvar			"cg_simpleItems"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			teamoverlay
+	type			ITEM_TYPE_MULTI
+	text			@MENUS2_TEAM_OVERLAY
+	descText		@MENUS2_DRAW_OVERLAY_SHOWING
+	cvar			"cg_drawTeamOverlay"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {	// two rows that hand over to each other (their scripts name them)
+	name			weaponswayon
+	group			sway
+	type			ITEM_TYPE_MULTI
+	text			@MENUS3_VIEW_SWAYING
+	descText		@MENUS3_VIEW_SWAYING_DESC
+	cvar			"ui_disableWeaponSway"
+	cvarFloatList	{ @MENUS0_ON 0 @MENUS0_OFF 1 }
+	cvarTest		"ui_disableWeaponSway"
+	showCvar		{ "0" }
+	action			{ exec "exec noMotion.cfg" show weaponswayoff setfocus weaponswayoff }
+}
+
+row game {
+	name			weaponswayoff
+	group			sway
+	type			ITEM_TYPE_MULTI
+	text			@MENUS3_VIEW_SWAYING
+	descText		@MENUS3_VIEW_SWAYING_DESC
+	cvar			"ui_disableWeaponSway"
+	cvarFloatList	{ @MENUS0_ON 0 @MENUS0_OFF 1 }
+	cvarTest		"ui_disableWeaponSway"
+	hideCvar		{ "0" }
+	action			{ exec "exec restoreMotion.cfg" ; show weaponswayon ; setfocus weaponswayon }
+}
+
+
+// jk2bonsai's
+
+row game {
+	name			fov
+	type			ITEM_TYPE_SLIDER
+	text			"Field of View:"
+	descText		"How wide the view is, in degrees. JK2's own is 80."
+	cvarFloat		"cg_fov" 80 60 110
+}
+
+row game {
+	name			thirdperson
+	type			ITEM_TYPE_MULTI
+	text			"Third Person:"
+	descText		"See your character from behind with any weapon."
+	cvar			"cg_thirdPerson"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			drawfps
+	type			ITEM_TYPE_MULTI
+	text			"Show Frame Rate:"
+	descText		"Draw the frames per second counter."
+	cvar			"cg_drawFPS"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {
+	name			drawtimer
+	type			ITEM_TYPE_MULTI
+	text			"Show Match Timer:"
+	descText		"Draw the match clock."
+	cvar			"cg_drawTimer"
+	cvarFloatList	{ @MENUS0_OFF 0 @MENUS0_ON 1 }
+}
+
+row game {	// the animation sets (cgame: cg_animSets and its two parts; they do something only with an animation
+			// package installed or on a server running its animations)
+	name			animsets
+	type			ITEM_TYPE_MULTI
+	text			"Animations:"
+	descText		"New: the installed animation sets. Classic: Jedi Outcast's own. Saber swings are always Jedi Outcast's."
+	cvar			"cg_animSets"
+	cvarFloatList	{ "Classic" 0 "New" 1 }
+}
+
+row game {
+	name			animsetsmove
+	type			ITEM_TYPE_MULTI
+	text			"Movement Animations:"
+	descText		"With New: a clip of its own for every direction and weapon. Classic: one run, with the legs turned."
+	cvar			"cg_animSetsMove"
+	cvarFloatList	{ "Classic" 0 "New" 1 }
+}
+
+row game {
+	name			animsetsidle
+	type			ITEM_TYPE_MULTI
+	text			"Idle Animations:"
+	descText		"With New: the new idles, stances and ways of holding a weapon. Classic: Jedi Outcast's poses."
+	cvar			"cg_animSetsIdle"
+	cvarFloatList	{ "Classic" 0 "New" 1 }
+}
+
+// Jedi Knight II's
+
+row game {
+	name			textlanguage
+	group			textlanguage
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_TEXT
+	descText		@MENUS2_CHOOSE_THE_LANGUAGE_FOR
+	cvar			"sp_language"
+	cvarFloatList	{ "English" 0 "Francais" 1 "Deutsch" 2 "Español" 7 }
+	cvarTest		"ui_hidelang"
+	hideCvar		{ 1 }
+	action			{ show langapply }
+}
+
+row game {
+	name			textlanguage_asia
+	group			textlanguage
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_TEXT
+	descText		@MENUS2_CHOOSE_THE_LANGUAGE_FOR
+	cvar			"sp_language"
+	cvarFloatList	{ "English" 0 "Taiwanese" 5 }
+	cvarTest		"ui_hidelang"
+	hideCvar		{ 0 }
+	action			{ show langapply }
+}
+
+
+//------------------------------------------------------------------------------------------------
+// language: the button that a page with a language setting (Voice, Text) ends with, on a page of its own
+// so that a template can put it last ("game audio language"). A change of language shows it; a page hides
+// it as it opens.
+
+row language {
+	name			langapply
+	type			ITEM_TYPE_BUTTON
+	text			@MENUS3_SET_LANGUAGE
+	descText		@MENUS3_SET_LANGUAGE_INFO
+	action			{ exec "ui_load ; snd_restart" hide langapply }
+}
+
+
+//------------------------------------------------------------------------------------------------
+// downloads
+
+row downloads {
+	name			allowdownload
+	type			ITEM_TYPE_MULTI
+	text			@MV_DOWNLOADS_BLOCKALL
+	descText		@MV_DOWNLOADS_BLOCKALL_INFO
+	cvar			"mv_allowDownload"
+	cvarFloatList	{ @MENUS0_OFF 1 @MENUS0_ON 0 }
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_move
+
+row controls_move {
+	name			bind_forward
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_WALK_FORWARD
+	descText		@MENUS1_MOVES_PLAYER_FORWARD
+	cvar			"+forward"
+}
+
+row controls_move {
+	name			bind_back
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_BACKPEDAL
+	descText		@MENUS1_MOVES_PLAYER_BACKWARD
+	cvar			"+back"
+}
+
+row controls_move {
+	name			bind_turnleft
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_TURN_LEFT
+	descText		@MENUS1_ROTATES_PLAYER_LEFT
+	cvar			"+left"
+}
+
+row controls_move {
+	name			bind_turnright
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_TURN_RIGHT
+	descText		@MENUS1_ROTATES_PLAYER_RIGHT
+	cvar			"+right"
+}
+
+row controls_move {
+	name			bind_speed
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_RUN_WALK
+	descText		@MENUS1_IF_HELD_TOGGLES_BETWEEN
+	cvar			"+speed"
+}
+
+row controls_move {
+	name			bind_moveleft
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_STEP_LEFT
+	descText		@MENUS1_STEPS_PLAYER_TO_THE_LEFT
+	cvar			"+moveleft"
+}
+
+row controls_move {
+	name			bind_moveright
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_STEP_RIGHT
+	descText		@MENUS1_STEPS_PLAYER_TO_THE_RIGHT
+	cvar			"+moveright"
+}
+
+row controls_move {
+	name			bind_strafe
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_SIDESTEP_TURN
+	descText		@MENUS1_HELD_ALLOWS_PLAYER_TO
+	cvar			"+strafe"
+}
+
+row controls_move {
+	name			bind_jump
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_UP_JUMP
+	descText		@MENUS1_MAKES_PLAYER_JUMP_IF
+	cvar			"+moveup"
+}
+
+row controls_move {
+	name			bind_crouch
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_DOWN_CROUCH
+	descText		@MENUS1_MAKES_PLAYER_CROUCH_TO
+	cvar			"+movedown"
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_combat
+
+row controls_combat {
+	name			bind_attack
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_ATTACK
+	descText		@MENUS1_ATTACKS_WITH_READIED
+	cvar			"+attack"
+}
+
+row controls_combat {
+	name			bind_altattack
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_ALT_ATTACK
+	descText		@MENUS1_ATTACKS_WITH_ALTERNATE
+	cvar			"+altattack"
+}
+
+row controls_combat {
+	name			bind_saberstyle
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_LIGHTSABER_STYLE
+	descText		@MENUS1_CYCLES_BETWEEN_AVAILABLE
+	cvar			"saberAttackCycle"
+}
+
+row controls_combat {
+	name			bind_lookup
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_LOOK_UP
+	descText		@MENUS1_TILTS_VIEW_UPWARDS
+	cvar			"+lookup"
+}
+
+row controls_combat {
+	name			bind_lookdown
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_LOOK_DOWN
+	descText		@MENUS1_TILTS_VIEW_DOWNWARDS
+	cvar			"+lookdown"
+}
+
+row controls_combat {
+	name			bind_mlook
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_MOUSE_LOOK
+	descText		@MENUS1_IF_HELD_ALLOWS_PLAYER
+	cvar			"+mlook"
+}
+
+row controls_combat {
+	name			bind_centerview
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_CENTER_VIEW
+	descText		@MENUS1_RETURNS_VIEW_TO_HORIZONTAL
+	cvar			"centerview"
+}
+
+row controls_combat {
+	name			bind_thirdperson
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_3RD_PERSON
+	descText		@MENUS1_CHANGES_VIEW_BETWEEN
+	cvar			"cg_thirdperson !"
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_weapons
+
+row controls_weapons {
+	name			bind_weapon1
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_STUN_BATON_LIGHTSABER
+	descText		@MENUS1_READIES_THE_STUN_BATON
+	cvar			"weapon 1"
+}
+
+row controls_weapons {
+	name			bind_weapon2
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_PISTOL
+	descText		@MENUS1_READIES_THE_BRYAR_BLASTER
+	cvar			"weapon 2"
+}
+
+row controls_weapons {
+	name			bind_weapon3
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_RIFLE
+	descText		@MENUS1_READIES_THE_E_11_BLASTER
+	cvar			"weapon 3"
+}
+
+row controls_weapons {
+	name			bind_weapon4
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_DISRUPTOR_RIFLE
+	descText		@MENUS1_READIES_THE_TENLOSS_DXR_6
+	cvar			"weapon 4"
+}
+
+row controls_weapons {
+	name			bind_weapon5
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_BOWCASTER
+	descText		@MENUS1_READIES_THE_WOOKIEE_BOWCASTER
+	cvar			"weapon 5"
+}
+
+row controls_weapons {
+	name			bind_weapon6
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_HEAVY_REPEATER
+	descText		@MENUS1_READIES_THE_IMPERIAL
+	cvar			"weapon 6"
+}
+
+row controls_weapons {
+	name			bind_weapon7
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_DEMP_2
+	descText		@MENUS1_READIES_THE_DEMP2_GUN
+	cvar			"weapon 7"
+}
+
+row controls_weapons {
+	name			bind_weapon8
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_FLECHETTE
+	descText		@MENUS1_READIES_THE_GOLAN_ARMS
+	cvar			"weapon 8"
+}
+
+row controls_weapons {
+	name			bind_weapon9
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_MERR_SONN
+	descText		@MENUS1_READIES_THE_MERR_SONN
+	cvar			"weapon 9"
+}
+
+row controls_weapons {
+	name			bind_weapon10
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_THROWABLE_WEAPONS
+	descText		@MENUS1_TOGGLES_BETWEEN_DETONATORS
+	cvar			"weapon 10"
+}
+
+row controls_weapons {
+	name			bind_weapnext
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_NEXT_WEAPON
+	descText		@MENUS1_SELECTS_THE_NEXT_WEAPON
+	cvar			"weapnext"
+}
+
+row controls_weapons {
+	name			bind_weapprev
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_PREVIOUS_WEAPON
+	descText		@MENUS1_SELECTS_THE_PREVIOUS
+	cvar			"weapprev"
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_force
+
+row controls_force {
+	name			bind_forcepush
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_PUSH
+	descText		@MENUS1_USES_FORCE_PUSH_ABILITY
+	cvar			"force_throw"
+}
+
+row controls_force {
+	name			bind_forcepull
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_PULL
+	descText		@MENUS1_USES_FORCE_PULL_ABILITY
+	cvar			"force_pull"
+}
+
+row controls_force {
+	name			bind_forcespeed
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_SPEED
+	descText		@MENUS1_USES_FORCE_SPEED_ABILITY
+	cvar			"force_speed"
+}
+
+row controls_force {
+	name			bind_forcesight
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_SIGHT
+	descText		@MENUS1_USES_FORCE_SIGHT_ABILITY
+	cvar			"force_seeing"
+}
+
+row controls_force {
+	name			bind_useforce
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_USE_FORCE_POWER
+	descText		@MENUS1_USES_CURRENTLY_SELECTED
+	cvar			"+useforce"
+}
+
+row controls_force {
+	name			bind_forcenext
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_FORCE_NEXT
+	descText		@MENUS1_SELECTS_NEXT_AVAILABLE
+	cvar			"forcenext"
+}
+
+row controls_force {
+	name			bind_forceprev
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_FORCE_PREVIOUS
+	descText		@MENUS1_SELECTS_PREVIOUS_AVAILABLE
+	cvar			"forceprev"
+}
+
+row controls_force {
+	name			bind_forceprotect
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_PROTECT
+	descText		@MENUS1_USES_FORCE_PROTECT_ABILITY
+	cvar			"force_protect"
+}
+
+row controls_force {
+	name			bind_forceabsorb
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_ABSORB
+	descText		@MENUS3_USE_ABSORB
+	cvar			"force_absorb"
+}
+
+row controls_force {
+	name			bind_forceheal
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_HEAL
+	descText		@MENUS1_USES_FORCE_HEAL_ABILITY
+	cvar			"force_heal"
+}
+
+row controls_force {
+	name			bind_forcehealother
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_HEAL_OTHER
+	descText		@MENUS3_USE_HEAL_OTHER
+	cvar			"force_healother"
+}
+
+row controls_force {
+	name			bind_mindtrick
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_MINDTRICK
+	descText		@MENUS1_USES_MIND_TRICK_ABILITY
+	cvar			"force_distract"
+}
+
+row controls_force {
+	name			bind_grip
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_GRIP
+	descText		@MENUS1_USES_GRIP_FORCE_ABILITY
+	cvar			"+force_grip"
+}
+
+row controls_force {
+	name			bind_drain
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_DRAIN
+	descText		@MENUS1_USES_DRAIN_FORCE_ABILITY
+	cvar			"+force_drain"
+}
+
+row controls_force {
+	name			bind_lightning
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_FORCE_LIGHTNING
+	descText		@MENUS1_USES_LIGHTNING_FORCE
+	cvar			"+force_lightning"
+}
+
+row controls_force {
+	name			bind_rage
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_RAGE
+	descText		@MENUS1_USES_RAGE_FORCE_ABILITY
+	cvar			"force_rage"
+}
+
+row controls_force {
+	name			bind_teampower
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_TEAM_POWER
+	descText		@MENUS1_USES_TEAM_POWER_FORCE
+	cvar			"force_forcepowerother"
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_items
+
+row controls_items {
+	name			bind_shield
+	type			ITEM_TYPE_BIND
+	text			@MENUS3_STATIONARY_SHIELD
+	descText		@MENUS3_PERSONAL_SHIELD_DESC
+	cvar			"use_field"
+}
+
+row controls_items {
+	name			bind_bacta
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_BACTA_CANISTER
+	descText		@MENUS1_ACTIVATES_BIOTECH_BACTA
+	cvar			"use_bacta"
+}
+
+row controls_items {
+	name			bind_seeker
+	type			ITEM_TYPE_BIND
+	text			@MENUS0_SEEKER
+	descText		@MENUS1_ACTIVATES_ARAKYD_MARK
+	cvar			"use_seeker"
+}
+
+row controls_items {
+	name			bind_sentry
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_ASSAULT_SENTRY
+	descText		@MENUS1_ACTIVATES_PORTABLE_ASSAULT
+	cvar			"use_sentry"
+}
+
+row controls_items {
+	name			bind_useitem
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_USE_HELD_ITEM
+	descText		@MENUS1_ACTIVATES_CURRENTLY_SELECTED
+	cvar			"+button2"
+}
+
+row controls_items {
+	name			bind_invnext
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_NEXT_INVENTORY
+	descText		@MENUS1_SELECTS_NEXT_USABLE_ITEM
+	cvar			"invnext"
+}
+
+row controls_items {
+	name			bind_invprev
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_PREV_INVENTORY
+	descText		@MENUS1_SELECTS_PREVIOUS_USABLE
+	cvar			"invprev"
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_mouse
+
+row controls_mouse {
+	name			freelook
+	type			ITEM_TYPE_YESNO
+	text			@MENUS1_FREE_LOOK
+	descText		@MENUS1_TOGGLE_TO_ALLOW_PLAYER
+	cvar			"cl_freelook"
+}
+
+row controls_mouse {
+	name			sensitivity
+	type			ITEM_TYPE_SLIDER
+	text			@MENUS1_SENSITIVITY
+	descText		@MENUS1_ADJUSTS_CHARACTER_REACTION
+	cvarFloat		"sensitivity" 5 2 30
+}
+
+row controls_mouse {
+	name			invertmouse
+	type			ITEM_TYPE_YESNO
+	text			@MENUS1_INVERT_MOUSE
+	descText		@MENUS1_TOGGLE_TO_TILT_VIEW_IN
+	cvar			"ui_mousePitch"
+	action			{ uiScript update ui_mousePitch }
+}
+
+row controls_mouse {
+	name			smoothmouse
+	type			ITEM_TYPE_YESNO
+	text			@MENUS1_SMOOTH_MOUSE
+	descText		@MENUS1_WHEN_TURNED_ON_MOUSE
+	cvar			"m_filter"
+}
+
+row controls_mouse {
+	name			rawmouse
+	type			ITEM_TYPE_MULTI
+	text			@MV_MOUSE_RAW
+	descText		@MV_MOUSE_RAW_INFO
+	cvar			"in_mouse"
+	cvarFloatList	{ @MENUS0_ON 1 @MENUS0_OFF 2 }
+	action			{ exec in_restart }
+}
+
+row controls_mouse {
+	name			joystick
+	type			ITEM_TYPE_YESNO
+	text			@MENUS1_ENABLE_JOYSTICK
+	descText		@MENUS1_TURNED_ON_GAME_SEARCHES
+	cvar			"in_joystick"
+	action			{ exec in_restart }
+}
+
+row controls_mouse {
+	name			joythreshold
+	type			ITEM_TYPE_SLIDER
+	text			@MENUS1_JOYSTICK_THRESHOLD
+	descText		@MENUS1_ADJUSTS_THE_SIZE_OF_THE
+	cvarFloat		"joy_threshold" .15 .05 .75
+}
+
+row controls_mouse {
+	name			joyxbutton
+	type			ITEM_TYPE_YESNO
+	text			@MENUS1_X_AXIS_AS_BUTTONS
+	descText		@MENUS1_WHEN_OFF_HORIZONTAL
+	cvar			"joy_xbutton"
+}
+
+row controls_mouse {
+	name			joyybutton
+	type			ITEM_TYPE_YESNO
+	text			@MENUS1_Y_AXIS_AS_BUTTONS
+	descText		@MENUS1_WHEN_OFF_VERTICAL_STICK
+	cvar			"joy_ybutton"
+}
+
+
+//------------------------------------------------------------------------------------------------
+// controls_other
+
+row controls_other {
+	name			alwaysrun
+	type			ITEM_TYPE_YESNO
+	text			@MENUS0_ALWAYS_RUN
+	descText		@MENUS1_WHEN_ON_PLAYER_ALWAYS
+	cvar			"cl_run"
+}
+
+row controls_other {
+	name			autoswitch
+	type			ITEM_TYPE_MULTI
+	text			@MENUS0_AUTO_SWITCH
+	descText		@MENUS1_CHOOSE_WHETHER_TO_SWITCH
+	cvar			"cg_autoswitch"
+	cvarFloatList	{ @MENUS1_DON_T_SWITCH 0 @MENUS1_BEST_SAFE_WEAPON 1 @MENUS1_ALWAYS_BEST_WEAPON 2 }
+}
+
+row controls_other {
+	name			bind_chat
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_CHAT
+	descText		@MENUS1_SENDS_A_CHAT_MESSAGE
+	cvar			"messagemode"
+}
+
+row controls_other {
+	name			bind_teamchat
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_TEAM_CHAT
+	descText		@MENUS1_A_CHAT_MESSAGE_TO_EVERYONE
+	cvar			"messagemode2"
+}
+
+row controls_other {
+	name			bind_use
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_USE
+	descText		@MENUS1_ACTIVATES_WORLD_DEVICES
+	cvar			"+use"
+}
+
+row controls_other {
+	name			bind_scores
+	type			ITEM_TYPE_BIND
+	text			@MENUS1_SHOW_SCORES
+	descText		@MENUS1_SHOWS_THE_CURRENT_SCORES
+	cvar			"+scores"
+}
+
+row controls_other {
+	name			bind_duel
+	type			ITEM_TYPE_BIND
+	text			@MENUS3_SABER_CHALLENGE
+	descText		@MENUS3_INFO_SABER_CHALLENGE
+	cvar			"engage_duel"
+}

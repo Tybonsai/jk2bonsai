@@ -270,6 +270,13 @@ typedef struct itemDef_s {
 	const char	*descText;					//	Description text
 	int			appearanceSlot;				// order of appearance
 	qhandle_t	focusPlate;					// drawn over this item's rect while it has focus, instead of the menu's
+	const char	*engineRows;				// the template row of this page of the engine's settings list (Menu_ExpandEngineRows)
+	int			engineRowsMax;				// at most this many rows
+	float		engineRowStep;				// one row below the other, this far apart
+	struct engineScroll_s *engineScroll;	// a row made by a template: the scrolling list it is in
+	int			engineRowPlace;				// ... and its place in it, 0 the first
+	qboolean	engineOverride;				// settingOverride: changes a template's row, is not an item
+	qboolean	engineDrop;					// gave way to a template's row (Menu_ExpandEngineRows)
 	int			iMenuFont;					// FONT_SMALL,FONT_MEDIUM,FONT_LARGE	// changed from 'font' so I could see what didn't compile, and differentiate between font handles returned from RegisterFont -ste
 } itemDef_t;
 
@@ -439,6 +446,8 @@ typedef struct {
 } displayContextDef_t;
 
 const char *String_Alloc(const char *p);
+void Menus_EngineRowsReset( void );
+void Menus_ExpandEngineRows( void );		// after a set of menus has loaded (ui_shared.c)
 void String_Init();
 void String_Report();
 void Init_Display(displayContextDef_t *dc);

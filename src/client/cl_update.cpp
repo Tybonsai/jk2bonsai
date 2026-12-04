@@ -20,7 +20,7 @@
 // What's New: the first time a version starts (cl_lastVersion is another), the main menu shows
 // what changed since the version the player had, or this version's notes in a new install, in the
 // pop-up ui/jk2mv/changelog_popup.menu. The menu module reads them from CHANGELOG.md, which the
-// build puts in assetsmv.pk3 as ui/jk2mv/changelog.txt. Setup, JK2MV, What's New and the console
+// build puts in assetsmv.pk3 as ui/jk2mv/changelog.txt. Setup, JK2BONSAI, What's New and the console
 // command changelog show every version's. cl_whatsNew: 0 never at the start, 1 not when the game
 // was started with commands (a launcher's +connect, a test script; the next start shows it), 2 always.
 

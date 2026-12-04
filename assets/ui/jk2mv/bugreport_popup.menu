@@ -1,7 +1,7 @@
 //----------------------------------------------------------------------------------------------
 //
 //  jk2bonsai's bug reports: the player writes what went wrong and sends it to jk2bonsai's issue
-//  tracker (src/client/cl_report.cpp). Opened from Setup, JK2MV, Report a Bug, or with the
+//  tracker (src/client/cl_report.cpp). Opened from Setup, JK2BONSAI, Report a Bug, or with the
 //  console command bugreport (the UI command bonsaiBugPopup). Its look is the download pop-up's.
 //
 //----------------------------------------------------------------------------------------------

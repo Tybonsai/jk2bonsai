@@ -278,6 +278,7 @@ void String_Init() {
 	strPoolIndex = 0;
 	menuCount = 0;
 	openMenuCount = 0;
+	Menus_EngineRowsReset();		// its settings were in the memory
 	UI_InitMemory();
 	Item_SetupKeywordHash();
 	Menu_SetupKeywordHash();
@@ -899,6 +900,605 @@ void Menu_UpdatePosition(menuDef_t *menu) {
   for (i = 0; i < menu->itemCount; i++) {
     Item_SetScreenCoords(menu->items[i], x, y);
   }
+}
+
+/*
+===============
+The engine's settings list
+
+The engine's settings and buttons are defined once, in ENGINE_ROWS_FILE, which comes with the
+engine (assetsmv.pk3) and so with every update: what each one is (name, type, label, help text,
+cvar, choices or range, action, when it shows) and the page it belongs on. A menu does not define
+them; it only says where they go and how they look, in two ways:
+
+  itemDef { setting <name> ... }
+      this item is that setting: it takes what the setting is from the list, and its own keywords
+      give the look and the place. Keywords after "setting" override the list's (a label of the
+      menu's own, for instance).
+
+  itemDef { engineRows <pages> <rows> <step> ... }
+      a template row: when the menus have loaded it becomes one row for every setting of that page
+      (or of those pages, "game audio": one after the other) that no item of the menus took with
+      "setting", each <step> below the one before, in the order of the list. <rows> of them show
+      at once; with more they scroll (see "A template's rows scroll"). So a setting the engine
+      adds appears on its page in every menu set, the stock menus and any theme, without a change
+      to them. The menu's own items for a setting (an item of its name, or one that sets its
+      cvar) decide: those of the template's group, on its page of a tabbed menu, give way to the
+      list's row; if the menu has the setting elsewhere, the template leaves it out.
+
+  itemDef { settingOverride <name> ... }
+      not an item: where a template of this menu shows that setting, the keywords after this one
+      replace the list's (a label or a help text of the menu's own).
+
+In the list:
+
+  row <page> { name <name> type ... text ... cvar ... }
+
+A row's scripts (action, mouseEnter, mouseExit, onFocus, leaveFocus) run after the item's own
+(the click sound, the highlight). In a template's scripts $row is the row's place as it shows now
+(1 for the first), inside a quoted word: the stock rows show a highlight of their own, show
+"highlight$row". A template leaves out a row whose cvarTest/showCvar (or hideCvar) test fails as
+the menus load, so it leaves no gap: such a cvar must not change while the game runs. Alternatives
+for one place that a cvar changing in the game decides between (the resolutions of each aspect
+ratio) are rows of one group, one after the other in the list (group <name>): a template gives
+them one place and keeps them all, and their tests decide as they are drawn. A row's group is
+only that: an item that takes the setting keeps its own group.
+===============
+*/
+#define ENGINE_ROWS_FILE	"ui/jk2mv/settings.txt"
+#define MAX_ENGINE_ROWS		256
+
+typedef struct {
+	const char	*page;
+	itemDef_t	*def;										// what the setting is, read over an empty item
+} engineRow_t;
+
+static engineRow_t	engineRows[MAX_ENGINE_ROWS];
+static int			engineRowCount = -1;					// -1: not read since the menus were reset
+static const char	*engineRowsPlaced[MAX_ENGINE_ROWS];		// taken by an item with "setting"
+static int			engineRowsPlacedCount;
+static int			engineScrollCount;						// the scrolling lists of the templates (further down)
+
+void Item_Init( itemDef_t *item );
+qboolean Item_Parse( int handle, itemDef_t *item );
+void Item_ValidateTypeData( itemDef_t *item );
+void Item_InitControls( itemDef_t *item );
+qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag );
+itemDef_t *Menu_ClearFocus( menuDef_t *menu );
+qboolean Rect_ContainsPoint( rectDef_t *rect, float x, float y );
+
+// a new load of the menus reads the list again and places everything anew
+void Menus_EngineRowsReset( void ) {
+	engineRowCount = -1;
+	engineRowsPlacedCount = 0;
+	engineScrollCount = 0;
+}
+
+static void EngineRows_Load( void ) {
+	pc_token_t	token;
+	int			handle;
+
+	if ( engineRowCount >= 0 ) {
+		return;
+	}
+	engineRowCount = 0;
+	handle = trap_PC_LoadSource( ENGINE_ROWS_FILE );
+	if ( !handle ) {
+		Com_Printf( S_COLOR_YELLOW "%s not found: the menus have none of the engine's settings\n", ENGINE_ROWS_FILE );
+		return;
+	}
+	while ( trap_PC_ReadToken( handle, &token ) ) {
+		itemDef_t *def;
+
+		if ( Q_stricmp( token.string, "row" ) ) {
+			PC_SourceError( handle, "expected row, found %s", token.string );
+			break;
+		}
+		if ( !trap_PC_ReadToken( handle, &token ) ) {
+			break;
+		}
+		if ( engineRowCount == MAX_ENGINE_ROWS ) {
+			PC_SourceError( handle, "more than %i settings", MAX_ENGINE_ROWS );
+			break;
+		}
+		engineRows[engineRowCount].page = String_Alloc( token.string );
+		def = UI_Alloc( sizeof( itemDef_t ) );
+		Item_Init( def );
+		if ( !Item_Parse( handle, def ) ) {
+			break;
+		}
+		if ( !def->window.name || !def->window.name[0] ) {
+			PC_SourceError( handle, "a setting without a name" );
+			continue;
+		}
+		engineRows[engineRowCount++].def = def;
+	}
+	trap_PC_FreeSource( handle );
+}
+
+static const engineRow_t *EngineRow_Find( const char *name ) {
+	int i;
+
+	EngineRows_Load();
+	for ( i = 0; i < engineRowCount; i++ ) {
+		if ( !Q_stricmp( engineRows[i].def->window.name, name ) ) {
+			return &engineRows[i];
+		}
+	}
+	return NULL;
+}
+
+static qboolean EngineRow_Placed( const char *name ) {
+	int i;
+
+	for ( i = 0; i < engineRowsPlacedCount; i++ ) {
+		if ( !Q_stricmp( engineRowsPlaced[i], name ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the item's script, then the setting's own
+static const char *EngineRow_Join( const char *itemScript, const char *rowScript ) {
+	if ( itemScript && rowScript ) {
+		return String_Alloc( va( "%s ; %s", itemScript, rowScript ) );
+	}
+	return rowScript ? rowScript : itemScript;
+}
+
+static int EngineRow_TypeDataSize( int type ) {
+	switch ( type ) {
+	case ITEM_TYPE_LISTBOX:			return sizeof( listBoxDef_t );
+	case ITEM_TYPE_EDITFIELD:
+	case ITEM_TYPE_NUMERICFIELD:
+	case ITEM_TYPE_YESNO:
+	case ITEM_TYPE_BIND:
+	case ITEM_TYPE_SLIDER:
+	case ITEM_TYPE_TEXT:			return sizeof( editFieldDef_t );
+	case ITEM_TYPE_MULTI:			return sizeof( multiDef_t );
+	case ITEM_TYPE_MODEL:			return sizeof( modelDef_t );
+	case ITEM_TYPE_TEXTSCROLL:		return sizeof( textScrollDef_t );
+	default:						return 0;
+	}
+}
+
+// what a setting is, onto an item that has the look and the place
+static void EngineRow_Apply( itemDef_t *item, const itemDef_t *def ) {
+	item->window.name = def->window.name;
+	item->type = def->type;
+	item->text = def->text;
+	item->descText = def->descText;
+	item->cvar = def->cvar;
+	item->cvarTest = def->cvarTest;
+	item->enableCvar = def->enableCvar;
+	item->cvarFlags = def->cvarFlags;
+	item->special = def->special;
+	item->typeData = NULL;
+	Item_ValidateTypeData( item );
+	if ( item->typeData && def->typeData ) {			// its own copy: an edit field keeps its cursor in it
+		memcpy( item->typeData, def->typeData, EngineRow_TypeDataSize( def->type ) );
+	}
+	item->action = EngineRow_Join( item->action, def->action );
+	item->mouseEnter = EngineRow_Join( item->mouseEnter, def->mouseEnter );
+	item->mouseExit = EngineRow_Join( item->mouseExit, def->mouseExit );
+	item->onFocus = EngineRow_Join( item->onFocus, def->onFocus );
+	item->leaveFocus = EngineRow_Join( item->leaveFocus, def->leaveFocus );
+	Item_InitControls( item );
+}
+
+// setting <name>: this item is that setting of the list
+qboolean ItemParse_setting( itemDef_t *item, int handle ) {
+	const char			*name;
+	const engineRow_t	*row;
+
+	if ( !PC_String_Parse( handle, &name ) ) {
+		return qfalse;
+	}
+	row = EngineRow_Find( name );
+	if ( !row ) {
+		Com_Printf( S_COLOR_YELLOW "%s has no setting %s\n", ENGINE_ROWS_FILE, name );
+		item->window.name = name;
+		return qtrue;
+	}
+	EngineRow_Apply( item, row->def );
+	if ( !EngineRow_Placed( name ) && engineRowsPlacedCount < MAX_ENGINE_ROWS ) {
+		engineRowsPlaced[engineRowsPlacedCount++] = row->def->window.name;
+	}
+	return qtrue;
+}
+
+// settingOverride <name>: not an item of the menu. Where a template of this menu shows that
+// setting, the row is made from this item: the list's setting with the keywords after this one
+// in place of the list's (a label or a help text of the menu's own).
+qboolean ItemParse_settingOverride( itemDef_t *item, int handle ) {
+	const char			*name;
+	const engineRow_t	*row;
+
+	if ( !PC_String_Parse( handle, &name ) ) {
+		return qfalse;
+	}
+	item->engineOverride = qtrue;
+	row = EngineRow_Find( name );
+	if ( !row ) {
+		Com_Printf( S_COLOR_YELLOW "%s has no setting %s\n", ENGINE_ROWS_FILE, name );
+		item->window.name = name;
+		return qtrue;
+	}
+	EngineRow_Apply( item, row->def );
+	return qtrue;
+}
+
+// engineRows <pages> <rows> <step>: this item is the template row of a page of the list, or of
+// several ("game audio": one after the other); <rows> of its rows show at once
+qboolean ItemParse_engineRows( itemDef_t *item, int handle ) {
+	const char *page;
+
+	if ( !PC_String_Parse( handle, &page ) || !PC_Int_Parse( handle, &item->engineRowsMax )
+		|| !PC_Float_Parse( handle, &item->engineRowStep ) ) {
+		return qfalse;
+	}
+	item->engineRows = page;
+	return qtrue;
+}
+
+/*
+===============
+A template's rows scroll
+
+A template shows <rows> places at once. With more settings than that the rows scroll: the mouse
+wheel over them moves them a place, a row that takes the focus (arrow keys, setfocus) is brought
+into view, and a bar at their right edge shows where they are. A row out of view is not drawn and
+is moved off the screen, so the mouse does not find it.
+===============
+*/
+#define MAX_ENGINE_SCROLLS	64
+
+typedef struct engineScroll_s {
+	menuDef_t	*menu;
+	float		x, y, w, h;				// the first place: the template's rectangle, in the menu
+	float		step;
+	int			visible;				// places that show at once
+	int			count;					// places in all
+	int			offset;					// the first place that shows
+	vec4_t		color;					// the template's foreColor, the bar's
+	qboolean	painted;				// a row of it was drawn this frame
+} engineScroll_t;
+
+static engineScroll_t	engineScrolls[MAX_ENGINE_SCROLLS];
+
+void Item_MouseLeave( itemDef_t *item );
+void Item_SetMouseOver( itemDef_t *item, qboolean focus );
+void Menu_HandleMouseMove( menuDef_t *menu, float x, float y );
+
+static qboolean EngineScroll_Shows( const itemDef_t *item ) {
+	const engineScroll_t *s = item->engineScroll;
+
+	return item->engineRowPlace >= s->offset && item->engineRowPlace < s->offset + s->visible;
+}
+
+static void EngineScroll_Layout( engineScroll_t *s ) {
+	int i;
+
+	for ( i = 0; i < s->menu->itemCount; i++ ) {
+		itemDef_t *item = s->menu->items[i];
+
+		if ( item->engineScroll != s ) {
+			continue;
+		}
+		item->window.rectClient.y = EngineScroll_Shows( item ) ? s->y + ( item->engineRowPlace - s->offset ) * s->step : -10000;
+		Item_UpdatePosition( item );
+	}
+}
+
+static void EngineScroll_Set( engineScroll_t *s, int offset ) {
+	int i;
+
+	if ( offset > s->count - s->visible ) {
+		offset = s->count - s->visible;
+	}
+	if ( offset < 0 ) {
+		offset = 0;
+	}
+	if ( offset == s->offset ) {
+		return;
+	}
+	// the rows under the mouse are left as they stand (their scripts name their place: $row)
+	for ( i = 0; i < s->menu->itemCount; i++ ) {
+		itemDef_t *item = s->menu->items[i];
+
+		if ( item->engineScroll == s && ( item->window.flags & WINDOW_MOUSEOVER ) ) {
+			Item_MouseLeave( item );
+			Item_SetMouseOver( item, qfalse );
+		}
+	}
+	s->offset = offset;
+	EngineScroll_Layout( s );
+}
+
+// a row that takes the focus comes into view (Item_SetFocus)
+static void EngineScroll_Reveal( itemDef_t *item ) {
+	engineScroll_t *s = item->engineScroll;
+
+	if ( item->engineRowPlace < s->offset ) {
+		EngineScroll_Set( s, item->engineRowPlace );
+	} else if ( item->engineRowPlace >= s->offset + s->visible ) {
+		EngineScroll_Set( s, item->engineRowPlace - s->visible + 1 );
+	}
+}
+
+// its rows are on show (a page of a tabbed menu hides its group)
+static qboolean EngineScroll_Visible( const engineScroll_t *s ) {
+	int i;
+
+	for ( i = 0; i < s->menu->itemCount; i++ ) {
+		if ( s->menu->items[i]->engineScroll == s && ( s->menu->items[i]->window.flags & WINDOW_VISIBLE ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// where its rows show, on the screen
+static void EngineScroll_Rect( const engineScroll_t *s, rectDef_t *r ) {
+	r->x = s->menu->window.rect.x + s->x;
+	r->y = s->menu->window.rect.y + s->y;
+	if ( s->menu->window.border != 0 ) {
+		r->x += s->menu->window.borderSize;
+		r->y += s->menu->window.borderSize;
+	}
+	r->w = s->w;
+	r->h = ( s->visible - 1 ) * s->step + s->h;
+}
+
+// the mouse wheel over a list that has more rows than show: returns whether it took the key (Menu_HandleKey)
+static qboolean EngineScroll_Wheel( menuDef_t *menu, int key ) {
+	int i;
+
+	for ( i = 0; i < engineScrollCount; i++ ) {
+		engineScroll_t	*s = &engineScrolls[i];
+		rectDef_t		r;
+		itemDef_t		*focus = NULL;
+		int				j;
+
+		if ( s->menu != menu || s->count <= s->visible || !EngineScroll_Visible( s ) ) {
+			continue;
+		}
+		EngineScroll_Rect( s, &r );
+		if ( !Rect_ContainsPoint( &r, DC->cursorx, DC->cursory ) ) {
+			continue;
+		}
+		EngineScroll_Set( s, s->offset + ( key == A_MWHEELUP ? -1 : 1 ) );
+		Menu_HandleMouseMove( menu, DC->cursorx, DC->cursory );		// the row now under the mouse
+		for ( j = 0; j < menu->itemCount; j++ ) {
+			if ( menu->items[j]->window.flags & WINDOW_HASFOCUS ) {
+				focus = menu->items[j];
+			}
+		}
+		if ( focus && focus->engineScroll == s && !EngineScroll_Shows( focus ) ) {
+			Menu_ClearFocus( menu );								// no key goes to a row that is not seen
+		}
+		return qtrue;
+	}
+	return qfalse;
+}
+
+// the bars of the menu's lists that were drawn this frame and have more rows than show (Menu_Paint)
+static void EngineScroll_Paint( menuDef_t *menu ) {
+	int i;
+
+	for ( i = 0; i < engineScrollCount; i++ ) {
+		engineScroll_t	*s = &engineScrolls[i];
+		rectDef_t		r;
+		vec4_t			color;
+		float			thumb;
+
+		if ( s->menu != menu || !s->painted ) {
+			continue;
+		}
+		s->painted = qfalse;
+		if ( s->count <= s->visible ) {
+			continue;
+		}
+		EngineScroll_Rect( s, &r );
+		Vector4Copy( s->color, color );
+		color[3] = s->color[3] * 0.2f;
+		DC->fillRect( r.x + r.w - 3, r.y, 2, r.h, color );
+		color[3] = s->color[3] * 0.8f;
+		thumb = r.h * s->visible / s->count;
+		DC->fillRect( r.x + r.w - 3, r.y + ( r.h - thumb ) * s->offset / ( s->count - s->visible ), 2, thumb, color );
+	}
+}
+
+// $row in a script of a template's row is the row's place as it shows now, 1 the first (Item_RunScript)
+static void EngineRow_ScriptRow( itemDef_t *item, char *script ) {
+	menuDef_t	*menu = (menuDef_t *)item->parent;
+	char		*p;
+	int			i, row = 0;
+
+	// a menu's own script runs with an item of the stack that has nothing but its parent: only an
+	// item of the menu is read
+	if ( menu ) {
+		for ( i = 0; i < menu->itemCount && menu->items[i] != item; i++ ) {
+		}
+		if ( i < menu->itemCount && item->engineScroll ) {
+			row = item->engineRowPlace - item->engineScroll->offset + 1;
+		}
+	}
+	if ( row < 0 || row > 999 ) {
+		row = 0;
+	}
+	while ( ( p = strstr( script, "$row" ) ) != NULL ) {
+		char	num[8];
+		int		len;
+
+		Com_sprintf( num, sizeof( num ), "%i", row );
+		len = strlen( num );										// at most as long as "$row"
+		memcpy( p, num, len );
+		memmove( p + len, p + 4, strlen( p + 4 ) + 1 );
+	}
+}
+
+static qboolean EngineRow_SameGroup( const itemDef_t *a, const itemDef_t *b ) {
+	return a->window.group && b->window.group && a->window.group[0] && !Q_stricmp( a->window.group, b->window.group );
+}
+
+// the item of the menu that changes this setting where a template shows it (settingOverride)
+static const itemDef_t *EngineRow_Override( const menuDef_t *menu, const itemDef_t *def ) {
+	int i;
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		const itemDef_t *it = menu->items[i];
+
+		if ( it->engineOverride && it->window.name && !Q_stricmp( it->window.name, def->window.name ) ) {
+			return it;
+		}
+	}
+	return NULL;
+}
+
+// The menu's own items for this setting (an item of its name, or one that sets its cvar). Those of
+// the template's group, on its page of a tabbed menu, give way to the list's row and are marked to
+// be taken out; returns whether the menu has the setting elsewhere, where it stays: then the
+// template leaves it out. So JK2's own rows on a page become rows of the list, and a setting that
+// another page of the menu has is not shown twice.
+static qboolean EngineRow_Elsewhere( menuDef_t *menu, const itemDef_t *tmpl, const itemDef_t *def ) {
+	qboolean	elsewhere = qfalse;
+	int			i;
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t *it = menu->items[i];
+
+		if ( it->engineRows || it->engineOverride || it->engineScroll ) {
+			continue;
+		}
+		if ( !( it->window.name && !Q_stricmp( it->window.name, def->window.name ) )
+			&& !( it->cvar && def->cvar && it->type != ITEM_TYPE_BUTTON && !Q_stricmp( it->cvar, def->cvar ) ) ) {
+			continue;
+		}
+		if ( EngineRow_SameGroup( it, tmpl ) ) {
+			it->engineDrop = qtrue;
+		} else if ( !it->engineDrop ) {
+			elsewhere = qtrue;
+		}
+	}
+	return elsewhere;
+}
+
+// the rows of a template, at most maxItems; returns how many
+static int EngineRows_Make( menuDef_t *menu, itemDef_t *tmpl, engineScroll_t *scroll, itemDef_t **rows, int maxItems ) {
+	const char	*lastGroup = NULL;
+	char		pages[256];
+	char		*page, *next;
+	int			i, j, count = 0, made = 0;
+
+	EngineRows_Load();
+	Q_strncpyz( pages, tmpl->engineRows, sizeof( pages ) );
+	for ( page = pages; page && *page; page = next ) {
+		next = strchr( page, ' ' );
+		if ( next ) {
+			*next++ = 0;
+		}
+		for ( i = 0; i < engineRowCount; i++ ) {
+			const itemDef_t	*def = engineRows[i].def;
+			const itemDef_t	*src;
+			const char		*group = def->window.group && def->window.group[0] ? def->window.group : NULL;
+			qboolean		same = group && lastGroup && !Q_stricmp( group, lastGroup );
+			itemDef_t		*row;
+
+			if ( Q_stricmp( engineRows[i].page, page ) || EngineRow_Placed( def->window.name ) ) {
+				continue;
+			}
+			for ( j = 0; j < made && Q_stricmp( rows[j]->window.name, def->window.name ); j++ ) {
+			}
+			if ( j < made || EngineRow_Elsewhere( menu, tmpl, def ) ) {
+				continue;
+			}
+			// a row of a group is one of alternatives for one place, told apart by a cvar that may change
+			// while the game runs: its test decides as it is drawn. Any other row is left out now if its test fails
+			if ( !group && ( def->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) ) && !Item_EnableShowViaCvar( (itemDef_t *)def, CVAR_SHOW ) ) {
+				continue;									// as Item_Paint tests it
+			}
+			if ( made == maxItems ) {
+				Com_Printf( S_COLOR_YELLOW "%s: menu %s is full: no row for %s\n", ENGINE_ROWS_FILE, menu->window.name, def->window.name );
+				continue;
+			}
+			src = EngineRow_Override( menu, def );
+			row = UI_Alloc( sizeof( itemDef_t ) );
+			*row = *tmpl;									// the template's look
+			row->engineRows = NULL;
+			EngineRow_Apply( row, src ? src : def );
+			row->engineScroll = scroll;
+			row->engineRowPlace = same ? count - 1 : count++;
+			lastGroup = group;
+			rows[made++] = row;
+		}
+	}
+	scroll->count = count;
+	return made;
+}
+
+// Every template row of the menu becomes its rows, and the items that gave way to them or only
+// changed them are taken out.
+static void Menu_ExpandEngineRows( menuDef_t *menu ) {
+	itemDef_t	*rows[MAX_MENUITEMS];
+	int			firstScroll = engineScrollCount;
+	int			i, j, count;
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t		*tmpl = menu->items[i];
+		engineScroll_t	*scroll;
+
+		if ( !tmpl->engineRows ) {
+			continue;
+		}
+		count = 0;
+		if ( engineScrollCount == MAX_ENGINE_SCROLLS ) {
+			Com_Printf( S_COLOR_YELLOW "menu %s: more than %i lists of the engine's settings\n", menu->window.name, MAX_ENGINE_SCROLLS );
+		} else {
+			scroll = &engineScrolls[engineScrollCount++];
+			memset( scroll, 0, sizeof( *scroll ) );
+			scroll->menu = menu;
+			scroll->x = tmpl->window.rectClient.x;
+			scroll->y = tmpl->window.rectClient.y;
+			scroll->w = tmpl->window.rectClient.w;
+			scroll->h = tmpl->window.rectClient.h;
+			scroll->step = tmpl->engineRowStep;
+			scroll->visible = tmpl->engineRowsMax > 0 ? tmpl->engineRowsMax : 1;
+			Vector4Copy( tmpl->window.foreColor, scroll->color );
+			count = EngineRows_Make( menu, tmpl, scroll, rows, MAX_MENUITEMS - menu->itemCount + 1 );
+		}
+		// the rows take the template's place, in order, so the keyboard goes through them in turn
+		memmove( &menu->items[i + count], &menu->items[i + 1], ( menu->itemCount - i - 1 ) * sizeof( menu->items[0] ) );
+		for ( j = 0; j < count; j++ ) {
+			rows[j]->parent = menu;
+			menu->items[i + j] = rows[j];
+		}
+		menu->itemCount += count - 1;
+		i += count - 1;
+	}
+	for ( i = j = 0; i < menu->itemCount; i++ ) {
+		if ( !menu->items[i]->engineDrop && !menu->items[i]->engineOverride ) {
+			menu->items[j++] = menu->items[i];
+		}
+	}
+	if ( j != menu->itemCount ) {
+		menu->itemCount = j;
+		menu->cursorItem = -1;
+	}
+	for ( i = firstScroll; i < engineScrollCount; i++ ) {
+		EngineScroll_Layout( &engineScrolls[i] );
+	}
+}
+
+// after a set of menus has loaded: their templates become rows
+void Menus_ExpandEngineRows( void ) {
+	int i;
+
+	for ( i = 0; i < menuCount; i++ ) {
+		Menu_ExpandEngineRows( &Menus[i] );
+		Menu_UpdatePosition( &Menus[i] );
+	}
 }
 
 void Menu_PostParse(menuDef_t *menu) {
@@ -1616,6 +2216,9 @@ void Item_RunScript(itemDef_t *item, const char *s)
 	if (item && s && s[0]) 
 	{
 		Q_strcat(script, 2048, s);
+		if ( strstr( script, "$row" ) ) {
+			EngineRow_ScriptRow( item, script );		// a template's row: its place
+		}
 		p = script;
 		
 		while (1) 
@@ -1720,6 +2323,10 @@ qboolean Item_SetFocus(itemDef_t *item, float x, float y) {
 
 	if (item->cvarFlags & (CVAR_SHOW | CVAR_HIDE) && !Item_EnableShowViaCvar(item, CVAR_SHOW)) {
 		return qfalse;
+	}
+
+	if ( item->engineScroll ) {
+		EngineScroll_Reveal( item );					// a row of a scrolling list comes into view
 	}
 
 	oldFocus = Menu_ClearFocus(item->parent);
@@ -3551,6 +4158,12 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		}
 	}
 
+	// the wheel over a list of the engine's settings that has more rows than show moves the list
+	if ( down && ( key == A_MWHEELUP || key == A_MWHEELDOWN ) && EngineScroll_Wheel( menu, key ) ) {
+		inHandler = qfalse;
+		return;
+	}
+
 	// get the item with focus
 	for (i = 0; i < menu->itemCount; i++) {
 		if (menu->items[i]->window.flags & WINDOW_HASFOCUS) {
@@ -4014,6 +4627,9 @@ void Item_TextField_Paint(itemDef_t *item) {
 }
 
 qboolean ItemParse_focusPlate( itemDef_t *item, int handle );
+qboolean ItemParse_engineRows( itemDef_t *item, int handle );
+qboolean ItemParse_setting( itemDef_t *item, int handle );
+qboolean ItemParse_settingOverride( itemDef_t *item, int handle );
 
 // where a list row's text starts. The row's highlight is drawn from y + 2, elementHeight high, and
 // stock draws the text at y: with the tall rows and small type of the row menus the text then sits
@@ -5274,6 +5890,15 @@ void Item_Paint(itemDef_t *item)
 		return;
 	}
 
+	if ( item->engineScroll )
+	{	// a row of a scrolling list: not drawn out of view; its list draws its bar (Menu_Paint)
+		if ( !EngineScroll_Shows( item ) )
+		{
+			return;
+		}
+		item->engineScroll->painted = qtrue;
+	}
+
 	if ( parent->descWidth > 0 )
 	{	// the focused item's label and help text in a panel
 		if ( ( item->window.flags & WINDOW_HASFOCUS ) && item->descText && !Display_KeyBindPending() )
@@ -5668,6 +6293,8 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 			}
 		}
 	}
+
+	EngineScroll_Paint( menu );
 
 	if (debugMode) {
 		vec4_t color;
@@ -6805,6 +7432,9 @@ static keywordHash_t itemParseKeywords[] = {
 	{"maxLineChars",	ItemParse_maxLineChars,		NULL	},
 	{"lineHeight",		ItemParse_lineHeight,		NULL	},
 	{"focusPlate",		ItemParse_focusPlate,		NULL	},
+	{"engineRows",		ItemParse_engineRows,		NULL	},
+	{"setting",			ItemParse_setting,			NULL	},
+	{"settingOverride",	ItemParse_settingOverride,	NULL	},
 
 	{0,					0,							0		}
 };
@@ -7685,6 +8315,7 @@ void Menu_PaintAll() {
 
 void Menu_Reset() {
 	menuCount = 0;
+	Menus_EngineRowsReset();
 }
 
 displayContextDef_t *Display_GetContext() {

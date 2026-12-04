@@ -3,7 +3,7 @@
 //  jk2bonsai's What's New: what changed in this version and the ones before it, from CHANGELOG.md
 //  (in assetsmv.pk3 as ui/jk2mv/changelog.txt). The main menu shows it the first time a version
 //  starts and the console command changelog shows it again (src/client/cl_update.cpp, which opens
-//  it with the UI command bonsaiChangelogPopup); so does Setup, JK2MV, What's New (uiScript
+//  it with the UI command bonsaiChangelogPopup); so does Setup, JK2BONSAI, What's New (uiScript
 //  bonsaiChangelog, straight in the menu module). The list's
 //  lines are made by the menu module (feeder 18, UI_Changelog_Build in ui_main.c), for a list
 //  480 wide with textscale 0.6. Its look is the update pop-up's.

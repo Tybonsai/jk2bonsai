@@ -118,6 +118,7 @@ set(AssetsFiles
 	"ui/jk2mv/report_popup.menu"
 	"ui/jk2mv/bugreport_popup.menu"
 	"ui/jk2mv/changelog_popup.menu"
+	"ui/jk2mv/settings.txt"
 
 	"vm/cgame_102.map"
 	"vm/cgame_103.map"

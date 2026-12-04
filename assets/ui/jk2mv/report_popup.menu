@@ -143,7 +143,7 @@
 		itemDef
 		{
 			name			askFirst2
-			text			"(Setup, JK2MV, Crash Reports changes it later.)"
+			text			"(Setup, JK2BONSAI, Crash Reports changes it later.)"
 			style			0
 			decoration
 			font			2

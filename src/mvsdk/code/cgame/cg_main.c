@@ -639,7 +639,7 @@ static cvarTable_t cvarTable[] = { // bk001129
 	{ &cg_drawEnemyInfo, "cg_drawEnemyInfo", "1", CVAR_ARCHIVE  },
 	{ &cg_drawCrosshair, "cg_drawCrosshair", "1", CVAR_ARCHIVE },
 	{ &cg_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE },
-	{ &cg_overheadNames, "cg_overheadNames", "0", CVAR_ARCHIVE },
+	{ &cg_overheadNames, "cg_overheadNames", "1", CVAR_ARCHIVE },	// the UI registers it too (UI_RegisterCvars)
 	{ &cg_drawScores,		  "cg_drawScores", "1", CVAR_ARCHIVE },
 	{ &cg_dynamicCrosshair, "cg_dynamicCrosshair", "1", CVAR_ARCHIVE },
 	{ &cg_drawRewards, "cg_drawRewards", "1", CVAR_ARCHIVE },

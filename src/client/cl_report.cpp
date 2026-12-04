@@ -5,7 +5,7 @@
 // newest one it has not looked at and, as the player chose, sends it, offers it on the main menu
 // (ui/jk2mv/report_popup.menu) or leaves it. The first time it asks which they want (cl_crashReport:
 // 0 not asked yet, 1 ask each time, 2 send automatically, 3 never). Players can also write a bug
-// report at any time: the pop-up ui/jk2mv/bugreport_popup.menu (Setup, JK2MV, Report a Bug) or the
+// report at any time: the pop-up ui/jk2mv/bugreport_popup.menu (Setup, JK2BONSAI, Report a Bug) or the
 // console command bugreport.
 //
 // Reports go to jk2bonsai's report relay (BONSAI_REPORT_URL, set at build time; a small web service),

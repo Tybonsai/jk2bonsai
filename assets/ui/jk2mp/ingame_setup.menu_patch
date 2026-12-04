@@ -20,6 +20,7 @@ LINES_INSERT 140 [
 
 LINES_INSERT 200 [
 				hide			mvoptions ;
+				uiScript		saberGlow get ;		// Saber Glow shows what is in use
 				close                   ingame_setup_modoptions ;
 ]
 
@@ -51,7 +52,7 @@ LINES_INSERT 340 [
 		{
 			name                    mvoptionsbutton
 			group                   setup_submenu
-			text                    @MV_JK2MV
+			text                    "JK2BONSAI"
 			type                    ITEM_TYPE_BUTTON
 			style                   WINDOW_STYLE_EMPTY
 			rect                    20 163 170 30
@@ -63,7 +64,7 @@ LINES_INSERT 340 [
 			textstyle               3
 			forecolor               0.65 0.65 1 1
 			visible                 1
-			descText                @MV_JK2MV_CONFIGURE_OPTIONS
+			descText                "jk2bonsai\'s and JK2MV\'s settings."
 
 			mouseEnter
 			{
@@ -598,7 +599,7 @@ LINES_INSERT 1400 [
 		itemDef
 		{
 			name				dynamicglow
-			group				video2
+			group				video2_obsolete
       		type				ITEM_TYPE_MULTI
 			text				@MV_DYNAMIC_GLOW
 			cvar				"r_dynamicglow"
@@ -614,7 +615,7 @@ LINES_INSERT 1400 [
 			font 				2
 			textscale 			0.8
 			forecolor			1 1 1 1
-			visible			0
+			visible			0
 			// appearance_slot		1
 			descText			@MV_DYNAMIC_GLOW_INFO
 			action
@@ -646,456 +647,187 @@ LINES_INSERT 2255 [
     	//	JK2MV FIELDS
     	//
     	//----------------------------------------------------------------------------------------------
+		// The JK2BONSAI page: JK2MV's settings and jk2bonsai's, from the engine's settings list
+		// (ui/jk2mv/settings.txt). This one template row becomes a row per setting when the menu
+		// loads (engineRows in ui_shared.c), so a new setting needs no change here.
 		itemDef
 		{
-			name				nameshadows
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				@MV_COLORED_TEXT_SHADOWS
-			descText			@MV_COLORED_TEXT_SHADOWS_INFO
-			cvar				"mv_coloredTextShadows"
-			cvarFloatList
+			name                bonsairows
+			group               mvoptions
+			engineRows          "bonsai" 13 20
+			rect                220 41 300 20
+			textalign           ITEM_ALIGN_RIGHT
+			textalignx          165
+			textaligny          -2
+			font                2
+			textscale           0.8
+			forecolor           1 1 1 1
+			visible             0
+
+			action
 			{
-				@MENUS0_OFF		0
-				@MENUS0_ON		1
-				@MENUS0_DEFAULT		2
+				play			"sound/interface/button1.wav"
 			}
 
+			mouseenter
+			{
+				show			"bonsaihighlight$row"
+			}
+
+			mouseexit
+			{
+				hide			"bonsaihighlight$row"
+			}
+
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight1
+			group				highlights
+			style				WINDOW_STYLE_SHADER
 			rect				220 41 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
+			background			"gfx/menus/menu_blendbox"
 			forecolor			1 1 1 1
 			visible				0
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight1
-			}
-
-			mouseexit
-			{
-				hide			highlight1
-			}
+			decoration
 		}
 
 		itemDef
 		{
-			name				autodemo
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				@MV_AUTO_DEMO
-			descText			@MV_AUTO_DEMO_INFO
-			cvar				"cl_autoDemo"
-			cvarFloatList
-			{
-				@MENUS0_OFF		0
-				@MENUS0_ON		1
-			}
-
-			rect				220 81 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				0
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight3
-			}
-
-			mouseexit
-			{
-				hide			highlight3
-			}
-		}
-
-		itemDef
-		{
-			name				drawrecording
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				@MV_DEMO_INDICATOR
-			descText			@MV_DEMO_INDICATOR_INFO
-			cvar				"cl_drawRecording"
-			cvarFloatList
-			{
-				@MENUS0_OFF		0
-				@MV_DETAILED		1
-				@MV_RED_DOT		2
-			}
-
-			rect				220 101 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				0
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight4
-			}
-
-			mouseexit
-			{
-				hide			highlight4
-			}
-		}
-
-		itemDef
-		{
-			name				savedemobind
-			group				mvoptions
-			type				ITEM_TYPE_BIND
-			text				@MV_SAVE_DEMO_KEY
-			descText			@MV_SAVE_DEMO_KEY_INFO
-			cvar				"saveDemo"
-			rect				220 121 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				0
-			cvarTest			"ui_menulevel"
-			disableCvar			{ "0" }
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight5
-				show			keybindstatus
-			}
-
-			mouseexit
-			{
-				hide			highlight5
-				show			keybindstatus
-			}
-		}
-
-		itemDef
-		{
-			name				savelastdemobind
-			group				mvoptions
-			type				ITEM_TYPE_BIND
-			text				@MV_SAVE_LAST_DEMO_KEY
-			descText			@MV_SAVE_LAST_DEMO_KEY_INFO
-			cvar				"saveDemoLast"
-			rect				220 141 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				0
-			cvarTest			"ui_menulevel"
-			disableCvar			{ "0" }
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight6
-				show			keybindstatus
-			}
-
-			mouseexit
-			{
-				hide			highlight6
-				show			keybindstatus
-			}
-		}
-
-		itemDef
-		{
-			name				consolefont
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				@MV_CONSOLE_FONT
-			descText			@MV_SELECT_CONSOLE_FONT
-			cvar				"r_consoleFont"
-			cvarFloatList
-			{
-				@MV_ORIGINAL			0
-				"Code New Roman"		1
-				"M+ 1M Bold"			2
-			}
-
-			rect				220 181 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight8
-			}
-
-			mouseexit
-			{
-				hide			highlight8
-			}
-		}
-
-		itemDef
-		{
-			name				consolescale
-			group				mvoptions
-			type				ITEM_TYPE_SLIDER
-			text				@MV_FONT_SIZE
-			descText			@MV_ADJUST_CONSOLE_FONT_SIZE
-			cvarFloat			"con_scale" 1 1 3
-			rect				220 201 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight9
-			}
-
-			mouseexit
-			{
-				hide			highlight9
-			}
-		}
-
-		itemDef
-		{
-			name				consoletimestamps
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				@MV_CONSOLE_TIMESTAMPS
-			descText			@MV_PRINT_TIMESTAMPS
-			cvar				"con_timestamps"
-			cvarFloatList
-			{
-				@MENUS0_ON		1
-				@MENUS0_OFF		0
-			}
-
-			rect				220 221 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight10
-			}
-
-			mouseexit
-			{
-				hide			highlight10
-			}
-		}
-
-		itemDef
-		{
-			name				consoleshift
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				@MV_CONSOLE_SHIFT
-			descText			@MV_CONSOLE_SHIFT_INFO
-			cvar				"mv_consoleShiftRequirement"
-			cvarFloatList
-			{
-				@MENUS0_OFF		0
-				@MV_CONSOLE_SHIFT_OPEN	1
-				@MV_CONSOLE_SHIFT_BOTH	2
-			}
-
-			rect				220 241 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight11
-			}
-
-			mouseexit
-			{
-				hide			highlight11
-			}
-		}
-
-		// players' names above their heads (cgame: cg_overheadNames)
-		itemDef
-		{
-			name				overheadnames
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				"Overhead Names:"
-			descText			"Players' names above their heads: the player you aim at (instead of mid-screen), or everyone you can see."
-			cvar				"cg_overheadNames"
-			cvarFloatList
-			{
-				@MENUS0_OFF		0
-				"Aimed Player"	1
-				"Everyone"		2
-			}
-
-			rect				220 261 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
-			mouseenter
-			{
-				show			highlight12
-			}
-
-			mouseexit
-			{
-				hide			highlight12
-			}
-		}
-
-		// jk2bonsai's crash and bug reports (src/client/cl_report.cpp), when this build sends any
-		itemDef
-		{
-			name				crashreports
-			group				mvoptions
-			type				ITEM_TYPE_MULTI
-			text				"Crash Reports:"
-			descText			"After a crash or error: send a report to jk2bonsai's issues on GitHub, without your name, folders or addresses."
-			cvar				"cl_crashReport"
-			cvarFloatList
-			{
-				"Ask each time"		1
-				"Send automatically"	2
-				"Never send"		3
-			}
-			cvarTest			"cl_reportOn"
-			showCvar			{ "1" }
-
+			name				bonsaihighlight2
+			group				highlights
+			style				WINDOW_STYLE_SHADER
 			rect				220 61 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
+			background			"gfx/menus/menu_blendbox"
 			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-			}
-
+			visible				0
+			decoration
 		}
 
 		itemDef
 		{
-			name				reportbug
-			group				mvoptions
-			type				ITEM_TYPE_BUTTON
-			text				"Report a Bug..."
-			descText			"Tell jk2bonsai's developers what went wrong: it opens an issue on GitHub."
-			cvarTest			"cl_reportOn"
-			showCvar			{ "1" }
+			name				bonsaihighlight3
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 81 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
 
+		itemDef
+		{
+			name				bonsaihighlight4
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 101 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight5
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 121 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight6
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 141 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight7
+			group				highlights
+			style				WINDOW_STYLE_SHADER
 			rect				220 161 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
+			background			"gfx/menus/menu_blendbox"
 			forecolor			1 1 1 1
-			visible				1
-
-			action
-			{
-				play			"sound/interface/button1.wav"
-				open			bonsai_bugreport
-			}
-
+			visible				0
+			decoration
 		}
 
 		itemDef
 		{
-			name				highlight14
+			name				bonsaihighlight8
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 181 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight9
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 201 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight10
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 221 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight11
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 241 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight12
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 261 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				bonsaihighlight13
 			group				highlights
 			style				WINDOW_STYLE_SHADER
 			rect				220 281 300 20
@@ -1105,39 +837,325 @@ LINES_INSERT 2255 [
 			decoration
 		}
 
+		// Two more pages from the engine's settings list (ui/jk2mv/settings.txt), each one template row that
+		// becomes a row per setting when the menu loads and scrolls when there are more than show (engineRows
+		// in ui_shared.c). JK2's own rows of these pages (the items of the template's group that set the same
+		// cvar) give way to the list's, so the page is the list: a setting added there appears here.
+
+		// MORE VIDEO: the display and graphics settings that the VIDEO page does not have, JK2's and jk2bonsai's
 		itemDef
 		{
-			name				whatsnew
-			group				mvoptions
-			type				ITEM_TYPE_BUTTON
-			text				"What's New..."
-			descText			"What changed in this version of jk2bonsai and the ones before it."
-
-			rect				220 281 300 20
-			textalign			ITEM_ALIGN_RIGHT
-			textalignx			165
-			textaligny			-2
-			font				2
-			textscale			0.8
-			forecolor			1 1 1 1
-			visible				1
+			name                video2rows
+			group               video2
+			engineRows          "display graphics" 8 20
+			rect                220 141 300 20
+			textalign           ITEM_ALIGN_RIGHT
+			textalignx          165
+			textaligny          -2
+			font                2
+			textscale           0.8
+			forecolor           1 1 1 1
+			visible             0
 
 			action
 			{
 				play			"sound/interface/button1.wav"
-				uiScript		bonsaiChangelog
 			}
 
 			mouseenter
 			{
-				show			highlight14
+				show			"video2highlight$row"
 			}
 
 			mouseexit
 			{
-				hide			highlight14
+				hide			"video2highlight$row"
 			}
+
 		}
+
+		itemDef
+		{
+			name				video2highlight1
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 141 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight2
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 161 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight3
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 181 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight4
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 201 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight5
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 221 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight6
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 241 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight7
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 261 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				video2highlight8
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 281 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		// GAME OPTIONS: the game settings, the voice language and the button that sets a language, JK2's and jk2bonsai's
+		itemDef
+		{
+			name                optionsrows
+			group               options
+			engineRows          "game audio language" 12 20
+			rect                220 61 300 20
+			textalign           ITEM_ALIGN_RIGHT
+			textalignx          165
+			textaligny          -2
+			font                2
+			textscale           0.8
+			forecolor           1 1 1 1
+			visible             0
+
+			action
+			{
+				play			"sound/interface/button1.wav"
+			}
+
+			mouseenter
+			{
+				show			"optionshighlight$row"
+			}
+
+			mouseexit
+			{
+				hide			"optionshighlight$row"
+			}
+
+		}
+
+		itemDef
+		{
+			name				optionshighlight1
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 61 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight2
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 81 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight3
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 101 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight4
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 121 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight5
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 141 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight6
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 161 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight7
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 181 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight8
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 201 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight9
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 221 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight10
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 241 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight11
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 261 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				optionshighlight12
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 281 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		// The driver information is a menu of the main menu only: this item has that setting's name, so
+		// the MORE VIDEO template leaves its button out here.
+		itemDef
+		{
+			name				advancedvideo
+			rect				0 0 0 0
+			visible				0
+			decoration
+		}
+
 
 		itemDef
 		{
