@@ -82,6 +82,7 @@ int			com_frameNumber;
 
 qboolean	com_errorEntered;
 qboolean	com_fullyInitialized;
+qboolean	com_startupCommands;		// the command line had commands, not only set (a launcher, a test script)
 qboolean	com_demoplaying;
 
 static int com_initTime;
@@ -2672,7 +2673,7 @@ void Com_Init( char *commandLine ) {
 	com_frameTime = Com_Milliseconds();
 
 	// add + commands from command line
-	Com_AddStartupCommands();
+	com_startupCommands = Com_AddStartupCommands();
 
 	// start in full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");

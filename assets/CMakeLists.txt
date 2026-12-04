@@ -46,6 +46,54 @@ set(AssetsFiles
 	"gfx/2d/mplus_1m_bold_mip2.tga"
 	"gfx/2d/mplus_1m_bold_mip3.tga"
 	"gfx/2d/mplus_1m_bold.tga"
+	"gfx/emoji/100.tga"
+	"gfx/emoji/LICENSE.txt"
+	"gfx/emoji/alien.tga"
+	"gfx/emoji/angry.tga"
+	"gfx/emoji/blush.tga"
+	"gfx/emoji/boom.tga"
+	"gfx/emoji/broken_heart.tga"
+	"gfx/emoji/clap.tga"
+	"gfx/emoji/crown.tga"
+	"gfx/emoji/cry.tga"
+	"gfx/emoji/eyes.tga"
+	"gfx/emoji/fire.tga"
+	"gfx/emoji/ghost.tga"
+	"gfx/emoji/grin.tga"
+	"gfx/emoji/heart.tga"
+	"gfx/emoji/heart_eyes.tga"
+	"gfx/emoji/joy.tga"
+	"gfx/emoji/muscle.tga"
+	"gfx/emoji/neutral.tga"
+	"gfx/emoji/ok.tga"
+	"gfx/emoji/poop.tga"
+	"gfx/emoji/pray.tga"
+	"gfx/emoji/rage.tga"
+	"gfx/emoji/robot.tga"
+	"gfx/emoji/rofl.tga"
+	"gfx/emoji/rolleyes.tga"
+	"gfx/emoji/sad.tga"
+	"gfx/emoji/salute.tga"
+	"gfx/emoji/scream.tga"
+	"gfx/emoji/skull.tga"
+	"gfx/emoji/sleeping.tga"
+	"gfx/emoji/smile.tga"
+	"gfx/emoji/smirk.tga"
+	"gfx/emoji/sob.tga"
+	"gfx/emoji/sparkles.tga"
+	"gfx/emoji/star.tga"
+	"gfx/emoji/sunglasses.tga"
+	"gfx/emoji/sweat_smile.tga"
+	"gfx/emoji/thinking.tga"
+	"gfx/emoji/thumbsdown.tga"
+	"gfx/emoji/thumbsup.tga"
+	"gfx/emoji/tongue.tga"
+	"gfx/emoji/trophy.tga"
+	"gfx/emoji/upside_down.tga"
+	"gfx/emoji/wave.tga"
+	"gfx/emoji/wink.tga"
+	"gfx/emoji/wow.tga"
+	"gfx/emoji/zzz.tga"
 	"gfx/menus/srv_102.jpg"
 	"gfx/menus/srv_103.jpg"
 	"gfx/menus/srv_104.jpg"
@@ -69,6 +117,7 @@ set(AssetsFiles
 	"ui/jk2mv/update_popup.menu"
 	"ui/jk2mv/report_popup.menu"
 	"ui/jk2mv/bugreport_popup.menu"
+	"ui/jk2mv/changelog_popup.menu"
 
 	"vm/cgame_102.map"
 	"vm/cgame_103.map"
@@ -90,11 +139,27 @@ else()
 	set(OUTFILE ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/base/assetsmv.pk3)
 endif()
 
+# The package holds the assets and the root's CHANGELOG.md, as ui/jk2mv/changelog.txt (What's New,
+# src/client/cl_update.cpp). The zip command runs in one folder, so both are copied into one first.
+set(AssetsStage "${CMAKE_CURRENT_BINARY_DIR}/assetsmv_stage")
+set(AssetsStageList "")
+foreach(f IN LISTS AssetsFiles)
+	list(APPEND AssetsStageList "${CMAKE_CURRENT_SOURCE_DIR}/${f}|${f}")
+endforeach()
+list(APPEND AssetsStageList "${CMAKE_SOURCE_DIR}/CHANGELOG.md|ui/jk2mv/changelog.txt")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/assetsmv_stage.txt" "${AssetsStageList}")
+add_custom_command(OUTPUT "${AssetsStage}/ui/jk2mv/changelog.txt"
+	COMMAND ${CMAKE_COMMAND} "-DDST=${AssetsStage}" "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/assetsmv_stage.txt"
+		-P "${CMAKE_SOURCE_DIR}/tools/StageFiles.cmake"
+	DEPENDS ${AssetsFiles} "${CMAKE_SOURCE_DIR}/CHANGELOG.md" "${CMAKE_SOURCE_DIR}/tools/StageFiles.cmake"
+		"${CMAKE_CURRENT_BINARY_DIR}/assetsmv_stage.txt"
+)
+
 include(InstallZIP)
 add_zip_command(${CMAKE_CURRENT_BINARY_DIR}/assetsmv.pk3 ${OUTFILE}
-	DIR "${CMAKE_SOURCE_DIR}/assets"
-	FILES "${AssetsFiles}"
-	DEPENDS "${AssetsFiles}"
+	DIR "${AssetsStage}"
+	FILES "${AssetsFiles};ui/jk2mv/changelog.txt"
+	DEPENDS "${AssetsStage}/ui/jk2mv/changelog.txt"
 )
 
 add_custom_target(assetsmv DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/assetsmv.pk3" ${AssetsFiles})

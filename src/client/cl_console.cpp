@@ -672,19 +672,46 @@ void Con_DrawNotify (void)
 		}
 		else
 		{
-			for (x = 0 ; x < con.linewidth ; x++) {
+			// the line as text, for finding ":name:" emoji codes; an emoji is drawn as a square
+			// and the rest of the line closes up behind it
+			char	sLine[MAX_STRING_CHARS];
+			int		iLineLen = con.linewidth < (int)sizeof(sLine) - 1 ? con.linewidth : (int)sizeof(sLine) - 1;
+			int		col = 0;
+
+			for (x = 0 ; x < iLineLen ; x++) {
+				sLine[x] = text[x].f.character;
+			}
+			sLine[iLineLen] = '\0';
+
+			for (x = 0 ; x < con.linewidth ; x++, col++) {
+				int			iCodeLen;
+				qhandle_t	hEmoji;
+
 				if ( text[x].f.character == ' ' ) {
+					continue;
+				}
+				if (!cl_conXOffset)
+				{
+					cl_conXOffset = Cvar_Get ("cl_conXOffset", "0", 0);
+				}
+				hEmoji = ( x < iLineLen && sLine[x] == ':' ) ? re.Emoji_Find( sLine + x, &iCodeLen ) : 0;
+				if ( hEmoji ) {
+					// a square the height of a line, over as many cells as it needs
+					int iCells = ( con.charHeight + con.charWidth - 1 ) / con.charWidth;
+
+					re.SetColor( NULL );
+					re.DrawStretchPic( (int)(cl_conXOffset->integer + (col+1)*con.charWidth), v,
+						con.charHeight, con.charHeight, 0, 0, 1, 1, hEmoji, cls.xadjust, cls.yadjust );
+					re.SetColor( g_color_table[currentColor] );
+					x += iCodeLen - 1;
+					col += iCells - 1;
 					continue;
 				}
 				if ( text[x].f.color != currentColor ) {
 					currentColor = text[x].f.color;
 					re.SetColor( g_color_table[currentColor] );
 				}
-				if (!cl_conXOffset)
-				{
-					cl_conXOffset = Cvar_Get ("cl_conXOffset", "0", 0);
-				}
-				SCR_DrawSmallChar( (int)(cl_conXOffset->integer + (x+1)*con.charWidth), v, text[x].f.character );
+				SCR_DrawSmallChar( (int)(cl_conXOffset->integer + (col+1)*con.charWidth), v, text[x].f.character );
 			}
 
 			v += con.charHeight;

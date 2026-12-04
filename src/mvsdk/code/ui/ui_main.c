@@ -1298,6 +1298,7 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 		UI_ParseMenu("ui/jk2mv/report_popup.menu");		// the last run's crash report (src/client/cl_report.cpp)
 	}
 	UI_ParseMenu("ui/jk2mv/bugreport_popup.menu");		// a bug report, on the main menu and in game (cl_report.cpp)
+	UI_ParseMenu("ui/jk2mv/changelog_popup.menu");		// What's New, on the main menu and in game (cl_update.cpp)
 
 	Com_Printf("UI menu load time = %d milli seconds\n", trap_Milliseconds() - start);
 
@@ -4898,6 +4899,11 @@ static void UI_RunMenuScript(const char **args)
 		{
 			UI_CC_Script( args );
 		}
+		else if (Q_stricmp(name, "bonsaiChangelog") == 0)
+		{	// Setup, JK2MV, What's New: every version's notes (the console command changelog does the same)
+			trap_Cvar_Set( "ui_changelogSince", "all" );
+			UI_Changelog_Open();
+		}
 		else if (Q_stricmp(name, "StartServer") == 0) 
 		{
 			int i, added = 0;
@@ -6326,6 +6332,224 @@ static void UI_BuildServerStatus(qboolean force) {
 
 /*
 ==================
+What's New
+
+jk2bonsai's changelog in the pop-up ui/jk2mv/changelog_popup.menu (opened by the engine,
+src/client/cl_update.cpp): CHANGELOG.md, which the build puts in assetsmv.pk3 as
+ui/jk2mv/changelog.txt, in lines that fit the pop-up's list. ui_changelogSince says which
+versions: "" this one's notes (a new install), a version those after it (an update), "all"
+every one. Sections newer than this build (## Unreleased) are left out.
+==================
+*/
+#define CHANGELOG_FILE		"ui/jk2mv/changelog.txt"
+#define CHANGELOG_MAX_FILE	65536
+#define CHANGELOG_MAX_TEXT	65536
+#define CHANGELOG_MAX_LINES	2048
+#define CHANGELOG_WIDTH		450		// the list's width (480) less its scroll bar and margins
+#define CHANGELOG_SCALE		0.6f	// the list's textscale
+#define CHANGELOG_FONT		2		// and font
+
+static char		changelogFile[CHANGELOG_MAX_FILE];
+static char		changelogText[CHANGELOG_MAX_TEXT];		// the lines, one after another
+static int		changelogLine[CHANGELOG_MAX_LINES];		// where each starts
+static int		changelogCount;
+static int		changelogUsed;
+
+// "1.2.3" -> 1, 2, 3; qfalse when it is not a version
+static qboolean UI_Changelog_Version( const char *s, int out[3] ) {
+	int i;
+
+	out[0] = out[1] = out[2] = 0;
+	if ( *s == 'v' || *s == 'V' ) {
+		s++;
+	}
+	for ( i = 0; i < 3; i++ ) {
+		if ( *s < '0' || *s > '9' ) {
+			return qfalse;
+		}
+		while ( *s >= '0' && *s <= '9' ) {
+			out[i] = out[i] * 10 + ( *s - '0' );
+			s++;
+		}
+		if ( *s != '.' ) {
+			return (qboolean)( i >= 1 );
+		}
+		s++;
+	}
+	return qtrue;
+}
+
+static int UI_Changelog_Compare( const int a[3], const int b[3] ) {
+	int i;
+
+	for ( i = 0; i < 3; i++ ) {
+		if ( a[i] != b[i] ) {
+			return a[i] < b[i] ? -1 : 1;
+		}
+	}
+	return 0;
+}
+
+static void UI_Changelog_Add( const char *line ) {
+	int len = strlen( line );
+
+	if ( changelogCount >= CHANGELOG_MAX_LINES || changelogUsed + len + 1 > CHANGELOG_MAX_TEXT ) {
+		return;
+	}
+	changelogLine[changelogCount++] = changelogUsed;
+	memcpy( changelogText + changelogUsed, line, len + 1 );
+	changelogUsed += len + 1;
+}
+
+// a paragraph (a bullet, with its lines joined) in lines of the list's width; a bullet's lines
+// after its first are indented under its text
+static void UI_Changelog_Wrap( const char *text ) {
+	char		line[512], word[256];
+	const char	*indent = ( text[0] == '-' && text[1] == ' ' ) ? "    " : "";
+	int			n;
+
+	line[0] = '\0';
+	while ( *text ) {
+		while ( *text == ' ' ) {
+			text++;
+		}
+		for ( n = 0; text[n] && text[n] != ' ' && n < (int)sizeof( word ) - 1; n++ ) {
+			word[n] = text[n];
+		}
+		word[n] = '\0';
+		text += n;
+		if ( !n ) {
+			break;
+		}
+		if ( line[0] ) {
+			char test[512];
+			Com_sprintf( test, sizeof( test ), "%s %s", line, word );
+			if ( Text_Width( test, CHANGELOG_SCALE, CHANGELOG_FONT ) > CHANGELOG_WIDTH ) {
+				UI_Changelog_Add( line );
+				Com_sprintf( line, sizeof( line ), "%s%s", indent, word );
+			} else {
+				Q_strncpyz( line, test, sizeof( line ) );
+			}
+		} else {
+			Q_strncpyz( line, word, sizeof( line ) );
+		}
+	}
+	if ( line[0] ) {
+		UI_Changelog_Add( line );
+	}
+}
+
+void UI_Changelog_Build( void ) {
+	char			since[64], have[64], para[2048], heading[128], shown[256];
+	int				cur[3], from[3], ver[3];
+	qboolean		all, include = qfalse, any = qfalse;
+	fileHandle_t	f;
+	int				len;
+	char			*p;
+
+	changelogCount = changelogUsed = 0;
+	shown[0] = '\0';
+	trap_Cvar_VariableStringBuffer( "ui_changelogSince", since, sizeof( since ) );
+	trap_Cvar_VariableStringBuffer( "jk2bonsai", have, sizeof( have ) );
+	all = (qboolean)!Q_stricmp( since, "all" );
+	if ( !UI_Changelog_Version( have, cur ) ) {
+		cur[0] = cur[1] = cur[2] = 1000000;		// not a release: every section
+	}
+	if ( all || !since[0] || !UI_Changelog_Version( since, from ) ) {
+		from[0] = from[1] = from[2] = -1;
+	}
+
+	len = trap_FS_FOpenFile( CHANGELOG_FILE, &f, FS_READ );
+	if ( len <= 0 || len >= CHANGELOG_MAX_FILE ) {
+		if ( len > 0 ) {
+			trap_FS_FCloseFile( f );
+		}
+		UI_Changelog_Add( "This copy of jk2bonsai has no changelog:" );
+		UI_Changelog_Add( "github.com/Tybonsai/jk2bonsai/releases lists what changed." );
+		return;
+	}
+	trap_FS_Read( changelogFile, len, f );
+	trap_FS_FCloseFile( f );
+	changelogFile[len] = '\0';
+
+	para[0] = '\0';
+	p = changelogFile;
+	while ( *p ) {
+		char	raw[512], *out;
+		int		n = 0;
+
+		// the next line, without its end, Markdown's ` and **
+		while ( *p && *p != '\n' ) {
+			if ( *p != '\r' && *p != '`' && !( p[0] == '*' && p[1] == '*' ) && n < (int)sizeof( raw ) - 1 ) {
+				raw[n++] = *p;
+			}
+			p += ( p[0] == '*' && p[1] == '*' ) ? 2 : 1;
+		}
+		if ( *p == '\n' ) {
+			p++;
+		}
+		raw[n] = '\0';
+		out = raw;
+		while ( *out == ' ' || *out == '\t' ) {
+			out++;
+		}
+
+		// a paragraph ends at an empty line, a bullet or a heading
+		if ( include && para[0] && ( !*out || *out == '#' || ( out[0] == '-' && out[1] == ' ' ) ) ) {
+			UI_Changelog_Wrap( para );
+			para[0] = '\0';
+		}
+
+		if ( !Q_strncmp( out, "## ", 3 ) ) {		// a version's section
+			qboolean known = UI_Changelog_Version( out + 3, ver );
+			include = (qboolean)( known && UI_Changelog_Compare( ver, cur ) <= 0
+				&& ( all ? qtrue : from[0] < 0 ? UI_Changelog_Compare( ver, cur ) == 0 : UI_Changelog_Compare( ver, from ) > 0 ) );
+			if ( include ) {
+				if ( any ) {
+					UI_Changelog_Add( "" );
+				}
+				Com_sprintf( heading, sizeof( heading ), "^3jk2bonsai %s", out + 3 );
+				UI_Changelog_Add( heading );
+				Q_strcat( shown, sizeof( shown ), va( "%s%s", any ? ", " : "", out + 3 ) );
+				any = qtrue;
+			}
+			continue;
+		}
+		if ( !include || *out == '#' || !*out ) {
+			continue;
+		}
+		if ( para[0] ) {
+			Q_strcat( para, sizeof( para ), " " );
+		}
+		Q_strcat( para, sizeof( para ), out );
+	}
+	if ( include && para[0] ) {
+		UI_Changelog_Wrap( para );
+	}
+	if ( !any ) {
+		UI_Changelog_Add( va( "No notes for jk2bonsai %s.", have ) );
+	}
+	Com_Printf( "What's New: %s (%d lines)\n", any ? shown : "nothing", changelogCount );
+}
+
+/*
+==================
+UI_Changelog_Open
+
+Opens What's New, its lines made for ui_changelogSince, over the open menus, scrolled to the top.
+==================
+*/
+void UI_Changelog_Open( void ) {
+	if ( Menus_FindByName( "bonsai_changelog" ) ) {
+		UI_Changelog_Build();
+		trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+		Menus_ActivateByName( "bonsai_changelog" );
+		Menu_SetFeederSelection( NULL, FEEDER_CHANGELOG, 0, "bonsai_changelog" );
+	}
+}
+
+/*
+==================
 UI_FeederCount
 ==================
 */
@@ -6387,6 +6611,9 @@ static int UI_FeederCount(float feederID)
 
 		case FEEDER_DOWNLOADS:
 			return uiInfo.downloadsCount;
+
+		case FEEDER_CHANGELOG:
+			return changelogCount;
 
 
 		case FEEDER_DEMOS:
@@ -6887,6 +7114,10 @@ static const char *UI_FeederItemText(float feederID, int index, int column,
 	} else if (feederID == FEEDER_DOWNLOADS) {
 		if (index >= 0 && index < uiInfo.downloadsCount) {
 			return uiInfo.downloadsList[index].name;
+		}
+	} else if (feederID == FEEDER_CHANGELOG) {
+		if (index >= 0 && index < changelogCount) {
+			return changelogText + changelogLine[index];
 		}
 	} else if (feederID == FEEDER_CINEMATICS) {
 		if (index >= 0 && index < uiInfo.movieCount) {

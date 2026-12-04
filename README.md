@@ -46,8 +46,24 @@ data; without it, the game looks and plays as it does in JK2MV.
   module loads them, so a theme in `base` never breaks a server's mod. Menus have a few new
   keywords for rows with a value column, focus plates and descriptions (`ui_shared.c`).
 
+Two things work without a mod:
+
+- **Names above heads** (`cg_overheadNames`, off by default). The name of the player you aim at,
+  or of every player you can see, is drawn above their head instead of in the middle of the
+  screen. `src/mvsdk/code/cgame/cg_draw.c`.
+- **Emoji in names and chat** (`cl_emoji`). A code such as `:smile:` or `:thumbsup:` in a player's
+  name or a chat line is drawn as an emoji (`emojilist` lists them). The codes are plain text, so
+  they pass through every server, and players on other engines see the code. The emoji are
+  [Twemoji](https://github.com/jdecked/twemoji) 15.1.0 images in `assets/gfx/emoji` (see
+  Credits); another `.tga` in `gfx/emoji/` of any package adds one.
+  `src/renderer/tr_font.cpp`, `src/client/cl_console.cpp`.
+
 The settings and commands of all of these are in [CVARS.rst](CVARS.rst), with JK2MV's. The formats
 of the data a mod brings are described at the top of the source files named above.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md), in each release's notes, and in
+the game: the first time a new version starts, the main menu shows What's New (Setup, JK2MV, What's
+New, or `changelog` in the console, shows it again).
 
 ## Building
 
@@ -110,7 +126,8 @@ here too, unless it is configured with an empty `ReportURL` (or another relay).
 
 jk2bonsai is free software under the GPLv2, as JK2MV and Jedi Knight II's released source code
 are. You are free to use, modify and redistribute it following the terms in the [LICENSE](LICENSE)
-file, which means sharing your changes under the same licence.
+file, which means sharing your changes under the same licence. The emoji images in
+`assets/gfx/emoji` are not under the GPL: they are Twemoji's, under CC-BY 4.0 (below).
 
 ## Credits
 
@@ -121,6 +138,9 @@ file, which means sharing your changes under the same licence.
 - [ioquake3](https://github.com/ioquake/ioq3/) (SDL port, x64 qvm, engine fixes, improvements)
 - xLAva (https://github.com/xLAva/JediOutcastLinux) (OpenAL fixes)
 - Thoroughbred-Of-Sin (http://thoroughbred-of-sin.deviantart.com/) (icon)
+- [Twemoji](https://github.com/jdecked/twemoji) (emoji): copyright Twitter, Inc. and other
+  contributors, graphics licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/);
+  resized to 64x64 and converted to TGA
 
 jk2bonsai is not made or supported by the JK2MV maintainers, Raven Software, Activision, Lucasfilm
 or Disney. Problems with it belong in this repository's issues, not JK2MV's.

@@ -1,0 +1,7 @@
+The emoji images in this folder (gfx/emoji/*.tga) are Twemoji graphics
+(https://github.com/jdecked/twemoji, version 15.1.0), copyright Twitter, Inc.
+and other contributors, licensed under CC-BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: resized from 72x72 to 64x64 and saved as TGA, each named after the
+code that shows it.

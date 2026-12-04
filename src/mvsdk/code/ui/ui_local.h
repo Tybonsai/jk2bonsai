@@ -346,6 +346,8 @@ extern sfxHandle_t	MenuField_Key( menufield_s* m, int* key );
 //
 qboolean UI_FeederSelection(float feederID, int index);
 void UI_Report();
+void UI_Changelog_Build( void );
+void UI_Changelog_Open( void );
 void UI_Load();
 void UI_LoadMenus(const char *menuFile, qboolean reset);
 void _UI_SetActiveMenu( uiMenuCommand_t menu );

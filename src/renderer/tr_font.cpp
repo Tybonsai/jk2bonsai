@@ -721,20 +721,160 @@ CFontInfo *RE_Font_GetVariant(CFontInfo *font, float *scale, float xadjust, floa
 	return font;
 }
 
+// ======================================================================
+// Emoji
+//
+// ":name:" in any text drawn with a font is drawn as the image gfx/emoji/<name>.tga (shipped in
+// assetsmv.pk3, which every server allows). The codes are plain ASCII, so they pass through every
+// server and protocol; clients without the images show the code itself.
+
+#define MAX_EMOJI		512
+#define MAX_EMOJI_NAME	24
+
+typedef struct {
+	char		name[MAX_EMOJI_NAME + 1];
+	qhandle_t	shader;		// registered on first use
+} emoji_t;
+
+static emoji_t		emojis[MAX_EMOJI];
+static int			numEmojis;
+static qboolean		emojisListed;
+static cvar_t		*cl_emoji;
+
+static bool Emoji_NameChar(char c)
+{
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+
+static int Emoji_Compare(const void *a, const void *b)
+{
+	return Q_stricmp(((const emoji_t *)a)->name, ((const emoji_t *)b)->name);
+}
+
+static void Emoji_Reset(void)
+{
+	numEmojis = 0;
+	emojisListed = qfalse;
+}
+
+// the list of emoji is the images in gfx/emoji, read the first time a code is looked up
+static void Emoji_List(void)
+{
+	const char	**files;
+	int			numFiles, i;
+
+	emojisListed = qtrue;
+	numEmojis = 0;
+
+	files = ri.FS_ListFiles("gfx/emoji", ".tga", &numFiles);
+	for (i = 0; i < numFiles && numEmojis < MAX_EMOJI; i++) {
+		char	name[MAX_QPATH];
+		int		len, j;
+
+		COM_StripExtension(files[i], name, sizeof(name));
+		len = (int)strlen(name);
+		if (len < 1 || len > MAX_EMOJI_NAME)
+			continue;
+		for (j = 0; j < len && Emoji_NameChar(name[j]); j++)
+			;
+		if (j != len)
+			continue;
+
+		Q_strncpyz(emojis[numEmojis].name, name, sizeof(emojis[numEmojis].name));
+		Q_strlwr(emojis[numEmojis].name);
+		emojis[numEmojis].shader = 0;
+		numEmojis++;
+	}
+	ri.FS_FreeFileList(files);
+
+	qsort(emojis, numEmojis, sizeof(emojis[0]), Emoji_Compare);
+}
+
+qhandle_t RE_Emoji_Find(const char *psText, int *piCodeLen)
+{
+	emoji_t		key, *found;
+	int			len;
+
+	if (psText[0] != ':')
+		return 0;
+
+	if (!cl_emoji)
+		cl_emoji = ri.Cvar_Get("cl_emoji", "1", CVAR_ARCHIVE);
+	if (!cl_emoji->integer)
+		return 0;
+
+	for (len = 0; len < MAX_EMOJI_NAME && Emoji_NameChar(psText[1 + len]); len++)
+		;
+	if (len == 0 || psText[1 + len] != ':')
+		return 0;
+
+	if (!emojisListed)
+		Emoji_List();
+	if (!numEmojis)
+		return 0;
+
+	Com_Memcpy(key.name, psText + 1, len);
+	key.name[len] = 0;
+	found = (emoji_t *)bsearch(&key, emojis, numEmojis, sizeof(emojis[0]), Emoji_Compare);
+	if (!found)
+		return 0;
+
+	if (!found->shader)
+		found->shader = RE_RegisterShader(va("gfx/emoji/%s", found->name));
+
+	if (piCodeLen)
+		*piCodeLen = len + 2;
+	return found->shader;
+}
+
+void R_EmojiList_f(void)
+{
+	int		i;
+
+	if (!emojisListed)
+		Emoji_List();
+
+	ri.Printf(PRINT_ALL, "%i emoji, typed as :name: in your name or chat%s:\n", numEmojis,
+		(cl_emoji && !cl_emoji->integer) ? " (shown as text: cl_emoji is 0)" : "");
+	for (i = 0; i < numEmojis; i++)
+		ri.Printf(PRINT_ALL, "  :%s:\n", emojis[i].name);
+}
+
+// an emoji is a square the height of the font's line, with a small gap after it
+static float Emoji_Size(const CFontInfo *font, float fScale)
+{
+	return (float)font->GetHeight() * fScale;
+}
+
+static float Emoji_Advance(const CFontInfo *font, float fScale)
+{
+	return Emoji_Size(font, fScale) * 1.1f;
+}
+
+// ======================================================================
+
 int RE_Font_StrLenPixels(const char *psText, const int iFontHandle, float fScale, float xadjust, float yadjust)
-{			
+{
 	size_t		i = 0;
 	CFontInfo	*curfont;
 	char		parseText[8192];
+	int			numEmojiCodes = 0;
 	float 		fTotalWidth = 0.0f;
 
 	//It gets confused about ^blah here too and reports an inaccurate length as a result
+	// (emoji codes are found in the text as it is drawn, colour codes included, and left out here)
 	const char *pch = psText;
 	while (*pch && i < sizeof(parseText)-1) {
+		int iCodeLen;
+
 		if (*pch == '^') {
 			++pch;	//skip past ^
 			if (*pch)
 				++pch;	//skip past the char after ^
+		}
+		else if (*pch == ':' && RE_Emoji_Find(pch, &iCodeLen)) {
+			pch += iCodeLen;
+			numEmojiCodes++;
 		}
 		else {
 			parseText[i++] = *(pch++);
@@ -742,7 +882,7 @@ int RE_Font_StrLenPixels(const char *psText, const int iFontHandle, float fScale
 	}
 	parseText[i] = 0;
 
-	
+
 	const char *constParseText = parseText;
 
 	curfont = GetFont(iFontHandle);
@@ -770,6 +910,7 @@ int RE_Font_StrLenPixels(const char *psText, const int iFontHandle, float fScale
 		iPixelAdvance = curfont->GetLetterHorizAdvance(uiLetter);
 		fTotalWidth += (iPixelAdvance * ((uiLetter > 255) ? fScaleA : fScale));
 	}
+	fTotalWidth += numEmojiCodes * Emoji_Advance(curfont, fScale);
 
 	return (int)(ceilf(fTotalWidth));
 }
@@ -785,8 +926,17 @@ int RE_Font_StrLenChars(const char *psText)
 	while ( *psText )
 	{
 		// in other words, colour codes and CR/LF don't count as chars, all else does...
+		// (an emoji code is one char)
 		//
 		int iAdvanceCount;
+
+		if ( *psText == ':' && RE_Emoji_Find( psText, &iAdvanceCount ) )
+		{
+			psText += iAdvanceCount;
+			iCharCount++;
+			continue;
+		}
+
 		unsigned int uiChar = AnyLanguage_ReadCharFromString( psText, &iAdvanceCount, NULL );
 		psText += iAdvanceCount;
 
@@ -859,7 +1009,8 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 
 	// Draw a dropshadow if required
 	if (iFontHandle & STYLE_DROPSHADOW) {
-		static const vec4_t v4DKGREY2 = {0.15f, 0.15f, 0.15f, 1};
+		// (fading with the text, as its colour codes do)
+		const vec4_t v4DKGREY2 = {0.15f, 0.15f, 0.15f, rgba ? rgba[3] : 1.0f};
 
 		offset = Round(curfont->GetPointSize() * fScale * 0.075f);
 
@@ -870,6 +1021,9 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 	}
 
 	RE_SetColor( rgba );
+	const float *pCurColour = rgba;	// to set again after an emoji
+	const float fAlpha = rgba ? rgba[3] : 1.0f;
+	vec4_t v4CodeColour;			// a colour code's colour, at the text's alpha
 
 	//use floats to avoid text bumping up and down.
 	foy = oy;
@@ -883,6 +1037,28 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 		int iAdvanceCount;
 		qbThisCharCountsAsLetter = qfalse;
 
+		qhandle_t hEmoji = (*psText == ':') ? RE_Emoji_Find(psText, &iAdvanceCount) : 0;
+		if (hEmoji)
+		{	// drawn in its own colours (a shadow keeps the shadow's), fading with the text
+			const float fSize = Emoji_Size(curfont, fScale);
+
+			psText += iAdvanceCount;
+			if (!gbInShadow)
+			{
+				const vec4_t white = { 1.0f, 1.0f, 1.0f, fAlpha };
+				RE_SetColor(white);
+			}
+			RE_StretchPic(fx, foy - curfont->GetAscender() * fScale - (fSize - curfont->GetAscender() * fScale) * 0.5f,
+				fSize, fSize, 0, 0, 1, 1, hEmoji, xadjust, yadjust);
+			if (!gbInShadow)
+				RE_SetColor(pCurColour);
+			fx += Emoji_Advance(curfont, fScale);
+			colourChain = 0;
+			if (iCharLimit != -1 && !--iCharLimit)
+				break;
+			continue;
+		}
+
 		unsigned int uiLetter = AnyLanguage_ReadCharFromString(psText, &iAdvanceCount, NULL);	// 'psText' ptr has been advanced now
 		psText += iAdvanceCount;
 
@@ -894,7 +1070,10 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 			colourChain++; // Keep track of the amount of chained colors
 			if (!gbInShadow || (colorShadow && !(colourChain % 2)))
 			{ // For colored shadows (when enabled) every second color in a chain is applied to the shadow
-				RE_SetColor( g_color_table[colour] );
+				Vector4Copy( g_color_table[colour], v4CodeColour );
+				v4CodeColour[3] *= fAlpha;
+				RE_SetColor( v4CodeColour );
+				pCurColour = v4CodeColour;
 			}
 			++psText;
 			break;
@@ -1018,10 +1197,13 @@ int RE_RegisterFont(const char *psName) {
 void R_InitFonts(void)
 {
 	fontIndex = 1;	// entry 0 is reserved for "missing/invalid"
+	Emoji_Reset();
+	cl_emoji = ri.Cvar_Get("cl_emoji", "1", CVAR_ARCHIVE);
 }
 
 void R_ShutdownFonts(void)
 {
+	Emoji_Reset();
 	for(int i = 1; i < fontIndex; i++)	// entry 0 is reserved for "missing/invalid"
 	{
 		delete fontArray[i];

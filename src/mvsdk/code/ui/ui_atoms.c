@@ -334,6 +334,13 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiChangelogPopup" ) == 0 )
+	{ // What's New (src/client/cl_update.cpp): a version's first start, Setup, JK2MV, What's New, or changelog;
+	  // in game the engine opened the menus first
+		UI_Changelog_Open();
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "bonsaiUpdatePopup" ) == 0 )
 	{ // the engine offers a newer jk2bonsai on the main menu (src/client/cl_update.cpp)
 		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_update" ) )

@@ -991,6 +991,47 @@ LINES_INSERT 2255 [
 			}
 		}
 
+		// players' names above their heads (cgame: cg_overheadNames)
+		itemDef
+		{
+			name				overheadnames
+			group				mvoptions
+			type				ITEM_TYPE_MULTI
+			text				"Overhead Names:"
+			descText			"Players' names above their heads: the player you aim at (instead of mid-screen), or everyone you can see."
+			cvar				"cg_overheadNames"
+			cvarFloatList
+			{
+				@MENUS0_OFF		0
+				"Aimed Player"	1
+				"Everyone"		2
+			}
+
+			rect				220 261 300 20
+			textalign			ITEM_ALIGN_RIGHT
+			textalignx			165
+			textaligny			-2
+			font				2
+			textscale			0.8
+			forecolor			1 1 1 1
+			visible				1
+
+			action
+			{
+				play			"sound/interface/button1.wav"
+			}
+
+			mouseenter
+			{
+				show			highlight12
+			}
+
+			mouseexit
+			{
+				hide			highlight12
+			}
+		}
+
 		// jk2bonsai's crash and bug reports (src/client/cl_report.cpp), when this build sends any
 		itemDef
 		{
@@ -1050,6 +1091,52 @@ LINES_INSERT 2255 [
 				open			bonsai_bugreport
 			}
 
+		}
+
+		itemDef
+		{
+			name				highlight14
+			group				highlights
+			style				WINDOW_STYLE_SHADER
+			rect				220 281 300 20
+			background			"gfx/menus/menu_blendbox"
+			forecolor			1 1 1 1
+			visible				0
+			decoration
+		}
+
+		itemDef
+		{
+			name				whatsnew
+			group				mvoptions
+			type				ITEM_TYPE_BUTTON
+			text				"What's New..."
+			descText			"What changed in this version of jk2bonsai and the ones before it."
+
+			rect				220 281 300 20
+			textalign			ITEM_ALIGN_RIGHT
+			textalignx			165
+			textaligny			-2
+			font				2
+			textscale			0.8
+			forecolor			1 1 1 1
+			visible				1
+
+			action
+			{
+				play			"sound/interface/button1.wav"
+				uiScript		bonsaiChangelog
+			}
+
+			mouseenter
+			{
+				show			highlight14
+			}
+
+			mouseexit
+			{
+				hide			highlight14
+			}
 		}
 
 		itemDef

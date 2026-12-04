@@ -16,6 +16,13 @@
 // program's name and version as the User-Agent. cl_motd 0 turns both off. They run on their own
 // thread, so a slow or missing network never holds up the game; only Windows builds check (WinHTTP,
 // which verifies the certificate).
+//
+// What's New: the first time a version starts (cl_lastVersion is another), the main menu shows
+// what changed since the version the player had, or this version's notes in a new install, in the
+// pop-up ui/jk2mv/changelog_popup.menu. The menu module reads them from CHANGELOG.md, which the
+// build puts in assetsmv.pk3 as ui/jk2mv/changelog.txt. Setup, JK2MV, What's New and the console
+// command changelog show every version's. cl_whatsNew: 0 never at the start, 1 not when the game
+// was started with commands (a launcher's +connect, a test script; the next start shows it), 2 always.
 
 #include "client.h"
 #include <mv_setup.h>
@@ -52,6 +59,11 @@ static char				updateInstallerSha[65];	// lower-case hex
 // the updater, on the main thread
 static qboolean			updateOffered;			// an installed copy, a newer release with an installer
 static qboolean			updatePopupShown;
+
+// What's New
+static cvar_t			*cl_lastVersion;		// the version the player last saw the notes of
+static cvar_t			*cl_whatsNew;
+static qboolean			changelogChecked;		// once a run, on the main menu
 
 // the download: its thread writes these, the main thread polls them
 static std::atomic<int>	dlState( UPDATE_IDLE );
@@ -569,9 +581,65 @@ On the main thread: tells the player about a newer release once the check has an
 an installed copy's update on the main menu, and follows a download.
 ==================
 */
+/*
+==================
+CL_Changelog_Open
+
+Opens What's New over the menus (in game, over the in-game menu): since "" is this version's
+notes, a version the notes of those after it, "all" every version's.
+==================
+*/
+static void CL_Changelog_Open( const char *since ) {
+	Cvar_Set( "ui_changelogSince", since );
+	if ( cls.state == CA_ACTIVE && uivm ) {
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
+	}
+	Cbuf_ExecuteText( EXEC_NOW, "bonsaiChangelogPopup\n" );
+}
+
+/*
+==================
+CL_Changelog_f
+
+changelog: shows What's New, every version's notes.
+==================
+*/
+static void CL_Changelog_f( void ) {
+	CL_Changelog_Open( "all" );
+}
+
+/*
+==================
+CL_Changelog_Frame
+
+The first time a version reaches the main menu, its notes; the version is recorded once they
+were shown, so a start that skipped them (cl_whatsNew 1 and commands on the command line) leaves
+them for the next.
+==================
+*/
+static void CL_Changelog_Frame( void ) {
+	char since[MAX_CVAR_VALUE_STRING];
+
+	if ( changelogChecked || cls.state != CA_DISCONNECTED || !cls.uiStarted || !( cls.keyCatchers & KEYCATCH_UI )
+		|| com_sv_running->integer || CL_Report_Waiting() ) {		// after the crash report's question
+		return;
+	}
+	changelogChecked = qtrue;
+	if ( !Q_stricmp( cl_lastVersion->string, BONSAI_VERSION ) || cl_whatsNew->integer <= 0
+		|| ( cl_whatsNew->integer == 1 && com_startupCommands ) ) {
+		return;
+	}
+	Q_strncpyz( since, cl_lastVersion->string, sizeof( since ) );
+	Com_DPrintf( "What's New: %s, last seen %s\n", BONSAI_VERSION, since[0] ? since : "(none)" );
+	Cvar_Set( "cl_lastVersion", BONSAI_VERSION );
+	CL_Changelog_Open( since );
+}
+
 void CL_UpdateCheck_Frame( void ) {
 	int		have[3], latest[3], i;
 	char	folder[MAX_OSPATH];
+
+	CL_Changelog_Frame();
 
 	if ( updateState == UPDATE_DONE ) {
 		if ( updateThread.joinable() ) {
@@ -605,7 +673,7 @@ void CL_UpdateCheck_Frame( void ) {
 	// the pop-up, once, on the main menu
 	if ( updateOffered && !updatePopupShown && cls.state == CA_DISCONNECTED && cls.uiStarted
 		&& ( cls.keyCatchers & KEYCATCH_UI ) && !com_sv_running->integer
-		&& !CL_Report_Waiting() ) {		// after the crash report's question
+		&& !CL_Report_Waiting() && changelogChecked ) {		// after the crash report's question and What's New
 		updatePopupShown = qtrue;
 		Cbuf_AddText( "bonsaiUpdatePopup\n" );
 	}
@@ -658,6 +726,10 @@ void CL_UpdateCheck_Init( void ) {
 	Cvar_Get( "cl_updateVersion", "", CVAR_ROM );
 	Cvar_Get( "cl_updateStatus", "", CVAR_ROM );
 	Cmd_AddCommand( "bonsai_update", CL_Update_f );
+	cl_lastVersion = Cvar_Get( "cl_lastVersion", "", CVAR_ARCHIVE );
+	cl_whatsNew = Cvar_Get( "cl_whatsNew", "1", CVAR_ARCHIVE );
+	Cvar_Get( "ui_changelogSince", "", 0 );
+	Cmd_AddCommand( "changelog", CL_Changelog_f );
 }
 
 /*
@@ -669,6 +741,7 @@ Stops a download and waits for the threads (they give up within their timeouts).
 */
 void CL_UpdateCheck_Shutdown( void ) {
 	Cmd_RemoveCommand( "bonsai_update" );
+	Cmd_RemoveCommand( "changelog" );
 	dlCancel = true;
 	if ( dlThread.joinable() ) {
 		dlThread.join();

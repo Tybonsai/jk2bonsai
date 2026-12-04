@@ -105,6 +105,8 @@ typedef struct {
 	qboolean (*Language_IsAsian)(void);
 	qboolean (*Language_UsesSpaces)(void);
 	unsigned int (*AnyLanguage_ReadCharFromString)( const char *psText, int *piAdvanceCount, qboolean *pbIsTrailingPunctuation/* = NULL*/ );
+	// the image for a ":name:" emoji code at the start of text and the code's length, or 0
+	qhandle_t (*Emoji_Find)( const char *text, int *codeLen );
 
 	void	(*RemapShader)(const char *oldShader, const char *newShader, const char *offsetTime);
 	void	(*RemapShaderAdvanced)(const char *oldShader, const char *newShader, int offsetTime, shaderRemapLightmapType_t lightmapMode, shaderRemapStyleType_t styleMode);

@@ -3146,6 +3146,126 @@ static void CG_ScanForCrosshairEntity( void ) {
 
 /*
 =====================
+CG_DrawOverheadName
+
+A player's name above their head in their own colours (cg_overheadNames), alpha 0 to 1
+=====================
+*/
+#define OVERHEAD_NAME_SCALE		0.6f
+#define OVERHEAD_NAME_FADE		1024.0f		// names start fading this far away...
+#define OVERHEAD_NAME_RANGE		2048.0f		// ...and are gone here
+
+static void CG_DrawOverheadName( int clientNum, float alpha ) {
+	centity_t	*cent = &cg_entities[clientNum];
+	clientInfo_t *ci = &cgs.clientinfo[clientNum];
+	vec3_t		head, local, fwd, right, up;
+	vec4_t		color;
+	trace_t		tr;
+	float		depth, x, y, w, h;
+	int			top;
+
+	if ( !ci->infoValid || !ci->name[0] || !cent->currentValid ) {
+		return;
+	}
+	if ( cent->currentState.eFlags & EF_DEAD ) {
+		return;
+	}
+	if ( CG_IsMindTricked( cent->currentState.trickedentindex, cent->currentState.trickedentindex2,
+			cent->currentState.trickedentindex3, cent->currentState.trickedentindex4, cg.snap->ps.clientNum ) ) {
+		return;
+	}
+
+	// just above the top of the head as drawn (crouching, rolling, any model), else of the player's box
+	if ( cent->ghoul2 && ci->bolt_head > 0 && trap_G2_HaveWeGhoul2Models( cent->ghoul2 ) ) {
+		mdxaBone_t	boltMatrix;
+
+		trap_G2API_GetBoltMatrix( cent->ghoul2, 0, ci->bolt_head, &boltMatrix, cent->turAngles, cent->lerpOrigin,
+			cg.time, cgs.gameModels, cent->modelScale );
+		trap_G2API_GiveMeVectorFromMatrix( &boltMatrix, ORIGIN, head );
+		head[2] += 4;
+	} else {
+		top = ( ( cent->currentState.solid >> 16 ) & 255 ) - 32;
+		if ( !cent->currentState.solid || top <= 0 ) {
+			top = DEFAULT_MAXS_2;
+		}
+		VectorCopy( cent->lerpOrigin, head );
+		head[2] += top + 6;
+	}
+	// over the chat balloon or connection icon, which float at 48 (CG_PlayerSprites)
+	if ( ( ( cent->currentState.eFlags & EF_CONNECTION ) && ( cg_drawPlayerSprites.integer & 1 ) )
+		|| ( ( cent->currentState.eFlags & EF_TALK ) && ( cg_drawPlayerSprites.integer & 2 ) ) ) {
+		if ( head[2] < cent->lerpOrigin[2] + 60 ) {
+			head[2] = cent->lerpOrigin[2] + 60;
+		}
+	}
+
+	// in front of the view, and the head not behind a wall
+	VectorSubtract( head, cg.refdef.vieworg, local );
+	AngleVectors( cg.refdefViewAngles, fwd, right, up );
+	depth = DotProduct( local, fwd );
+	if ( depth < 8.0f ) {
+		return;
+	}
+	if ( VectorLength( local ) > OVERHEAD_NAME_RANGE ) {
+		return;
+	}
+	CG_Trace( &tr, cg.refdef.vieworg, vec3_origin, vec3_origin, head, cg.snap->ps.clientNum, CONTENTS_SOLID );
+	if ( tr.fraction < 1.0f ) {
+		return;
+	}
+
+	if ( VectorLength( local ) > OVERHEAD_NAME_FADE ) {
+		alpha *= 1.0f - ( VectorLength( local ) - OVERHEAD_NAME_FADE ) / ( OVERHEAD_NAME_RANGE - OVERHEAD_NAME_FADE );
+	}
+	if ( alpha <= 0.0f ) {
+		return;
+	}
+
+	// on the virtual screen (the view's own projection, so names stay on heads at the edges too)
+	x = 0.5f * cgs.screenWidth * ( 1.0f + DotProduct( local, right ) / ( depth * tan( DEG2RAD( cg.refdef.fov_x * 0.5f ) ) ) );
+	y = 0.5f * cgs.screenHeight * ( 1.0f - DotProduct( local, up ) / ( depth * tan( DEG2RAD( cg.refdef.fov_y * 0.5f ) ) ) );
+
+	w = CG_Text_Width( ci->name, OVERHEAD_NAME_SCALE, FONT_MEDIUM );
+	h = CG_Text_Height( ci->name, OVERHEAD_NAME_SCALE, FONT_MEDIUM );
+	if ( x + 0.5f * w < 0 || x - 0.5f * w > cgs.screenWidth || y < 0 || y - h > cgs.screenHeight ) {
+		return;
+	}
+
+	VectorCopy( colorWhite, color );
+	color[3] = alpha;
+	CG_Text_Paint( x - 0.5f * w, y - h, OVERHEAD_NAME_SCALE, color, ci->name, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_MEDIUM );
+}
+
+/*
+=====================
+CG_DrawOverheadNames
+
+cg_overheadNames 1: the name of the player looked at, above their head instead of in the middle
+of the screen; 2: every player in view
+=====================
+*/
+static void CG_DrawOverheadNames( void ) {
+	int		i;
+	float	*fade;
+
+	if ( cg_overheadNames.integer >= 2 ) {
+		for ( i = 0; i < MAX_CLIENTS; i++ ) {
+			if ( i != cg.snap->ps.clientNum ) {
+				CG_DrawOverheadName( i, 1.0f );
+			}
+		}
+	} else if ( cg_drawCrosshairNames.integer && cg.crosshairClientNum < MAX_CLIENTS ) {
+		fade = CG_FadeColor( cg.crosshairClientTime, 1000 );
+		if ( fade ) {
+			CG_DrawOverheadName( cg.crosshairClientNum, fade[3] );
+		}
+	}
+
+	trap_R_SetColor( NULL );
+}
+
+/*
+=====================
 CG_DrawCrosshairNames
 =====================
 */
@@ -3156,11 +3276,19 @@ static void CG_DrawCrosshairNames( void ) {
 	int			baseColor;
 
 	if ( !cg_drawCrosshair.integer ) {
+		if ( cg_overheadNames.integer >= 2 ) {
+			CG_DrawOverheadNames();
+		}
 		return;
 	}
 
 	// scan the known entities to see if the crosshair is sighted on one
 	CG_ScanForCrosshairEntity();
+
+	if ( cg_overheadNames.integer ) {
+		CG_DrawOverheadNames();
+		return;
+	}
 
 	if ( !cg_drawCrosshairNames.integer ) {
 		return;

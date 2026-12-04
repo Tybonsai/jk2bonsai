@@ -112,6 +112,27 @@ Client-Side
 
 ..
 
+:Name: cl_whatsNew
+:Values: "0", "1", "2"
+:Default: "1"
+:Description:
+   What's New, the pop-up with what changed in jk2bonsai (``CHANGELOG.md``,
+   in ``assetsmv.pk3``), the first time a version reaches the main menu:
+
+   | 0: Never at the start
+   | 1: Unless the game was started with commands on its command line (a
+     launcher's ``+connect``, a script); the next start without them
+     shows it
+   | 2: Always
+
+   After an update it holds the notes of every version since the one the
+   player had, in a new install this version's. ``cl_lastVersion`` (saved)
+   is the version whose notes were last shown. Setup, JK2MV, What's New,
+   and the command ``changelog`` show every version's at any time. Saved
+   in the config.
+
+..
+
 :Name: cl_crashReport
 :Values: "0", "1", "2", "3"
 :Default: "0"
@@ -314,6 +335,45 @@ Client-Side
 :Description:
    The blend from the aim (``cg_aimHold``) back into the legs' clip.
    0: 150, as every other change.
+
+..
+
+:Name: cg_overheadNames
+:Values: "0", "1", "2"
+:Default: "0"
+:Description:
+   Where players' names are drawn.
+
+   | 0: As in Jedi Outcast: the name of the player you aim at, in the
+     middle of the screen (``cg_drawCrosshairNames``)
+   | 1: That name above the player's head instead, fading out a second
+     after you look away (needs ``cg_drawCrosshairNames 1``)
+   | 2: Every player you can see has their name above their head
+
+   A name above a head is small, in the player's own colours, with a drop
+   shadow, and fades out between 1024 and 2048 units away. It is not drawn
+   through walls, for a player who is dead, or for one who mind-tricks you.
+   Setup, JK2MV, Overhead Names in JK2's own menus. Saved in the config.
+
+..
+
+:Name: cl_emoji
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   | 0: Emoji codes are shown as typed
+   | 1: An emoji code (``:name:``, the name made of letters, digits and
+     ``_``) in any text drawn with a font (players' names on the
+     scoreboard, above heads and in the middle of the screen, menus) and
+     in the chat lines at the top of the screen is drawn as the image
+     ``gfx/emoji/<name>.tga``. ``emojilist`` lists them; an unknown code
+     stays text. The full console shows the codes as typed.
+
+   The codes are plain text, so a name or a chat line with them goes
+   through any server, and players on other engines read the code itself.
+   The emoji are Twemoji (CC-BY 4.0, see the README) in ``assetsmv.pk3``,
+   which every server allows; another ``.tga`` in ``gfx/emoji/`` of any
+   package adds one. Saved in the config.
 
 ..
 
@@ -1158,6 +1218,7 @@ New Commands
 ============
 
 * ``bloominfo [reset]``: the state of the HDR bloom, and its timings (``r_bloomProfile``)
+* ``changelog``: What's New, the changes in every version of jk2bonsai (``cl_whatsNew``)
 * ``charCreator menu``: opens the character creator. The menu drives it
   with the same command: ``next <slot>``, ``prev <slot>``, ``random``,
   ``apply``, ``turn <degrees>`` and more (ui_charcreator.c)
@@ -1167,6 +1228,7 @@ New Commands
 * ``clothphys_save``: writes them as that piece's settings file
 * ``clothphys_reload``: reads the settings files again
 * ``clothphys_defaults``: puts the piece's own settings back into the cvars
+* ``emojilist``: the emoji codes (``:name:``) that names and chat may use (``cl_emoji``)
 * ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name>``:
   queues mouse and key input as if it came from the devices, for test scripts
 

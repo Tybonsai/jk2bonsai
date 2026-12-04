@@ -87,6 +87,11 @@ qboolean Language_IsAsian(void);
 qboolean Language_UsesSpaces(void);
 unsigned int AnyLanguage_ReadCharFromString( const char *psText, int *piAdvanceCount, qboolean *pbIsTrailingPunctuation/* = NULL*/ );
 
+// ":name:" emoji codes (gfx/emoji/<name>.tga): the image's shader and the code's length in
+// *piCodeLen, or 0 when psText does not start with a known code or cl_emoji is 0
+qhandle_t RE_Emoji_Find(const char *psText, int *piCodeLen);
+void R_EmojiList_f(void);
+
 
 
 #endif	// #ifndef TR_FONT_H
