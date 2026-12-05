@@ -32,6 +32,7 @@
 		itemDef
 		{
 			name			back
+			dialogPart		frame
 			style			WINDOW_STYLE_FILLED
 			rect			0 0 460 372
 			backcolor		.02 .03 .10 .97
@@ -42,6 +43,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 460 372
@@ -54,6 +56,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"Edit Name"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -84,6 +87,7 @@
 		itemDef
 		{
 			name			doneButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			70 330 130 30
@@ -96,6 +100,7 @@
 		itemDef
 		{
 			name			doneText
+			dialogPart		button
 			text			@MENUS1_DONE
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -129,6 +134,7 @@
 		itemDef
 		{
 			name			cancelButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			260 330 130 30
@@ -141,6 +147,7 @@
 		itemDef
 		{
 			name			cancelText
+			dialogPart		button
 			text			"Cancel"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

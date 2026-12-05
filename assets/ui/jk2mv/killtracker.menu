@@ -32,6 +32,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 500 420
@@ -44,6 +45,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"Kill Tracker"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -62,6 +64,7 @@
 		itemDef
 		{
 			name			listBack
+			dialogPart		well
 			style			WINDOW_STYLE_FILLED
 			rect			10 33 480 310
 			border			1
@@ -87,6 +90,7 @@
 		itemDef
 		{
 			name			recordsNote
+			dialogPart		text
 			text			"Kept on this PC by the other player's name. Bots are left out."
 			rect			10 348 480 16
 			font			2
@@ -102,6 +106,7 @@
 		itemDef
 		{
 			name			resetButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			20 378 130 30
@@ -114,6 +119,7 @@
 		itemDef
 		{
 			name			resetText
+			dialogPart		button
 			text			"Reset All"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -146,6 +152,7 @@
 		itemDef
 		{
 			name			closeButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			350 378 130 30
@@ -158,6 +165,7 @@
 		itemDef
 		{
 			name			closeText
+			dialogPart		button
 			text			"Close"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -213,6 +221,7 @@
 		itemDef
 		{
 			name			back
+			dialogPart		frame
 			style			WINDOW_STYLE_FILLED
 			rect			0 0 300 130
 			backcolor		.02 .03 .10 .97
@@ -223,6 +232,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 300 130
@@ -235,6 +245,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"Reset All"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -252,6 +263,7 @@
 		itemDef
 		{
 			name			ask
+			dialogPart		text
 			text			"Forget every record of the kill tracker?"
 			rect			10 38 280 16
 			font			2
@@ -267,6 +279,7 @@
 		itemDef
 		{
 			name			ask2
+			dialogPart		text
 			text			"This cannot be undone."
 			rect			10 56 280 16
 			font			2
@@ -282,6 +295,7 @@
 		itemDef
 		{
 			name			yesButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			20 88 110 30
@@ -294,6 +308,7 @@
 		itemDef
 		{
 			name			yesText
+			dialogPart		button
 			text			@MENUS0_YES
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -327,6 +342,7 @@
 		itemDef
 		{
 			name			noButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			170 88 110 30
@@ -339,6 +355,7 @@
 		itemDef
 		{
 			name			noText
+			dialogPart		button
 			text			@MENUS0_NO
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

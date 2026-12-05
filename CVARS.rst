@@ -1007,6 +1007,17 @@ Client-Side
 
 ..
 
+:Name: r_progressShots
+:Values: Integer >= 0
+:Default: "0"
+:Description:
+   For test runs: every so many seconds the frame is saved, without a
+   message, as ``progress/<seconds since start>.jpg`` beside the
+   screenshots folder, so that a run can be seen from outside while it
+   goes. 0: off. Not saved in the config.
+
+..
+
 :Name: con_opacity
 :Values: 1 >= Decimal >= 0
 :Description:

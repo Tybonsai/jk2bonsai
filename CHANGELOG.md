@@ -4,6 +4,18 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.2.8
+
+- Menu themes keep up with updates. The game's own pop-ups (lightsaber color, name editor, the
+  profile questions, kill tracker records, playlist, Report a Bug, What's New, updates, crash
+  reports and downloads) are always the game's: a theme only gives them its look, so fixes and new
+  buttons in them reach every theme.
+- The player page's Profile row, with New and Delete beside it, comes from the game's settings list
+  like the other settings, so player settings a new version adds show up in menu themes too.
+- A menu theme made for an older version of the game says so: a note at the foot of the main menu
+  and a line in the console, as some new menu items may be missing from it until it is updated.
+- Escape on the download information closes only it, back to the page it was opened from.
+
 ## 0.2.7
 
 - Choose the music: Menu Music and Match Music in Settings, Audio (GAME OPTIONS in Jedi Knight II's

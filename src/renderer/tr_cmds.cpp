@@ -487,6 +487,23 @@ void RE_SwapBuffers( int *frontEndMsec, int *backEndMsec ) {
 		RE_TakeLevelshot(tr.levelshotName);
 	}
 
+	// r_progressShots <seconds>: every so often a picture of the frame into progress/<seconds since
+	// start>.jpg, quietly and apart from the screenshots, so that a test run can be seen from outside
+	if (r_progressShots->integer > 0) {
+		static int nextProgressShot;
+		int now = ri.Milliseconds();
+
+		if (!nextProgressShot) {
+			nextProgressShot = now + r_progressShots->integer * 1000;
+		} else if (now >= nextProgressShot) {
+			char name[MAX_OSPATH];
+
+			Com_sprintf(name, sizeof(name), "progress/%06d.jpg", now / 1000);
+			RE_TakeScreenshotJPEG(name, 75, qtrue);
+			nextProgressShot = now + r_progressShots->integer * 1000;
+		}
+	}
+
 	cmd = (swapBuffersCommand_t *)R_GetCommandBufferReserved( sizeof( *cmd ), 0 );
 	if (!cmd) {
 		return;

@@ -70,6 +70,23 @@ list music {
 }
 
 //------------------------------------------------------------------------------------------------
+// player: the rows at the top of a theme's player page, above its name, saber colour and characters
+// (JK2's own player page has its own: setup.menu_patch, ingame_player.menu_patch).
+// rowButton <name>, <label>, <script>, <descText>: a button at the right end of the row (commas: the
+// parser joins strings that follow each other).
+
+row player {
+	name			profile
+	type			ITEM_TYPE_MULTI
+	text			"Profile:"
+	descText		"Your saved names, characters and saber colours. Whatever you change on this page belongs to the profile chosen here."
+	cvar			"ui_profile"
+	dropCvars		"ui_profile" 16 "n"
+	rowButton		profilenew, "NEW", "uiScript profile new ; ", "Another profile, starting as a copy of this one."
+	rowButton		profiledelete, "DELETE", "uiScript profile askDelete ; ", "Delete this profile. It asks first."
+}
+
+//------------------------------------------------------------------------------------------------
 // bonsai
 
 // JK2MV's

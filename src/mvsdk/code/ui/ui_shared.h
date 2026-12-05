@@ -278,6 +278,10 @@ typedef struct itemDef_s {
 	int			engineRowPlace;				// ... and its place in it, 0 the first
 	qboolean	engineOverride;				// settingOverride: changes a template's row, is not an item
 	qboolean	engineDrop;					// gave way to a template's row (Menu_ExpandEngineRows)
+	const struct rowButton_s *rowButtons;	// a setting's buttons beside its row (rowButton)
+	int			rowButtonCount;
+	int			dialogPart;					// what this item is in a pop-up the theme styles (DIALOG_*, Menus_ApplyDialogStyle)
+	float		dialogMaxH;					// a style's part: at most this high, centred in the height it would have
 	int			iMenuFont;					// FONT_SMALL,FONT_MEDIUM,FONT_LARGE	// changed from 'font' so I could see what didn't compile, and differentiate between font handles returned from RegisterFont -ste
 } itemDef_t;
 
@@ -457,6 +461,19 @@ qboolean Dropdown_Showing( void );
 qboolean Menus_FullScreenOver( menuDef_t *menu );	// another full-screen menu shows besides this one			// a dropdown list is open: it has the mouse
 qboolean Rect_ContainsPoint( rectDef_t *rect, float x, float y );
 void Menus_ExpandEngineRows( void );		// after a set of menus has loaded (ui_shared.c)
+void Menus_GiveWay( int first );			// the menus from first on replace earlier ones of their names (ui_shared.c)
+void Menus_ApplyDialogStyle( void );		// the theme's look onto the engine's pop-ups (ui_shared.c)
+
+// what an item is in a pop-up the theme styles (dialogPart)
+#define DIALOG_NONE			0
+#define DIALOG_FRAME		1		// the pop-up's frame; in a style, drawn first
+#define DIALOG_TITLE		2
+#define DIALOG_BUTTONBACK	3		// the engine's glow behind a button, shown on the mouse
+#define DIALOG_BUTTON		4
+#define DIALOG_WELL			5		// the sunken back of a list or a picture
+#define DIALOG_TEXT			6
+#define DIALOG_SCREEN		7		// a style's part over the whole screen (a dimmed backdrop)
+#define DIALOG_BUTTONFRAME	8		// a style's part behind every button
 void String_Init();
 void String_Report();
 void Init_Display(displayContextDef_t *dc);

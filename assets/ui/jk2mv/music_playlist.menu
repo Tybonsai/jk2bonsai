@@ -32,6 +32,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 400 420
@@ -44,6 +45,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"My Playlist"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -62,6 +64,7 @@
 		itemDef
 		{
 			name			listBack
+			dialogPart		well
 			style			WINDOW_STYLE_FILLED
 			rect			10 33 380 310
 			border			1
@@ -87,6 +90,7 @@
 		itemDef
 		{
 			name			ownFilesNote
+			dialogPart		text
 			text			"Your own MP3 and WAV files go in base/music/custom."
 			rect			10 348 380 16
 			font			2
@@ -103,6 +107,7 @@
 		itemDef
 		{
 			name			allButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			20 378 110 30
@@ -115,6 +120,7 @@
 		itemDef
 		{
 			name			allText
+			dialogPart		button
 			text			"All"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -148,6 +154,7 @@
 		itemDef
 		{
 			name			noneButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			145 378 110 30
@@ -160,6 +167,7 @@
 		itemDef
 		{
 			name			noneText
+			dialogPart		button
 			text			"None"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -193,6 +201,7 @@
 		itemDef
 		{
 			name			closeButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			270 378 110 30
@@ -205,6 +214,7 @@
 		itemDef
 		{
 			name			closeText
+			dialogPart		button
 			text			"Close"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

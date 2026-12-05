@@ -39,6 +39,7 @@ void _UI_KeyEvent( int key, qboolean down );
 void _UI_MouseEvent( int dx, int dy );
 void _UI_Refresh( int realtime );
 qboolean _UI_IsFullscreen( void );
+static void UI_ThemeNote( void );
 LIBEXPORT intptr_t vmMain( intptr_t command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7, intptr_t arg8, intptr_t arg9, intptr_t arg10, intptr_t arg11  ) {
   int requestedMvApi = 0;
   if ( jk2version == VERSION_UNDEF && command != UI_GETAPIVERSION )
@@ -801,6 +802,7 @@ void _UI_Refresh( int realtime )
 	if (Menu_Count() > 0) {
 		// paint all the menus
 		Menu_PaintAll();
+		UI_ThemeNote();
 		// refresh server browser list
 		UI_DoServerRefresh();
 		// refresh server status
@@ -1152,11 +1154,16 @@ void UI_Report() {
 
 }
 
+static qboolean uiThemeMenus;		// a menu of this load came from ui/mvtheme/: a theme's menus (UI_LoadMenus)
+
 void UI_ParseMenu(const char *menuFile) {
 	int handle;
 	pc_token_t token;
 
 	Com_Printf("Parsing menu file:%s\n", menuFile);
+	if ( !Q_stricmpn( menuFile, "ui/mvtheme/", 11 ) ) {
+		uiThemeMenus = qtrue;
+	}
 
 	handle = trap_PC_LoadSource(menuFile);
 	if (!handle) {
@@ -1249,12 +1256,82 @@ static const char *UI_ThemeMenus( qboolean inGame, const char *list ) {
 	return len > 0 ? theme : list;
 }
 
+static qboolean UI_FileExists( const char *path ) {
+	fileHandle_t	f;
+	int				len = trap_FS_FOpenFile( path, &f, FS_READ );
+
+	if ( f ) {
+		trap_FS_FCloseFile( f );
+	}
+	return (qboolean)( len > 0 );
+}
+
+/*
+A theme says in ui/mvtheme/level.txt which of the engine's menu pieces it was made for. The engine
+counts up MENU_THEME_LEVEL when its menus ask something new of a theme; a theme made for less still
+works, but some of the engine's items may be missing from it. The player is told on the main menu.
+  1: the player page's rows from the settings list (page player), the pop-ups' look (dialogStyle)
+*/
+#define MENU_THEME_LEVEL	1
+
+static qboolean uiThemeOld;
+
+static void UI_ThemeLevel( qboolean theme ) {
+	fileHandle_t	f;
+	char			buf[16];
+	int				len, level;
+
+	uiThemeOld = qfalse;
+	if ( !theme ) {
+		return;
+	}
+	buf[0] = 0;
+	len = trap_FS_FOpenFile( "ui/mvtheme/level.txt", &f, FS_READ );
+	if ( f ) {
+		if ( len > 0 ) {
+			if ( len > (int)sizeof( buf ) - 1 ) {
+				len = sizeof( buf ) - 1;
+			}
+			trap_FS_Read( buf, len, f );
+			buf[len] = 0;
+		}
+		trap_FS_FCloseFile( f );
+	}
+	level = atoi( buf );
+	if ( level < MENU_THEME_LEVEL ) {
+		uiThemeOld = qtrue;
+		Com_Printf( S_COLOR_YELLOW "Your menu theme was made for an older jk2bonsai (theme level %i, this one %i): "
+			"some new menu items may be missing from it. Update the theme.\n", level, MENU_THEME_LEVEL );
+	}
+}
+
+// the note low on the main menu's left when the theme is older than the engine (above the version line,
+// clear of the music player's bar)
+static void UI_ThemeNote( void ) {
+	static const vec4_t	color = { 1.0f, 0.82f, 0.35f, 0.9f };
+	menuDef_t			*menu;
+	float				scale = 0.45f;
+
+	if ( !uiThemeOld || uiInfo.inGameLoad ) {
+		return;
+	}
+	menu = Menu_GetFocused();
+	if ( !menu || !menu->window.name || Q_stricmp( menu->window.name, "main" ) ) {
+		return;
+	}
+	Text_Paint( 52, 418, scale, color, "Your menu theme was made for an older jk2bonsai:", 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_SMALL );
+	Text_Paint( 52, 429, scale, color, "some new menu items may be missing. Update the theme.", 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_SMALL );
+}
+
 void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	pc_token_t token;
 	int handle;
 	int start;
+	int first;
+	qboolean theme;
 
 	start = trap_Milliseconds();
+	uiThemeMenus = qfalse;
 
 	trap_PC_LoadGlobalDefines ( "ui/jk2mp/menudef.h" );
 
@@ -1291,6 +1368,12 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 		}
 	}
 
+	// a theme's menus: its own list (UI_ThemeMenus), or menus of its folder in JK2's list
+	theme = (qboolean)( uiThemeMenus || !Q_stricmpn( menuFile, "ui/mvtheme/", 11 ) );
+
+	// The engine's own pop-ups, always: a menu of one of their names gives way (a theme made before the
+	// engine had them). A theme styles them (ui/mvtheme/dialog.menu, Menus_ApplyDialogStyle).
+	first = Menu_Count();
 	if ( !uiInfo.inGameLoad )
 	{
 		UI_ParseMenu("ui/jk2mv/download_popup.menu");
@@ -1302,18 +1385,16 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	UI_ParseMenu("ui/jk2mv/changelog_popup.menu");		// What's New, on the main menu and in game (cl_update.cpp)
 	UI_ParseMenu("ui/jk2mv/music_playlist.menu");		// the music player's playlist (ui_music.c)
 	UI_ParseMenu("ui/jk2mv/killtracker.menu");			// the kill tracker's records (ui_killtracker.c)
-	// the name editor (ui_nameedit.c), the pop-ups that ask before a profile or the custom character is forgotten
-	// (ui_profiles.c) and the lightsaber's colour (ui_colour.c): where the menus have none of that name themselves
-	if ( !Menus_FindByName( "edit_name" ) ) {
-		UI_ParseMenu("ui/jk2mv/edit_name.menu");
+	UI_ParseMenu("ui/jk2mv/edit_name.menu");			// the name editor (ui_nameedit.c)
+	UI_ParseMenu("ui/jk2mv/profiles.menu");				// asks before a profile or the custom character is forgotten (ui_profiles.c)
+	UI_ParseMenu("ui/jk2mv/sabercolor.menu");			// the lightsaber's colour (ui_colour.c)
+	if ( theme && UI_FileExists( "ui/mvtheme/dialog.menu" ) ) {
+		UI_ParseMenu("ui/mvtheme/dialog.menu");			// the theme's look for them: menu dialogStyle
 	}
-	if ( !Menus_FindByName( "profile_delete" ) ) {
-		UI_ParseMenu("ui/jk2mv/profiles.menu");
-	}
-	if ( !Menus_FindByName( "sabercolor" ) ) {
-		UI_ParseMenu("ui/jk2mv/sabercolor.menu");
-	}
+	Menus_GiveWay( first );
 	Menus_ExpandEngineRows();							// the engine's settings onto their pages (ui/jk2mv/settings.txt)
+	Menus_ApplyDialogStyle();
+	UI_ThemeLevel( theme );
 
 	Com_Printf("UI menu load time = %d milli seconds\n", trap_Milliseconds() - start);
 

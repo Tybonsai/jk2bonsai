@@ -15,11 +15,10 @@
 		descAlignment			ITEM_ALIGN_CENTER
 		popup
 		
-		onESC 
-		{ 
+		onESC
+		{
 			play				"sound/interface/button1.wav"
-			close				all
-			open				setupMenu
+			close				download_info
 		}
 
 		onClose
@@ -30,6 +29,7 @@
 		itemDef 
 		{
 			name				dlinfo_background
+			dialogPart		frame
 			group				none
 			style				WINDOW_STYLE_SHADER
 			rect				0 0 200 200
@@ -42,6 +42,7 @@
 		itemDef
 		{
 			name				dlinfo_title
+			dialogPart		title
 			text				@MV_DOWNLOADS_INFOTITLE
 			style				WINDOW_STYLE_SHADER
 			background			"gfx/menus/menu_blendbox"
@@ -60,6 +61,7 @@
 		itemDef
 		{
 			name				dlinfo_filename
+			dialogPart		text
 			cvar				"ui_dlinfo_name"
 			style				0
 			decoration
@@ -73,6 +75,7 @@
 		itemDef 
 		{
 			name				dlinfo_done_button_glow
+			dialogPart		buttonback
 			style				WINDOW_STYLE_SHADER
 			rect				50 175 100 20
 			background			"gfx/menus/menu_buttonback"
@@ -84,6 +87,7 @@
 		itemDef 
 		{
 			name				dlinfo_done_button
+			dialogPart		button
 			text				@MENUS1_DONE
 			type				ITEM_TYPE_BUTTON
 			style				WINDOW_STYLE_EMPTY

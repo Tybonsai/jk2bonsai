@@ -166,6 +166,7 @@ int		max_polyverts;
 
 cvar_t	*r_modelpoolmegs;
 cvar_t *r_screenshotJpegQuality;
+cvar_t *r_progressShots;
 
 cvar_t *r_convertModelBones;
 cvar_t *r_loadSkinsJKA;
@@ -1264,6 +1265,8 @@ Ghoul2 Insert End
 	ri.Cmd_AddCommand( "modelcacheinfo", RE_RegisterModels_Info_f);
 
 	r_screenshotJpegQuality = ri.Cvar_Get("r_screenshotJpegQuality", "95", CVAR_ARCHIVE | CVAR_GLOBAL);
+	// test runs: a picture every so many seconds into progress/, to see where a run is (not saved)
+	r_progressShots = ri.Cvar_Get("r_progressShots", "0", 0);
 
 	r_consoleFont = ri.Cvar_Get("r_consoleFont", "1", CVAR_ARCHIVE | CVAR_GLOBAL);
 	r_consoleFont->modified = qtrue;

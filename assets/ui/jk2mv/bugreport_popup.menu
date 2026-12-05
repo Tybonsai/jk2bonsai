@@ -31,6 +31,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 400 260
@@ -43,6 +44,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"Report a Bug"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -60,6 +62,7 @@
 		itemDef
 		{
 			name			ask
+			dialogPart		text
 			text			"What went wrong, and what were you doing?"
 			style			0
 			decoration
@@ -73,6 +76,7 @@
 		itemDef
 		{
 			name			bugText
+			dialogPart		well
 			type			ITEM_TYPE_EDITFIELD
 			style			WINDOW_STYLE_FILLED
 			text			""
@@ -100,6 +104,7 @@
 		itemDef
 		{
 			name			bugLog
+			dialogPart		text
 			type			ITEM_TYPE_MULTI
 			text			"Include the end of the console:"
 			cvar			"ui_bugReportLog"
@@ -126,6 +131,7 @@
 		itemDef
 		{
 			name			public1
+			dialogPart		text
 			text			"Reports are public at github.com/Tybonsai/jk2bonsai/issues."
 			style			0
 			decoration
@@ -139,6 +145,7 @@
 		itemDef
 		{
 			name			public2
+			dialogPart		text
 			text			"Your name, folders and addresses are taken out."
 			style			0
 			decoration
@@ -152,6 +159,7 @@
 		itemDef
 		{
 			name			status
+			dialogPart		text
 			cvar			"cl_reportStatus"
 			style			0
 			decoration
@@ -168,6 +176,7 @@
 		itemDef
 		{
 			name			bugSendButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			40 210 140 30
@@ -180,6 +189,7 @@
 		itemDef
 		{
 			name			bugSendText
+			dialogPart		button
 			text			"Send"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -212,6 +222,7 @@
 		itemDef
 		{
 			name			bugCloseButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			220 210 140 30
@@ -224,6 +235,7 @@
 		itemDef
 		{
 			name			bugCloseText
+			dialogPart		button
 			text			"Close"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

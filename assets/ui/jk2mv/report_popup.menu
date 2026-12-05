@@ -28,6 +28,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 340 280
@@ -40,6 +41,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"jk2bonsai Crash Report"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -57,6 +59,7 @@
 		itemDef
 		{
 			name			what
+			dialogPart		text
 			cvar			"cl_reportWhat"
 			style			0
 			decoration
@@ -70,6 +73,7 @@
 		itemDef
 		{
 			name			summary
+			dialogPart		text
 			cvar			"cl_reportSummary"
 			style			0
 			decoration
@@ -86,6 +90,7 @@
 		itemDef
 		{
 			name			why1
+			dialogPart		text
 			text			"A report helps get it fixed. It holds the error, the"
 			style			0
 			decoration
@@ -99,6 +104,7 @@
 		itemDef
 		{
 			name			why2
+			dialogPart		text
 			text			"game's version and the end of the console, without"
 			style			0
 			decoration
@@ -112,6 +118,7 @@
 		itemDef
 		{
 			name			why3
+			dialogPart		text
 			text			"your name, folders or addresses. It is public on GitHub."
 			style			0
 			decoration
@@ -125,6 +132,7 @@
 		itemDef
 		{
 			name			askFirst
+			dialogPart		text
 			text			"Send crash reports automatically?"
 			style			0
 			decoration
@@ -143,6 +151,7 @@
 		itemDef
 		{
 			name			askFirst2
+			dialogPart		text
 			text			"(Setup, JK2BONSAI, Crash Reports changes it later.)"
 			style			0
 			decoration
@@ -161,6 +170,7 @@
 		itemDef
 		{
 			name			askThis
+			dialogPart		text
 			text			"Send this report?"
 			style			0
 			decoration
@@ -179,6 +189,7 @@
 		itemDef
 		{
 			name			yesButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			15 225 96 30
@@ -191,6 +202,7 @@
 		itemDef
 		{
 			name			yesText
+			dialogPart		button
 			text			"Yes"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -226,6 +238,7 @@
 		itemDef
 		{
 			name			askEachButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			117 225 106 30
@@ -238,6 +251,7 @@
 		itemDef
 		{
 			name			askEachText
+			dialogPart		button
 			text			"Ask each time"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -272,6 +286,7 @@
 		itemDef
 		{
 			name			neverButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			229 225 96 30
@@ -284,6 +299,7 @@
 		itemDef
 		{
 			name			neverText
+			dialogPart		button
 			text			"Never"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -319,6 +335,7 @@
 		itemDef
 		{
 			name			sendButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			20 225 130 30
@@ -331,6 +348,7 @@
 		itemDef
 		{
 			name			sendText
+			dialogPart		button
 			text			"Send"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -366,6 +384,7 @@
 		itemDef
 		{
 			name			dontSendButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			190 225 130 30
@@ -378,6 +397,7 @@
 		itemDef
 		{
 			name			dontSendText
+			dialogPart		button
 			text			"Don't send"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

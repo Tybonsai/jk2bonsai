@@ -31,6 +31,7 @@
 		itemDef
 		{
 			name			back
+			dialogPart		frame
 			style			WINDOW_STYLE_FILLED
 			rect			0 0 320 138
 			backcolor		.02 .03 .10 .97
@@ -41,6 +42,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 320 138
@@ -53,6 +55,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"Delete Profile"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -70,6 +73,7 @@
 		itemDef
 		{
 			name			ask
+			dialogPart		text
 			text			"Delete this profile?"
 			rect			10 36 300 16
 			font			2
@@ -85,6 +89,7 @@
 		itemDef
 		{
 			name			which
+			dialogPart		text
 			cvar			"ui_profileName"
 			rect			10 54 300 16
 			font			2
@@ -100,6 +105,7 @@
 		itemDef
 		{
 			name			ask2
+			dialogPart		text
 			text			"This cannot be undone."
 			rect			10 72 300 16
 			font			2
@@ -115,6 +121,7 @@
 		itemDef
 		{
 			name			yesButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			25 96 110 30
@@ -127,6 +134,7 @@
 		itemDef
 		{
 			name			yesText
+			dialogPart		button
 			text			@MENUS0_YES
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -160,6 +168,7 @@
 		itemDef
 		{
 			name			noButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			185 96 110 30
@@ -172,6 +181,7 @@
 		itemDef
 		{
 			name			noText
+			dialogPart		button
 			text			@MENUS0_NO
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -227,6 +237,7 @@
 		itemDef
 		{
 			name			back
+			dialogPart		frame
 			style			WINDOW_STYLE_FILLED
 			rect			0 0 320 138
 			backcolor		.02 .03 .10 .97
@@ -237,6 +248,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 320 138
@@ -249,6 +261,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"Delete Custom Character"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -266,6 +279,7 @@
 		itemDef
 		{
 			name			ask
+			dialogPart		text
 			text			"Delete your custom character?"
 			rect			10 38 300 16
 			font			2
@@ -281,6 +295,7 @@
 		itemDef
 		{
 			name			ask2
+			dialogPart		text
 			text			"You can make another one at any time."
 			rect			10 58 300 16
 			font			2
@@ -296,6 +311,7 @@
 		itemDef
 		{
 			name			yesButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			25 96 110 30
@@ -308,6 +324,7 @@
 		itemDef
 		{
 			name			yesText
+			dialogPart		button
 			text			@MENUS0_YES
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED
@@ -341,6 +358,7 @@
 		itemDef
 		{
 			name			noButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			185 96 110 30
@@ -353,6 +371,7 @@
 		itemDef
 		{
 			name			noText
+			dialogPart		button
 			text			@MENUS0_NO
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

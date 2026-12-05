@@ -34,6 +34,7 @@
 		itemDef
 		{
 			name			frame_pic
+			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			0 0 500 420
@@ -46,6 +47,7 @@
 		itemDef
 		{
 			name			screenTitle
+			dialogPart		title
 			text			"What's New"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
@@ -64,6 +66,7 @@
 		itemDef
 		{
 			name			changelogList
+			dialogPart		well
 			rect			10 35 480 330
 			type			ITEM_TYPE_LISTBOX
 			style			WINDOW_STYLE_FILLED
@@ -87,6 +90,7 @@
 		itemDef
 		{
 			name			closeButton
+			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
 			rect			185 378 130 30
@@ -99,6 +103,7 @@
 		itemDef
 		{
 			name			closeText
+			dialogPart		button
 			text			"Close"
 			type			ITEM_TYPE_BUTTON
 			style			WINDOW_STYLE_FILLED

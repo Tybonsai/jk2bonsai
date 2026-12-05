@@ -1206,6 +1206,8 @@ static void EngineRow_Apply( itemDef_t *item, const itemDef_t *def ) {
 	item->mouseExit = EngineRow_Join( item->mouseExit, def->mouseExit );
 	item->onFocus = EngineRow_Join( item->onFocus, def->onFocus );
 	item->leaveFocus = EngineRow_Join( item->leaveFocus, def->leaveFocus );
+	item->rowButtons = def->rowButtons;
+	item->rowButtonCount = def->rowButtonCount;
 	Item_InitControls( item );
 }
 
@@ -1264,6 +1266,119 @@ qboolean ItemParse_engineRows( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
+// rowButton <name>, <label>, <script>, <descText>, in a setting of the list: a button at the right end of
+// the setting's row where a template shows it, which runs the script (after the template's action,
+// its click). The row makes room for it. Up to four, in order.
+#define MAX_ROW_BUTTONS		4
+#define ROW_BUTTON_W		50
+#define ROW_BUTTON_GAP		4
+
+typedef struct rowButton_s {
+	const char	*name;
+	const char	*label;
+	const char	*script;
+	const char	*desc;
+} rowButton_t;
+
+// a string, after any commas (strings that follow each other are joined by the parser, as in C)
+static qboolean PC_String_ParseList( int handle, const char **out ) {
+	do {
+		if ( !PC_String_Parse( handle, out ) ) {
+			return qfalse;
+		}
+	} while ( ( (*out)[0] == ',' || (*out)[0] == ';' ) && !(*out)[1] );
+	return qtrue;
+}
+
+qboolean ItemParse_rowButton( itemDef_t *item, int handle ) {
+	rowButton_t *b;
+
+	if ( !item->rowButtons ) {
+		item->rowButtons = UI_Alloc( MAX_ROW_BUTTONS * sizeof( rowButton_t ) );
+	}
+	if ( item->rowButtonCount == MAX_ROW_BUTTONS ) {
+		PC_SourceError( handle, "more than %i rowButtons", MAX_ROW_BUTTONS );
+		return qfalse;
+	}
+	b = (rowButton_t *)&item->rowButtons[item->rowButtonCount];
+	if ( !PC_String_ParseList( handle, &b->name ) || !PC_String_ParseList( handle, &b->label )
+		|| !PC_String_ParseList( handle, &b->script ) || !PC_String_ParseList( handle, &b->desc ) ) {
+		return qfalse;
+	}
+	item->rowButtonCount++;
+	return qtrue;
+}
+
+static const itemDef_t *DialogStyle_Part( int part );
+static void DialogStyle_Look( itemDef_t *item, const itemDef_t *part );
+static itemDef_t *DialogStyle_Copy( const itemDef_t *part, menuDef_t *menu, const rectDef_t *r );
+
+// a button sits in its place as a button of the theme's pop-ups does, centred
+static void DialogStyle_Button( itemDef_t *item, const itemDef_t *button ) {
+	DialogStyle_Look( item, button );
+	item->textalignment = ITEM_ALIGN_CENTER;
+	item->textalignx = item->window.rectClient.w / 2;
+	item->textaligny = button->textaligny + ( item->window.rectClient.h - button->window.rectClient.h ) / 2;
+}
+
+// the row's buttons, after it in rows (at most room items); returns how many items that took. They
+// look as the theme's pop-up buttons (dialogStyle) where it has them, else as the row
+static int EngineRow_Buttons( menuDef_t *menu, const itemDef_t *tmpl, itemDef_t *row, itemDef_t **rows, int room ) {
+	const itemDef_t	*button = DialogStyle_Part( DIALOG_BUTTON );
+	const itemDef_t	*frame = DialogStyle_Part( DIALOG_BUTTONFRAME );
+	int				i, made = 0;
+
+	if ( !row->rowButtonCount ) {
+		return 0;
+	}
+	if ( row->rowButtonCount * ( frame ? 2 : 1 ) > room ) {
+		Com_Printf( S_COLOR_YELLOW "%s: menu %s is full: no buttons for %s\n", ENGINE_ROWS_FILE, menu->window.name, row->window.name );
+		return 0;
+	}
+	row->window.rectClient.w -= row->rowButtonCount * ( ROW_BUTTON_W + ROW_BUTTON_GAP );
+	for ( i = 0; i < row->rowButtonCount; i++ ) {
+		const rowButton_t	*b = &row->rowButtons[i];
+		itemDef_t			*it = UI_Alloc( sizeof( itemDef_t ) );
+		rectDef_t			r;
+
+		r = row->window.rectClient;
+		r.x += r.w + ROW_BUTTON_GAP + i * ( ROW_BUTTON_W + ROW_BUTTON_GAP );
+		r.w = ROW_BUTTON_W;
+		if ( frame ) {
+			itemDef_t *f = DialogStyle_Copy( frame, menu, &r );
+
+			f->window.group = row->window.group;
+			f->engineScroll = row->engineScroll;
+			f->engineRowPlace = row->engineRowPlace;
+			rows[made++] = f;
+		}
+		Item_Init( it );
+		it->parent = menu;
+		it->type = ITEM_TYPE_BUTTON;
+		it->window.name = b->name;
+		it->window.group = row->window.group;
+		it->window.flags = row->window.flags & WINDOW_VISIBLE;
+		it->window.rectClient = r;
+		it->text = b->label;
+		it->descText = b->desc;
+		it->action = EngineRow_Join( tmpl->action, b->script );
+		it->iMenuFont = row->iMenuFont;
+		it->textscale = row->textscale;
+		it->textaligny = row->textaligny;
+		Vector4Copy( row->window.foreColor, it->window.foreColor );
+		it->textalignment = ITEM_ALIGN_CENTER;
+		it->textalignx = r.w / 2;
+		if ( button ) {
+			DialogStyle_Button( it, button );
+		}
+		it->engineScroll = row->engineScroll;
+		it->engineRowPlace = row->engineRowPlace;
+		Item_ValidateTypeData( it );
+		rows[made++] = it;
+	}
+	return made;
+}
+
 /*
 ===============
 A template's rows scroll
@@ -1309,6 +1424,9 @@ static void EngineScroll_Layout( engineScroll_t *s ) {
 			continue;
 		}
 		item->window.rectClient.y = EngineScroll_Shows( item ) ? s->y + ( item->engineRowPlace - s->offset ) * s->step : -10000;
+		if ( item->dialogPart < 0 && item->window.border ) {		// a style's frame: its border on the row (DialogStyle_Copy)
+			item->window.rectClient.y -= item->window.borderSize;
+		}
 		Item_UpdatePosition( item );
 	}
 }
@@ -1554,6 +1672,7 @@ static int EngineRows_Make( menuDef_t *menu, itemDef_t *tmpl, engineScroll_t *sc
 			row->engineRowPlace = same ? count - 1 : count++;
 			lastGroup = group;
 			rows[made++] = row;
+			made += EngineRow_Buttons( menu, tmpl, row, rows + made, maxItems - made );
 		}
 	}
 	scroll->count = count;
@@ -1620,6 +1739,258 @@ void Menus_ExpandEngineRows( void ) {
 	for ( i = 0; i < menuCount; i++ ) {
 		Menu_ExpandEngineRows( &Menus[i] );
 		Menu_UpdatePosition( &Menus[i] );
+	}
+}
+
+/*
+===============
+The engine's pop-ups in the theme's look
+
+The engine's pop-ups (ui/jk2mv/*.menu) are always the engine's: one an update changes or adds shows
+whatever menus are installed, and a menu of the same name that a theme brings gives way to it
+(Menus_GiveWay). A theme only says how they look, in a menu named dialogStyle
+(ui/mvtheme/dialog.menu), whose items are parts (dialogPart <part>). Each pop-up's items are marked
+with what they are, and take the look of the style's part:
+  screen       drawn first, its rect the screen's (a backdrop that dims what is behind)
+  frame        drawn next, in the pop-up: x and y from its left and top edge, or when negative its
+               right and bottom edge that far from the pop-up's; w and h as given, or when 0 or less
+               the pop-up's width and height plus them; dialogMaxH <h>: at most that high, centred
+  title        the title takes its look and place (the same rules); the text stays the engine's
+  button       every button takes its font, size, colours and style, centred in its own place
+  buttonframe  drawn behind every button, in the button's rect
+  well         the back of a list or a picture takes its style, colours and border
+  text         text takes its font, and its colour where the engine's is white
+A pop-up's own frame (frame) and the glow behind its buttons (buttonback) are taken out, and it takes
+the style's focus, disabled and outline colours and focus plate; the style's onOpen runs before the
+pop-up's own, the word thisMenu in it the pop-up's name. Where everything is, how big and what it does
+stays the engine's. A setting's buttons in the settings list (rowButton) look as its buttons.
+===============
+*/
+static const char *dialogPartNames[] = { "", "frame", "title", "buttonback", "button", "well", "text", "screen", "buttonframe", NULL };
+
+qboolean ItemParse_dialogPart( itemDef_t *item, int handle ) {
+	const char	*name;
+	int			i;
+
+	if ( !PC_String_Parse( handle, &name ) ) {
+		return qfalse;
+	}
+	for ( i = 1; dialogPartNames[i]; i++ ) {
+		if ( !Q_stricmp( name, dialogPartNames[i] ) ) {
+			item->dialogPart = i;
+			return qtrue;
+		}
+	}
+	Com_Printf( S_COLOR_YELLOW "unknown dialogPart %s\n", name );
+	return qtrue;
+}
+
+qboolean ItemParse_dialogMaxH( itemDef_t *item, int handle ) {
+	return PC_Float_Parse( handle, &item->dialogMaxH );
+}
+
+static const menuDef_t *DialogStyle_Menu( void ) {
+	return Menus_FindByName( "dialogStyle" );
+}
+
+// the style's first part of this kind
+static const itemDef_t *DialogStyle_Part( int part ) {
+	const menuDef_t	*style = DialogStyle_Menu();
+	int				i;
+
+	for ( i = 0; style && i < style->itemCount; i++ ) {
+		if ( style->items[i]->dialogPart == part ) {
+			return style->items[i];
+		}
+	}
+	return NULL;
+}
+
+// where a part goes in a pop-up, in the pop-up
+static void DialogStyle_Place( const itemDef_t *part, const menuDef_t *menu, rectDef_t *r ) {
+	const rectDef_t	*p = &part->window.rectClient;
+	float			w = menu->window.rect.w, h = menu->window.rect.h;
+
+	if ( part->dialogPart == DIALOG_SCREEN ) {			// the screen's, from the pop-up's corner
+		*r = *p;
+		r->x -= menu->window.rect.x + ( menu->window.border ? menu->window.borderSize : 0 );
+		r->y -= menu->window.rect.y + ( menu->window.border ? menu->window.borderSize : 0 );
+		return;
+	}
+	r->w = p->w > 0 ? p->w : w + p->w;
+	r->h = p->h > 0 ? p->h : h + p->h;
+	r->x = p->x >= 0 ? p->x : w + p->x - r->w;
+	r->y = p->y >= 0 ? p->y : h + p->y - r->h;
+	if ( part->dialogMaxH > 0 && r->h > part->dialogMaxH ) {
+		r->y += ( r->h - part->dialogMaxH ) / 2;
+		r->h = part->dialogMaxH;
+	}
+}
+
+// a part's look onto an item: style, picture, colours, border, font
+static void DialogStyle_Look( itemDef_t *item, const itemDef_t *part ) {
+	item->window.style = part->window.style;
+	item->window.background = part->window.background;
+	item->window.border = part->window.border;
+	item->window.borderSize = part->window.borderSize;
+	Vector4Copy( part->window.backColor, item->window.backColor );
+	Vector4Copy( part->window.foreColor, item->window.foreColor );
+	Vector4Copy( part->window.borderColor, item->window.borderColor );
+	item->iMenuFont = part->iMenuFont;
+	item->textscale = part->textscale;
+	item->textStyle = part->textStyle;
+}
+
+// a part of the style as an item of the pop-up, its border on r (an item with a border is drawn that
+// far right and down of its rect: Item_SetScreenCoords)
+static itemDef_t *DialogStyle_Copy( const itemDef_t *part, menuDef_t *menu, const rectDef_t *r ) {
+	itemDef_t *it = UI_Alloc( sizeof( itemDef_t ) );
+
+	*it = *part;
+	it->parent = menu;
+	it->dialogPart = -part->dialogPart;					// made by the style: not a part of the menu's own
+	it->window.rectClient = *r;
+	if ( it->window.border ) {
+		it->window.rectClient.x -= it->window.borderSize;
+		it->window.rectClient.y -= it->window.borderSize;
+	}
+	it->window.flags |= WINDOW_DECORATION | WINDOW_VISIBLE;
+	return it;
+}
+
+// the style onto one pop-up, if it has marked items
+static void Menu_ApplyDialogStyle( menuDef_t *menu, const menuDef_t *style ) {
+	itemDef_t		*items[MAX_MENUITEMS];
+	const itemDef_t	*title = DialogStyle_Part( DIALOG_TITLE );
+	const itemDef_t	*button = DialogStyle_Part( DIALOG_BUTTON );
+	const itemDef_t	*buttonFrame = DialogStyle_Part( DIALOG_BUTTONFRAME );
+	const itemDef_t	*well = DialogStyle_Part( DIALOG_WELL );
+	const itemDef_t	*text = DialogStyle_Part( DIALOG_TEXT );
+	int				i, n = 0;
+
+	for ( i = 0; i < menu->itemCount && menu->items[i]->dialogPart <= 0; i++ ) {
+	}
+	if ( i == menu->itemCount ) {
+		return;
+	}
+	// the backdrop and the frame, under everything
+	for ( i = 0; i < style->itemCount && n < MAX_MENUITEMS; i++ ) {
+		const itemDef_t	*part = style->items[i];
+		rectDef_t		r;
+
+		if ( part->dialogPart == DIALOG_SCREEN || part->dialogPart == DIALOG_FRAME ) {
+			DialogStyle_Place( part, menu, &r );
+			items[n++] = DialogStyle_Copy( part, menu, &r );
+		}
+	}
+	for ( i = 0; i < menu->itemCount && n < MAX_MENUITEMS; i++ ) {
+		itemDef_t *it = menu->items[i];
+
+		if ( it->dialogPart < 0 ) {
+			continue;										// the style's, of a load before
+		}
+		switch ( it->dialogPart ) {
+		case DIALOG_FRAME:
+		case DIALOG_BUTTONBACK:
+			continue;
+		case DIALOG_TITLE:
+			if ( title ) {
+				DialogStyle_Look( it, title );
+				DialogStyle_Place( title, menu, &it->window.rectClient );
+				it->textalignment = title->textalignment;
+				it->textalignx = title->textalignx;
+				it->textaligny = title->textaligny;
+			}
+			break;
+		case DIALOG_BUTTON:
+			if ( buttonFrame && n < MAX_MENUITEMS - 1 ) {
+				items[n++] = DialogStyle_Copy( buttonFrame, menu, &it->window.rectClient );
+			}
+			if ( button ) {
+				DialogStyle_Button( it, button );
+			}
+			break;
+		case DIALOG_WELL:
+			if ( well ) {
+				int		font = it->iMenuFont;
+				float	scale = it->textscale;
+				vec4_t	fore;
+
+				Vector4Copy( it->window.foreColor, fore );
+				DialogStyle_Look( it, well );
+				it->iMenuFont = font;
+				it->textscale = scale;
+				Vector4Copy( fore, it->window.foreColor );
+			}
+			break;
+		case DIALOG_TEXT:
+			if ( text ) {
+				it->iMenuFont = text->iMenuFont;
+				if ( it->window.foreColor[0] == 1 && it->window.foreColor[1] == 1 && it->window.foreColor[2] == 1 ) {
+					VectorCopy( text->window.foreColor, it->window.foreColor );
+					it->window.foreColor[3] *= text->window.foreColor[3];
+				}
+			}
+			break;
+		}
+		items[n++] = it;
+	}
+	memcpy( menu->items, items, n * sizeof( items[0] ) );
+	menu->itemCount = n;
+	menu->cursorItem = -1;
+	// the style's onOpen, before the pop-up's own, thisMenu in it the pop-up's name
+	if ( style->onOpen && style->onOpen[0] && menu->window.name ) {
+		char		script[2048];
+		const char	*s = style->onOpen;
+		int			len = 0;
+
+		while ( *s && len < (int)sizeof( script ) - 1 ) {
+			if ( !Q_strncmp( s, "thisMenu", 8 ) ) {
+				Q_strncpyz( script + len, menu->window.name, sizeof( script ) - len );
+				len += strlen( script + len );
+				s += 8;
+			} else {
+				script[len++] = *s++;
+			}
+		}
+		script[len] = 0;
+		menu->onOpen = String_Alloc( va( "%s %s", script, menu->onOpen ? menu->onOpen : "" ) );
+	}
+	Vector4Copy( style->focusColor, menu->focusColor );
+	Vector4Copy( style->disableColor, menu->disableColor );
+	Vector4Copy( style->window.outlineColor, menu->window.outlineColor );
+	menu->focusPlate = style->focusPlate;
+	Menu_UpdatePosition( menu );
+}
+
+// after a set of menus has loaded, the engine's pop-ups among them included
+void Menus_ApplyDialogStyle( void ) {
+	const menuDef_t	*style = DialogStyle_Menu();
+	int				i;
+
+	if ( !style ) {
+		return;
+	}
+	for ( i = 0; i < menuCount; i++ ) {
+		if ( &Menus[i] != style ) {
+			Menu_ApplyDialogStyle( &Menus[i], style );
+		}
+	}
+}
+
+// the menus from first on are the engine's: a menu loaded before them with one of their names gives way
+void Menus_GiveWay( int first ) {
+	int i, j;
+
+	for ( i = first; i < menuCount; i++ ) {
+		for ( j = 0; j < first; j++ ) {
+			if ( Menus[i].window.name && Menus[j].window.name && Menus[j].window.name[0]
+				&& !Q_stricmp( Menus[j].window.name, Menus[i].window.name ) ) {
+				Com_Printf( "menu %s: the engine's own in place of the menus'\n", Menus[i].window.name );
+				Menus[j].window.name = "";
+				Menus[j].window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
+			}
+		}
 	}
 }
 
@@ -5181,6 +5552,9 @@ qboolean ItemParse_focusPlate( itemDef_t *item, int handle );
 qboolean ItemParse_engineRows( itemDef_t *item, int handle );
 qboolean ItemParse_setting( itemDef_t *item, int handle );
 qboolean ItemParse_settingOverride( itemDef_t *item, int handle );
+qboolean ItemParse_rowButton( itemDef_t *item, int handle );
+qboolean ItemParse_dialogPart( itemDef_t *item, int handle );
+qboolean ItemParse_dialogMaxH( itemDef_t *item, int handle );
 
 // where a list row's text starts. The row's highlight is drawn from y + 2, elementHeight high, and
 // stock draws the text at y: with the tall rows and small type of the row menus the text then sits
@@ -8072,6 +8446,9 @@ static keywordHash_t itemParseKeywords[] = {
 	{"engineRows",		ItemParse_engineRows,		NULL	},
 	{"setting",			ItemParse_setting,			NULL	},
 	{"settingOverride",	ItemParse_settingOverride,	NULL	},
+	{"rowButton",		ItemParse_rowButton,		NULL	},
+	{"dialogPart",		ItemParse_dialogPart,		NULL	},
+	{"dialogMaxH",		ItemParse_dialogMaxH,		NULL	},
 
 	{0,					0,							0		}
 };
