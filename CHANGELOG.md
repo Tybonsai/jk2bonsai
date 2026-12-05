@@ -4,6 +4,14 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.2.9
+
+- Your settings are one set wherever you play: key bindings, your character, field of view and
+  every other setting are kept in `base` and used on every server, including servers with a mod
+  of their own. Before, a server's mod folder had its own settings, so what you changed there was
+  missing in the main menu and after an update. The settings a mod folder kept from earlier
+  versions stay in it, unused.
+
 ## 0.2.8
 
 - Menu themes keep up with updates. The game's own pop-ups (lightsaber color, name editor, the

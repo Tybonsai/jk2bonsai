@@ -2693,10 +2693,12 @@ void Com_Init( char *commandLine ) {
 
 //==================================================================
 
+// globalfile: the player's settings, both files in base whatever mod folder the game is in (one set
+// for all of them); without one, localfile alone in the mod folder (a server's, writeconfig)
 void Com_WriteConfigToFile(const char *localfile, const char *globalfile) {
 	fileHandle_t	fl = 0, fg = 0;
 
-	fl = FS_FOpenFileWrite(localfile);
+	fl = globalfile ? FS_FOpenBaseFileWrite(localfile) : FS_FOpenFileWrite(localfile);
 	if ( !fl ) {
 		Com_Printf ("Couldn't write %s.\n", localfile);
 		return;

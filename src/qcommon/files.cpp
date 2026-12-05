@@ -1321,6 +1321,7 @@ static qboolean FS_OwnMusic( const char *filename ) {
 int FS_FOpenFileReadHash(const char *filename, fileHandle_t *file, qboolean uniqueFILE, unsigned long *filehash, module_t module, qboolean skipJKA) {
 	pack_t			*onlyPack = NULL;
 	bool			isLocalConfig;
+	bool			isPlayerConfig = false;
 	searchpath_t	*search;
 	char			*netpath;
 	pack_t			*pak;
@@ -1368,6 +1369,12 @@ int FS_FOpenFileReadHash(const char *filename, fileHandle_t *file, qboolean uniq
 		!strcmp( filename, "jk2bonsaiserver.cfg" ) ||
 		!strcmp( filename, "jk2bonsaiglobal.cfg" ) );
 
+#ifndef DEDICATED
+	// The player's settings are one set, kept in base whatever mod folder the game is in (a server's
+	// fs_game): read from there only, as Com_WriteConfiguration writes them there
+	isPlayerConfig = ( !strcmp( filename, "jk2bonsaiconfig.cfg" ) || !strcmp( filename, "jk2bonsaiglobal.cfg" ) );
+#endif
+
 	//
 	// search through the path, one element at a time
 	//
@@ -1384,6 +1391,9 @@ int FS_FOpenFileReadHash(const char *filename, fileHandle_t *file, qboolean uniq
 			continue;
 		}
 		if ( isLocalConfig && search->pack ) {
+			continue;
+		}
+		if ( isPlayerConfig && search->dir && Q_stricmp( search->dir->gamedir, BASEGAME ) ) {
 			continue;
 		}
 		// Skip JKA assets if desired
@@ -4157,9 +4167,8 @@ void FS_Restart2( int checksumFeed, qboolean inPlace ) {
 		if ( !Com_SafeMode() ) {
 #ifdef DEDICATED
 			Cbuf_AddText ("exec jk2bonsaiserver.cfg\n");
-#else
-			Cbuf_AddText ("exec jk2bonsaiconfig.cfg\n");
 #endif
+			// (a client keeps its settings: they are one set for every mod folder, in base)
 		}
 	}
 
