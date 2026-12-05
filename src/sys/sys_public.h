@@ -203,5 +203,6 @@ void		WIN_SetTaskbarState(tbstate_t state, uint64_t current, uint64_t total);
 void		WIN_Shutdown( void );
 void *		WIN_GL_GetProcAddress( const char *proc );
 void		GLimp_Minimize(void);
+void		GLimp_KeepOnFocusLoss( qboolean keep );
 
 uint8_t ConvertUTF32ToExpectedCharset( uint32_t utf32 );

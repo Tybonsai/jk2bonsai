@@ -4,6 +4,18 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.2.10
+
+- Jedi Outcast Characters (Settings, Game; GAME OPTIONS in Jedi Knight II's own menus): with a mod
+  that brings new animations, Jedi Outcast's own characters move as in Jedi Outcast (Classic, the
+  default), while characters made for the mod's own skeleton keep the new animations. New gives
+  Jedi Outcast's characters the new animations too. It takes effect at once, in a game too.
+- Alt+Tab leaves a full-screen game again: the game minimizes when another window takes the focus
+  (Alt+Tab, a click on the taskbar or on another screen) and comes back full screen. Since 0.2.7 it
+  stayed over the window you switched to. Win+Shift+S (the screen snip) and the other Windows-key
+  shortcuts still leave the game on screen, and the Windows key on its own still minimizes it;
+  `r_minimizeOnFocusLoss 1` makes the shortcuts minimize it too (#6).
+
 ## 0.2.9
 
 - Your settings are one set wherever you play: key bindings, your character, field of view and

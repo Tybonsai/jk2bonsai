@@ -288,6 +288,7 @@ typedef struct centity_s {
 	int				torsoShown;
 	int				aimUntil;			// a gun stays at the aim until then after a shot on the move (CG_AimHold)
 	int				aimWeapon;		// ... this one
+	int				animTable;		// which rows of the table its animations were set from: 1 + ANIMSET_POSE or 1 (CG_Player)
 } centity_t;
 
 
@@ -546,6 +547,7 @@ typedef struct {
 	//qhandle_t		headSkin;
 
 	qboolean		ATST;
+	qboolean		stockSkeleton;	// the model stands on JK2's own skeleton (_humanoid.gla), not a mod's second one
 
 	void			*ghoul2Model;
 	
@@ -1524,6 +1526,7 @@ extern	vmCvar_t		cg_saberStyle;
 extern	vmCvar_t		cg_animSets;
 extern	vmCvar_t		cg_animSetsMove;
 extern	vmCvar_t		cg_animSetsIdle;
+extern	vmCvar_t		cg_animSetsStock;
 extern	vmCvar_t		cg_torsoSync;
 extern	vmCvar_t		cg_spineEase;
 extern	vmCvar_t		cg_aimHold;

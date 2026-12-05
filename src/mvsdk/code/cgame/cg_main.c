@@ -511,6 +511,7 @@ vmCvar_t	cg_saberStyle;
 vmCvar_t	cg_animSets;
 vmCvar_t	cg_animSetsMove;
 vmCvar_t	cg_animSetsIdle;
+vmCvar_t	cg_animSetsStock;
 vmCvar_t	cg_torsoSync;
 vmCvar_t	cg_spineEase;
 vmCvar_t	cg_aimHold;
@@ -697,6 +698,9 @@ static cvarTable_t cvarTable[] = { // bk001129
 	{ &cg_animSets, "cg_animSets", "1", CVAR_ARCHIVE },
 	{ &cg_animSetsMove, "cg_animSetsMove", "1", CVAR_ARCHIVE },	// movement: a clip per direction and weapon
 	{ &cg_animSetsIdle, "cg_animSetsIdle", "1", CVAR_ARCHIVE },	// idles, stances and the weapons' poses
+	// 0: models on JK2's own skeleton (_humanoid.gla: JK2's characters) play JK2's animations, while models
+	// on a mod's second skeleton keep the new ones (CG_PlayerAnimSets); 1: they play the new ones too
+	{ &cg_animSetsStock, "cg_animSetsStock", "0", CVAR_ARCHIVE },
 	{ &cg_torsoSync, "cg_torsoSync", "1", 0 },	// 0: the upper body joins the legs' animation by JK2's estimate (to compare)
 	// milliseconds over which the spine takes up or lets go of the legs' motion when the upper body starts or
 	// ends an animation of its own (an attack on the run): the time Ghoul2 blends the animation in. 0: at once,

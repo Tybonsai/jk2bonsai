@@ -324,6 +324,29 @@ void GLimp_Minimize(void)
 	SDL_MinimizeWindow( screen );
 }
 
+/*
+===============
+GLimp_KeepOnFocusLoss
+
+Whether a full-screen game that loses the focus stays on screen (keep) or is minimized. SDL 2.0.9 is not
+made to leave it up: when the focus goes it puts the full-screen window back over the others (SetWindowPos
+without SWP_NOACTIVATE) and counts on minimizing it straight after, so a game left up stayed over the window
+Alt+Tab went to. The game is kept up only for a Windows-key shortcut (Win+Shift+S, the screen snip, and the
+other overlays the shell draws over it), and r_minimizeOnFocusLoss 1 minimizes it for those too.
+===============
+*/
+void GLimp_KeepOnFocusLoss( qboolean keep )
+{
+	static int kept = -1;
+	int want = keep && r_minimizeOnFocusLoss && !r_minimizeOnFocusLoss->integer;
+
+	if ( want != kept )
+	{
+		SDL_SetHint( SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, want ? "0" : "1" );
+		kept = want;
+	}
+}
+
 void WIN_Present( window_t *window )
 {
 	if ( window->api == GRAPHICS_API_OPENGL )
@@ -825,10 +848,6 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 			SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
 			SDL_GL_SetAttribute( SDL_GL_ACCELERATED_VISUAL, !r_allowsoftwaregl->integer);
 
-			// a full-screen game that loses the focus (a screen snip, a notification, a click on another
-			// screen) stays on screen unless the player wants it minimized
-			SDL_SetHint( SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, r_minimizeOnFocusLoss->integer ? "1" : "0" );
-
 			if( ( screen = SDL_CreateWindow( windowTitle, x, y,
 					winWidth, winHeight, flags ) ) == NULL )
 			{
@@ -1016,7 +1035,7 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	// Window cvars
 	r_fullscreen		= Cvar_Get( "r_fullscreen",			"1",		CVAR_ARCHIVE | CVAR_GLOBAL );
 	r_noborder			= Cvar_Get( "r_noborder",			"0",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
-	r_minimizeOnFocusLoss = Cvar_Get( "r_minimizeOnFocusLoss", "0",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
+	r_minimizeOnFocusLoss = Cvar_Get( "r_minimizeOnFocusLoss", "0",		CVAR_ARCHIVE | CVAR_GLOBAL );
 	r_centerWindow		= Cvar_Get( "r_centerWindow",		"0",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
 	r_customwidth		= Cvar_Get( "r_customwidth",		"1600",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
 	r_customheight		= Cvar_Get( "r_customheight",		"1024",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );

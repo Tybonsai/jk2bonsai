@@ -786,6 +786,15 @@ row game {
 	cvarFloatList	{ "Classic" 0 "New" 1 }
 }
 
+row game {	// cgame: models on JK2's own skeleton against models on a mod's second skeleton (CG_PlayerAnimSets)
+	name			animsetsstock
+	type			ITEM_TYPE_MULTI
+	text			"Jedi Outcast Characters:"
+	descText		"With New: Jedi Outcast's own characters play the new animations too. Classic: they move as in Jedi Outcast, while characters made for a mod's new skeleton keep the new animations."
+	cvar			"cg_animSetsStock"
+	cvarFloatList	{ "Classic" 0 "New" 1 }
+}
+
 // The kill tracker (the engine's: cl_killtracker.cpp; its records in the menus: ui_killtracker.c)
 
 row game {

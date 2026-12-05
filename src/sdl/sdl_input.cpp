@@ -733,6 +733,8 @@ IN_ProcessEvents
 ===============
 */
 
+#define WIN_SHORTCUT_KEEP	3000	// ms a full-screen game stays up after a Windows-key shortcut
+
 static void IN_ProcessEvents( int eventTime )
 {
 	SDL_Event e;
@@ -744,9 +746,16 @@ static void IN_ProcessEvents( int eventTime )
 	// the Windows key was pressed with no other key: its release minimizes a full-screen game (the Start
 	// menu would open behind it). A shortcut with it (Win+Shift+S, the screen snip) leaves the game as it is.
 	static qboolean winKeyAlone = qfalse;
+	// a full-screen game minimizes when another window takes the focus (Alt+Tab), but not while the Windows
+	// key is down, nor for a few seconds after a shortcut with it: the screen snip and the shell's other
+	// overlays take the focus over the game, and may do so after the keys are let go
+	static qboolean winKeyDown = qfalse;
+	static int winShortcutTime = -WIN_SHORTCUT_KEEP;
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
+
+	GLimp_KeepOnFocusLoss( (qboolean)( winKeyDown || Sys_Milliseconds() - winShortcutTime < WIN_SHORTCUT_KEEP ) );
 
 	while( SDL_PollEvent( &e ) )
 	{
@@ -755,6 +764,10 @@ static void IN_ProcessEvents( int eventTime )
 			case SDL_KEYDOWN:
 				winKeyAlone = (qboolean)( ( e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI )
 					&& !( e.key.keysym.mod & ( KMOD_SHIFT | KMOD_CTRL | KMOD_ALT ) ) );
+				if ( e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI ) {
+					winKeyDown = qtrue;
+					GLimp_KeepOnFocusLoss( qtrue );		// for the next events SDL reads
+				}
 				if ((e.key.keysym.mod & KMOD_LALT) && !(e.key.keysym.mod & KMOD_CTRL))
 					textInput = qfalse;
 				else
@@ -794,6 +807,11 @@ static void IN_ProcessEvents( int eventTime )
 					(SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_FULLSCREEN) && winKeyAlone &&
 					!(e.key.keysym.mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT))) {
 					GLimp_Minimize();
+				}
+				if ( e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI ) {
+					winKeyDown = qfalse;
+					if ( !winKeyAlone )
+						winShortcutTime = Sys_Milliseconds();
 				}
 				winKeyAlone = qfalse;
 				break;

@@ -311,6 +311,9 @@ retryModel:
 			goto retryModel;
 		}
 	}
+	// JK2's own skeleton, or a second one a mod brings beside it (cg_animSetsStock tells them apart)
+	ci->stockSkeleton = (qboolean)( !Q_stricmpn( GLAName, "models/players/_humanoid/_humanoid", 34 )
+		&& ( !GLAName[34] || !Q_stricmp( GLAName + 34, ".gla" ) ) );
 
 	if (!BGPAFtextLoaded)
 	{
@@ -798,6 +801,7 @@ static void CG_CopyClientInfoModel( clientInfo_t *from, clientInfo_t *to ) {
 	to->modelIcon = from->modelIcon;
 
 	to->newAnims = from->newAnims;
+	to->stockSkeleton = from->stockSkeleton;
 
 	//to->ghoul2Model = from->ghoul2Model;
 	//rww - Trying to use the same ghoul2 pointer for two seperate clients == DISASTER
@@ -6393,9 +6397,12 @@ CG_AnimSets
 Which parts of a mod's new animations are on (ANIMSET_ flags), from cg_animSets,
 cg_animSetsMove and cg_animSetsIdle. None of it without an animation table that has new clips
 (bg_newAnimRows: JK2's own animation.cfg has none). The idles' and poses' rows of
-the table follow the switch (BG_UseNewAnims); a change is printed once.
+the table follow the switch as the local player shows it (BG_UseNewAnims, CG_PlayerAnimSets);
+CG_Player puts each player's own in for as long as it draws that player. A change is printed once.
 ===============
 */
+static int CG_PlayerAnimSets( int clientNum, int flags );
+
 static int CG_AnimSets( void ) {
 	static int	last = -1;
 	int			flags = 0;
@@ -6408,11 +6415,39 @@ static int CG_AnimSets( void ) {
 			flags |= ANIMSET_POSE;
 		}
 	}
-	if ( flags != last || bg_newAnimsInUse != (qboolean)!!( flags & ANIMSET_POSE ) ) {
-		BG_UseNewAnims( (qboolean)!!( flags & ANIMSET_POSE ) );
+	if ( flags != last ) {
 		CG_Printf( "animsets: movement %s, idles and poses %s%s\n", ( flags & ANIMSET_MOVE ) ? "new" : "JK2",
 			( flags & ANIMSET_POSE ) ? "new" : "JK2", bg_newAnimRows > 0 ? "" : " (the animation table in use has no new clips)" );
 		last = flags;
+	}
+	// the rows in the table between players (prediction included) are the local player's own
+	if ( bg_newAnimsInUse != (qboolean)!!( CG_PlayerAnimSets( cg.clientNum, flags ) & ANIMSET_POSE ) ) {
+		BG_UseNewAnims( (qboolean)!!( CG_PlayerAnimSets( cg.clientNum, flags ) & ANIMSET_POSE ) );
+	}
+	return flags;
+}
+
+/*
+===============
+CG_PlayerAnimSets
+
+The parts of the new animations one player shows, of those that are on (flags). cg_animSetsStock 0:
+a model on JK2's own skeleton (JK2's characters) shows JK2's animations throughout, while a model on
+a mod's second skeleton (ci->stockSkeleton false) keeps the new ones.
+===============
+*/
+static int CG_PlayerAnimSets( int clientNum, int flags ) {
+	static int	last = -1;
+	int			stock = cg_animSetsStock.integer ? 1 : 0;
+
+	if ( stock != last ) {
+		if ( last != -1 ) {
+			CG_Printf( "animsets: JK2's characters %s\n", stock ? "as the rest" : "JK2's animations" );
+		}
+		last = stock;
+	}
+	if ( !stock && clientNum >= 0 && clientNum < MAX_CLIENTS && cgs.clientinfo[clientNum].stockSkeleton ) {
+		return 0;
 	}
 	return flags;
 }
@@ -6429,6 +6464,22 @@ void CG_Player( centity_t *cent ) {
 	int	torsoAnim = cent->currentState.torsoAnim;
 
 	int	flags = CG_AnimSets();
+	qboolean	rows = bg_newAnimsInUse;		// the table's rows between players
+	int	table;
+
+	// this player's parts (cg_animSetsStock), the table's rows included: put back after it is drawn
+	flags = CG_PlayerAnimSets( cent->currentState.clientNum, flags );
+	if ( bg_newAnimsInUse != (qboolean)!!( flags & ANIMSET_POSE ) ) {
+		BG_UseNewAnims( (qboolean)!!( flags & ANIMSET_POSE ) );
+	}
+	// an animation that is playing was set from the other rows (the switch was changed, or the model): set it
+	// again from these
+	table = 1 + ( flags & ANIMSET_POSE );
+	if ( cent->animTable && cent->animTable != table ) {
+		cent->pe.legs.animation = NULL;
+		cent->pe.torso.animation = NULL;
+	}
+	cent->animTable = table;
 
 	if ( cent->isATST || ( cent->currentState.eFlags & EF_DEAD ) ) {
 		// as sent
@@ -6568,6 +6619,9 @@ void CG_Player( centity_t *cent ) {
 	}
 	cent->currentState.legsAnim = legsAnim;
 	cent->currentState.torsoAnim = torsoAnim;
+	if ( bg_newAnimsInUse != rows ) {
+		BG_UseNewAnims( rows );
+	}
 }
 
 static void CG_PlayerDraw( centity_t *cent ) {

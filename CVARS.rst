@@ -866,12 +866,12 @@ Client-Side
 :Values: "0", "1"
 :Default: "0"
 :Description:
-   Whether the game minimizes when it is full screen and another window
-   takes the focus (a screen snip with Win+Shift+S, a notification, a
-   click on another screen). 0: it stays on screen. 1: it minimizes, as
-   before. Takes effect after ``vid_restart``. The Windows key pressed
-   on its own still minimizes a full-screen game; a shortcut with it
-   does not.
+   Whether a full-screen game minimizes for a Windows-key shortcut
+   (Win+Shift+S, the screen snip, and the other overlays Windows draws
+   over the game). 0: it stays on screen under the overlay. 1: it
+   minimizes, as before. Whichever the value, the game minimizes when
+   another window takes the focus (Alt+Tab, a click on the taskbar or on
+   another screen) and when the Windows key is pressed on its own.
 
 ..
 
