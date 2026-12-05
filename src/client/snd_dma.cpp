@@ -20,6 +20,62 @@
 void S_Play_f(void);
 void S_SoundList_f(void);
 static void S_Music_f(void);
+static qboolean S_BackgroundTrackPlaying( const char *intro, const char *loop );
+static void S_MusicChoiceChanged( void );
+static void S_MusicPublish( void );
+static qboolean S_MusicTrackEnded( void );
+static void S_MusicScan( const char *name );
+static void S_MusicSkipBytes( fileHandle_t f, int count );
+static void S_MusicNext_f( void );
+static void S_MusicPrev_f( void );
+static void S_MusicPause_f( void );
+static void S_MusicSeek_f( void );
+static qboolean S_MusicQueue_Make( musicSource_t source, const char *choice );
+static void S_MusicQueue_Play( qboolean bReturnWithoutStarting );
+static void S_MusicQueue_Refresh( qboolean tracks );
+static qboolean S_MusicIsPlaying( void );
+
+// the music player's state (THE MUSIC PLAYER, further down)
+#define MAX_MUSIC_QUEUE		512
+#define MAX_MUSIC_LIST		256
+#define MUSIC_PLAYLIST_CVARS	12			// s_musicPlaylist0..11, tracks with | between them
+#define MUSIC_MAX_OFFSETS	65536
+
+typedef struct {
+	char			tracks[MAX_MUSIC_QUEUE][MAX_QPATH];
+	int				order[MAX_MUSIC_QUEUE];		// the order they play in: indexes of tracks
+	int				count;
+	int				pos;						// in order
+	char			choice[MAX_QPATH];			// what it was made from
+	musicSource_t	source;
+	qboolean		active;						// the music is this queue's
+	qboolean		ended;						// it played to its end (repeat off)
+} musicQueue_t;
+
+static musicQueue_t	mq;
+static qboolean		musicPaused;
+
+static struct {
+	char	label[64];
+	char	track[MAX_QPATH];
+} musicList[MAX_MUSIC_LIST];					// the list "music" of the settings file
+static int			musicListCount;
+
+static struct {
+	char	name[MAX_QPATH];					// the file this is about
+	float	seconds;							// its length, 0 if unknown
+	int		sampleRate, samplesPerFrame;		// an MP3's
+	int		numFrames, step;					// offsets has every step-th frame
+	int		offsets[MUSIC_MAX_OFFSETS];
+} musicInfo;
+
+static char			sMusicPlayingName[MAX_QPATH];	// the file that plays
+static int			sMusicSeekBytes;				// a seek: the next start of an MP3 begins this far in,
+static int			sMusicSeekSamples;				// of a WAV at this sample,
+static float		sMusicBaseSeconds;				// and this is that place in seconds (an MP3 counts from there)
+static int			sMusicToastTime;				// when the track last changed in a match, for the note
+static char			sMusicToastTitle[64];
+static qboolean		sMusicToastPending;				// the note waits for the match to show
 
 void S_Update_();
 void S_StopAllSounds(void);
@@ -141,6 +197,11 @@ cvar_t		*s_separation;
 cvar_t		*s_doppler;
 cvar_t		*s_s_language;
 cvar_t		*s_muteWhenMinimized;
+static cvar_t	*s_menuMusic;		// the player's choice of music (S_StartMusicFor)
+static cvar_t	*s_matchMusic;
+static cvar_t	*s_musicShuffle;		// the music player (THE MUSIC PLAYER)
+static cvar_t	*s_musicRepeat;
+static cvar_t	*s_musicPlaylist[12];
 cvar_t		*s_muteWhenUnfocused;
 
 static loopSound_t		loopSounds[MAX_GENTITIES];
@@ -308,6 +369,22 @@ void S_Init( void )
 	s_s_language = Cvar_Get("s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART | CVAR_GLOBAL);
 	s_muteWhenUnfocused = Cvar_Get("s_muteWhenUnfocused", "1", CVAR_ARCHIVE | CVAR_GLOBAL);
 	s_muteWhenMinimized = Cvar_Get("s_muteWhenMinimized", "1", CVAR_ARCHIVE | CVAR_GLOBAL);
+	s_menuMusic = Cvar_Get("s_menuMusic", "", CVAR_ARCHIVE | CVAR_GLOBAL);
+	s_matchMusic = Cvar_Get("s_matchMusic", "", CVAR_ARCHIVE | CVAR_GLOBAL);
+	s_menuMusic->modified = qfalse;		// changes from here on (S_MusicChoiceChanged)
+	s_matchMusic->modified = qfalse;
+	s_musicShuffle = Cvar_Get("s_musicShuffle", "0", CVAR_ARCHIVE | CVAR_GLOBAL);
+	s_musicRepeat = Cvar_Get("s_musicRepeat", "1", CVAR_ARCHIVE | CVAR_GLOBAL);
+	s_musicShuffle->modified = qfalse;
+	for (i = 0; i < 12; i++) {
+		s_musicPlaylist[i] = Cvar_Get(va("s_musicPlaylist%i", i), "", CVAR_ARCHIVE | CVAR_GLOBAL);
+		s_musicPlaylist[i]->modified = qfalse;
+	}
+	Cvar_Get("s_musicTitle", "", CVAR_ROM);
+	Cvar_Get("s_musicTime", "0", CVAR_ROM);
+	Cvar_Get("s_musicLength", "0", CVAR_ROM);
+	Cvar_Get("s_musicState", "0", CVAR_ROM);
+	Cvar_Get("s_musicQueue", "0", CVAR_ROM);
 
 	s_lastMuteModCount = -1;
 
@@ -322,6 +399,10 @@ void S_Init( void )
 
 	Cmd_AddCommand("play", S_Play_f);
 	Cmd_AddCommand("music", S_Music_f);
+	Cmd_AddCommand("musicnext", S_MusicNext_f);
+	Cmd_AddCommand("musicprev", S_MusicPrev_f);
+	Cmd_AddCommand("musicpause", S_MusicPause_f);
+	Cmd_AddCommand("musicseek", S_MusicSeek_f);
 	Cmd_AddCommand("soundlist", S_SoundList_f);
 	Cmd_AddCommand("soundinfo", S_SoundInfo_f);
 	Cmd_AddCommand("soundstop", S_StopAllSounds);
@@ -2257,6 +2338,8 @@ void S_Update( void ) {
 	}
 
 	S_CheckMuteWhenMinimized();
+	S_MusicChoiceChanged();
+	S_MusicPublish();
 
 #ifdef USE_OPENAL
 	if (s_UseOpenAL)
@@ -2965,14 +3048,112 @@ static void S_Music_f( void ) {
 	int		c;
 
 	c = Cmd_Argc();
-
-	if ( c == 2 ) {
-		S_StartBackgroundTrack( Cmd_Argv(1), Cmd_Argv(1), qfalse );
-	} else if ( c == 3 ) {
-		S_StartBackgroundTrack( Cmd_Argv(1), Cmd_Argv(2), qfalse );
-	} else {
+	if ( c != 2 && c != 3 ) {
 		Com_Printf ("music <musicfile> [loopfile]\n");
 		return;
+	}
+	// out of a game it is the menus' music (their scripts run this command), which the player's
+	// choice replaces; in a game it plays what was asked
+	if ( cls.state != CA_ACTIVE ) {
+		S_StartMusicFor( MUSIC_MENU, Cmd_Argv(1), Cmd_Argv(c - 1), qfalse );
+	} else if ( !S_BackgroundTrackPlaying( Cmd_Argv(1), Cmd_Argv(c - 1) ) ) {
+		S_StartBackgroundTrack( Cmd_Argv(1), Cmd_Argv(c - 1), qfalse );
+	}
+}
+
+/*
+The player's choice of music (Settings, Audio). s_menuMusic plays in the menus instead of the
+menu's own music, s_matchMusic in a match instead of the map's; empty, the menu's or the map's own.
+A value is a track as the music command takes it (music/kejim_post/impbaseb_explore), the player's
+own files are in music/custom/ (FS_OwnMusic). The duel's music still plays for a private duel.
+What the menus and the game asked for is kept, so that a change of the choice (or back to none)
+plays the right music at once.
+*/
+static char		sAskedIntro[2][MAX_QPATH], sAskedLoop[2][MAX_QPATH];	// by source
+
+static const char *S_MusicChoice( musicSource_t source ) {
+	const cvar_t *cv = source == MUSIC_MENU ? s_menuMusic : s_matchMusic;
+
+	return cv && cv->string[0] ? cv->string : NULL;
+}
+
+void S_StartMusicFor( musicSource_t source, const char *intro, const char *loop, qboolean bReturnWithoutStarting ) {
+	const char	*choice = S_MusicChoice( source );
+
+	if ( !intro ) {
+		intro = "";
+	}
+	if ( !loop || !loop[0] ) {
+		loop = intro;
+	}
+	if ( intro != sAskedIntro[source] ) {
+		Q_strncpyz( sAskedIntro[source], intro, sizeof( sAskedIntro[source] ) );
+		Q_strncpyz( sAskedLoop[source], loop, sizeof( sAskedLoop[source] ) );
+	}
+	// the menus' choice plays in every menu; the matches' replaces the map's music, not the duel's.
+	// It is a queue of the music player: one track, or the tracks of a playlist
+	if ( choice && ( source == MUSIC_MENU || ( sAskedIntro[source][0]
+		&& Q_stricmpn( sAskedIntro[source], "music/mp/duel", 13 ) ) ) ) {
+		if ( mq.active && mq.source == source && !Q_stricmp( mq.choice, choice ) ) {
+			// the same choice goes on: menus ask each time they open, a map again after a duel
+			if ( source == MUSIC_MENU && ( S_MusicIsPlaying() || mq.ended ) ) {
+				return;
+			}
+			S_MusicQueue_Play( bReturnWithoutStarting );
+			return;
+		}
+		if ( S_MusicQueue_Make( source, choice ) ) {
+			S_MusicQueue_Play( bReturnWithoutStarting );
+			return;
+		}
+	}
+	mq.active = qfalse;					// nothing chosen (or nothing in it): the menu's or the map's own
+	intro = sAskedIntro[source];
+	loop = sAskedLoop[source];
+	// the track that is playing already goes on: menus start their music each time they open, and
+	// coming back to the main menu from another page started its music again from the beginning
+	if ( source == MUSIC_MENU && intro[0] && S_BackgroundTrackPlaying( intro, loop ) ) {
+		return;
+	}
+	musicPaused = qfalse;
+	if ( !intro[0] ) {			// none: silence (nothing was asked, and no choice)
+		S_StopBackgroundTrack();
+		return;
+	}
+	S_StartBackgroundTrack( intro, loop, bReturnWithoutStarting );
+}
+
+// a new choice plays at once where it applies: in the menus out of a game, in a match in one
+static void S_MusicChoiceChanged( void ) {
+	if ( s_menuMusic->modified ) {
+		s_menuMusic->modified = qfalse;
+		if ( cls.state != CA_ACTIVE ) {
+			S_StartMusicFor( MUSIC_MENU, sAskedIntro[MUSIC_MENU], sAskedLoop[MUSIC_MENU], qfalse );
+		}
+	}
+	if ( s_matchMusic->modified ) {
+		s_matchMusic->modified = qfalse;
+		if ( cls.state == CA_ACTIVE ) {
+			S_StartMusicFor( MUSIC_MATCH, sAskedIntro[MUSIC_MATCH], sAskedLoop[MUSIC_MATCH], qfalse );
+		}
+	}
+	if ( s_musicShuffle->modified ) {
+		s_musicShuffle->modified = qfalse;
+		S_MusicQueue_Refresh( qfalse );
+	}
+	{
+		int			i;
+		qboolean	edited = qfalse;
+
+		for ( i = 0; i < 12; i++ ) {
+			if ( s_musicPlaylist[i]->modified ) {
+				s_musicPlaylist[i]->modified = qfalse;
+				edited = qtrue;
+			}
+		}
+		if ( edited && !Q_stricmp( mq.choice, "*playlist" ) ) {
+			S_MusicQueue_Refresh( qtrue );
+		}
 	}
 }
 
@@ -3172,6 +3353,15 @@ static void S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, const char *
 													//	if COM_DefaultExtension didn't have room to add it on.
 	COM_DefaultExtension( name, sizeof( name ), ".wav" );
 
+	// the music player: what plays, its length and frames (not anew for a seek in it), a seek's place
+	Q_strncpyz( sMusicPlayingName, name, sizeof( sMusicPlayingName ) );
+	if ( !sMusicSeekBytes && !sMusicSeekSamples ) {
+		sMusicBaseSeconds = 0;
+		if ( intro[0] ) {
+			S_MusicScan( name );
+		}
+	}
+
 	// close the background track, but DON'T reset s_rawend (or remaining music bits that haven't been output yet will be cut off)
 	//
 #if 0
@@ -3206,6 +3396,11 @@ static void S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, const char *
 		{
 			Com_Printf( S_COLOR_RED"Couldn't open music file %s\n", name );
 			return;
+		}
+
+		if ( sMusicSeekBytes > 0 && sMusicSeekBytes < iMP3Filelen ) {	// a seek: the stream begins at that frame
+			S_MusicSkipBytes( pMusicInfo->s_backgroundFile, sMusicSeekBytes );
+			iMP3Filelen -= sMusicSeekBytes;
 		}
 
 		MP3MusicStream_Reset( pMusicInfo );
@@ -3321,6 +3516,16 @@ static void S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, const char *
 
 		pMusicInfo->s_backgroundSamples = pMusicInfo->s_backgroundInfo.samples;
 
+		// the music player: a WAV's length, and a seek's place in it
+		if ( pMusicInfo->s_backgroundInfo.rate > 0 && !Q_stricmp( musicInfo.name, name ) ) {
+			musicInfo.seconds = (float)pMusicInfo->s_backgroundInfo.samples / pMusicInfo->s_backgroundInfo.rate;
+		}
+		if ( sMusicSeekSamples > 0 && sMusicSeekSamples < pMusicInfo->s_backgroundInfo.samples ) {
+			S_MusicSkipBytes( pMusicInfo->s_backgroundFile,
+				sMusicSeekSamples * pMusicInfo->s_backgroundInfo.width * pMusicInfo->s_backgroundInfo.channels );
+			pMusicInfo->s_backgroundSamples -= sMusicSeekSamples;
+		}
+
 	}
 }
 
@@ -3380,6 +3585,13 @@ void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bRetu
 		Com_Printf( S_COLOR_RED "ERROR: Unable to find music file:\n( %s )\n", sName );
 		S_StopBackgroundTrack();
 	}
+}
+
+// these are the tracks of the background music, and it is playing
+static qboolean S_BackgroundTrackPlaying( const char *intro, const char *loop )
+{
+	return (qboolean)( tMusic_Info[eBGRNDTRACK_SLOW].s_backgroundFile && !Q_stricmp( gsIntroMusic, intro )
+		&& !Q_stricmp( gsLoopMusic, loop ) );
 }
 
 void S_StopBackgroundTrack( void )
@@ -3518,6 +3730,10 @@ static qboolean S_UpdateBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
 			//	or if it's a dynamic music specifier (which can't literally exist), in which case it should set
 			//	a return flag then exit...
 			//
+			if ( S_MusicTrackEnded() ) {	// the music player went on to its next track, or stopped
+				return qfalse;
+			}
+
 			char sTestName[MAX_QPATH*2];// *2 so COM_DefaultExtension doesn't do an ERR_DROP if there was no space
 										//	for an extension, since this is a "soft" test
 			Q_strncpyz( sTestName, sMusic_BackgroundLoop, sizeof(sTestName));
@@ -3551,12 +3767,517 @@ static qboolean S_UpdateBackgroundTrack_Actual( MusicInfo_t *pMusicInfo )
 
 static void S_UpdateBackgroundTrack( void )
 {
+	if ( musicPaused ) {				// the music player: nothing more is read while it is paused
+		return;
+	}
+
 	qboolean bNewTrackDesired = S_UpdateBackgroundTrack_Actual(&tMusic_Info[eBGRNDTRACK_SLOW]);
 
 	if (bNewTrackDesired)
 	{
 		S_StartBackgroundTrack( sMusic_BackgroundLoop, sMusic_BackgroundLoop, qfalse );
 	}
+}
+
+
+/*
+===============================================================================
+
+THE MUSIC PLAYER
+
+The player's choice of music (s_menuMusic, s_matchMusic) is one track or several: "*playlist" (My
+Playlist: the tracks of s_musicPlaylist0.., which the menus edit), "*jk2" (every track of the list
+"music" of ui/jk2mv/settings.txt) or "*own" (the files of music/custom/). They play one after the
+other, in a shuffled order with s_musicShuffle; at the end s_musicRepeat decides: 0 it stops, 1 it
+starts again, 2 the same track again and again. musicnext, musicprev, musicpause and musicseek
+<seconds> are commands (the menus' buttons, keys in a match); what plays is told in cvars the
+menus read (s_musicTitle, s_musicTime, s_musicLength, s_musicState, s_musicQueue). Music that is no
+choice (a menu's or a map's own) loops as it always did; it can be paused and sought in.
+
+A track's length and where its frames begin are read from the file as it starts (an MP3 says
+neither at its beginning), so that the menus can show the length and a seek can start the decoder
+at a frame.
+===============================================================================
+*/
+// the length of an MPEG audio layer III frame from its header, 0 if it is none
+static int S_MP3FrameLength( const byte *h, int *rate, int *samples ) {
+	static const int	rates[4][3] = { { 11025, 12000, 8000 }, { 0, 0, 0 }, { 22050, 24000, 16000 }, { 44100, 48000, 32000 } };
+	static const int	bitrates1[16] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0 };
+	static const int	bitrates2[16] = { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 };
+	int					version, layer, bitrate, r;
+
+	if ( h[0] != 0xff || ( h[1] & 0xe0 ) != 0xe0 ) {
+		return 0;
+	}
+	version = ( h[1] >> 3 ) & 3;		// 3: MPEG 1, 2: MPEG 2, 0: MPEG 2.5
+	layer = ( h[1] >> 1 ) & 3;			// 1: layer III
+	if ( version == 1 || layer != 1 || ( ( h[2] >> 2 ) & 3 ) == 3 ) {
+		return 0;
+	}
+	bitrate = ( version == 3 ? bitrates1 : bitrates2 )[h[2] >> 4];
+	r = rates[version][( h[2] >> 2 ) & 3];
+	if ( !bitrate ) {
+		return 0;
+	}
+	*rate = r;
+	*samples = version == 3 ? 1152 : 576;
+	return ( version == 3 ? 144 : 72 ) * bitrate * 1000 / r + ( ( h[2] >> 1 ) & 1 );
+}
+
+// a track's length and its frames, as it starts
+static void S_MusicScan( const char *name ) {
+	byte	*data = NULL;
+	int		len, pos, start, pass, frames = 0, junk;
+
+	if ( !Q_stricmp( name, musicInfo.name ) ) {
+		return;
+	}
+	Q_strncpyz( musicInfo.name, name, sizeof( musicInfo.name ) );
+	musicInfo.seconds = 0;
+	musicInfo.numFrames = 0;
+	musicInfo.step = 1;
+	len = (int)strlen( name );
+	if ( len < 4 || Q_stricmp( name + len - 4, ".mp3" ) ) {
+		return;							// a WAV says its length itself (S_StartBackgroundTrack_Actual)
+	}
+	len = FS_ReadFile( name, (void **)&data );
+	if ( len <= 4 || !data ) {
+		return;
+	}
+	start = 0;
+	if ( len > 10 && !memcmp( data, "ID3", 3 ) ) {		// a tag before the sound
+		start = 10 + ( ( data[6] & 0x7f ) << 21 | ( data[7] & 0x7f ) << 14 | ( data[8] & 0x7f ) << 7 | ( data[9] & 0x7f ) );
+		if ( data[5] & 0x10 ) {
+			start += 10;
+		}
+	}
+	for ( pass = 0; pass < 2; pass++ ) {				// count the frames, then note where they begin
+		int n = 0;
+
+		if ( pass ) {
+			musicInfo.numFrames = frames;
+			musicInfo.step = frames / MUSIC_MAX_OFFSETS + 1;
+		}
+		for ( pos = start, junk = 0; pos + 4 <= len; ) {
+			int rate, samples, length = S_MP3FrameLength( data + pos, &rate, &samples );
+
+			if ( !length ) {
+				if ( ++junk > 65536 ) {
+					break;
+				}
+				pos++;
+				continue;
+			}
+			if ( pass && !( n % musicInfo.step ) ) {
+				musicInfo.offsets[n / musicInfo.step] = pos;
+			}
+			if ( !n ) {
+				musicInfo.sampleRate = rate;
+				musicInfo.samplesPerFrame = samples;
+			}
+			n++;
+			pos += length;
+		}
+		frames = n;
+	}
+	FS_FreeFile( data );
+	if ( frames && musicInfo.sampleRate ) {
+		musicInfo.seconds = (float)frames * musicInfo.samplesPerFrame / musicInfo.sampleRate;
+	}
+}
+
+// a seek reads up to its place: files in packages cannot jump there
+static void S_MusicSkipBytes( fileHandle_t f, int count ) {
+	byte	dump[4096];
+
+	while ( count > 0 ) {
+		int n = count > (int)sizeof( dump ) ? (int)sizeof( dump ) : count;
+
+		if ( FS_Read( dump, n, f ) != n ) {
+			break;
+		}
+		count -= n;
+	}
+}
+
+static qboolean S_MusicIsPlaying( void ) {
+	return (qboolean)( tMusic_Info[eBGRNDTRACK_SLOW].s_backgroundFile != 0 );
+}
+
+// how far in the track that plays is, in seconds
+static float S_MusicElapsed( void ) {
+	const MusicInfo_t *m = &tMusic_Info[eBGRNDTRACK_SLOW];
+
+	if ( !m->s_backgroundFile || !m->s_backgroundInfo.rate ) {
+		return 0;
+	}
+	return sMusicBaseSeconds + (float)( m->s_backgroundInfo.samples - m->s_backgroundSamples ) / m->s_backgroundInfo.rate;
+}
+
+static float S_MusicLength( void ) {
+	return S_MusicIsPlaying() && !Q_stricmp( musicInfo.name, sMusicPlayingName ) ? musicInfo.seconds : 0;
+}
+
+static void S_MusicSeekTo( float seconds ) {
+	MusicInfo_t	*m = &tMusic_Info[eBGRNDTRACK_SLOW];
+	char		name[MAX_QPATH], loop[MAX_QPATH];
+	float		length = S_MusicLength();
+
+	if ( !m->s_backgroundFile || !sMusicPlayingName[0] ) {
+		return;
+	}
+	if ( seconds < 0 ) {
+		seconds = 0;
+	}
+	if ( length > 0 && seconds > length - 1 ) {
+		seconds = length - 1 > 0 ? length - 1 : 0;
+	}
+	Q_strncpyz( name, sMusicPlayingName, sizeof( name ) );
+	Q_strncpyz( loop, sMusic_BackgroundLoop, sizeof( loop ) );
+	sMusicSeekBytes = sMusicSeekSamples = 0;
+	sMusicBaseSeconds = 0;
+	if ( m->bIsMP3 ) {
+		if ( !Q_stricmp( musicInfo.name, name ) && musicInfo.numFrames && musicInfo.sampleRate ) {
+			// two frames early: a frame can go on from the bits of those before it
+			int frame = (int)( seconds * musicInfo.sampleRate / musicInfo.samplesPerFrame ) - 2;
+
+			if ( frame >= musicInfo.numFrames ) {
+				frame = musicInfo.numFrames - 1;
+			}
+			if ( frame > 0 ) {
+				frame -= frame % musicInfo.step;
+				sMusicSeekBytes = musicInfo.offsets[frame / musicInfo.step];
+				sMusicBaseSeconds = (float)frame * musicInfo.samplesPerFrame / musicInfo.sampleRate;
+			}
+		}
+	} else if ( m->s_backgroundInfo.rate ) {
+		sMusicSeekSamples = (int)( seconds * m->s_backgroundInfo.rate );
+	}
+	S_StartBackgroundTrack_Actual( m, name, loop );
+	sMusicSeekBytes = sMusicSeekSamples = 0;
+	s_rawend = 0;						// what was waiting to be heard is of the old place
+}
+
+// the list "music" of the settings file: the tracks of "*jk2" and every track's name
+static void S_MusicList_Load( void ) {
+	char		*data = NULL;
+	const char	*p, *token;
+	char		label[64];
+
+	musicListCount = 0;
+	if ( FS_ReadFile( "ui/jk2mv/settings.txt", (void **)&data ) <= 0 || !data ) {
+		return;
+	}
+	p = data;
+	while ( p ) {						// to "list music {"
+		token = COM_ParseExt( &p, qtrue );
+		if ( !token[0] ) {
+			p = NULL;
+			break;
+		}
+		if ( !Q_stricmp( token, "list" ) ) {
+			token = COM_ParseExt( &p, qtrue );
+			if ( !Q_stricmp( token, "music" ) ) {
+				COM_ParseExt( &p, qtrue );		// {
+				break;
+			}
+		}
+	}
+	while ( p && musicListCount < MAX_MUSIC_LIST ) {		// "label", "track", ...
+		token = COM_ParseExt( &p, qtrue );
+		if ( !token[0] || token[0] == '}' ) {
+			break;
+		}
+		if ( !strcmp( token, "," ) ) {
+			continue;
+		}
+		Q_strncpyz( label, token, sizeof( label ) );
+		do {
+			token = COM_ParseExt( &p, qtrue );
+		} while ( !strcmp( token, "," ) );
+		if ( !token[0] || token[0] == '}' ) {
+			break;
+		}
+		Q_strncpyz( musicList[musicListCount].label, label, sizeof( musicList[0].label ) );
+		Q_strncpyz( musicList[musicListCount].track, token, sizeof( musicList[0].track ) );
+		musicListCount++;
+	}
+	FS_FreeFile( data );
+}
+
+// a track's name for the player: the list's, else the file's without its folder and extension
+static void S_MusicTitle( const char *track, char *title, int size ) {
+	char		name[MAX_QPATH];
+	const char	*slash;
+	int			i;
+
+	COM_StripExtension( track, name, sizeof( name ) );
+	for ( i = 0; i < musicListCount; i++ ) {
+		if ( !Q_stricmp( musicList[i].track, name ) ) {
+			Q_strncpyz( title, musicList[i].label, size );
+			return;
+		}
+	}
+	slash = strrchr( name, '/' );
+	Q_strncpyz( title, slash ? slash + 1 : name, size );
+}
+
+static void S_MusicQueue_Add( const char *track ) {
+	if ( mq.count < MAX_MUSIC_QUEUE && track[0] ) {
+		Q_strncpyz( mq.tracks[mq.count++], track, sizeof( mq.tracks[0] ) );
+	}
+}
+
+// the order the tracks play in; with shuffle a new one each time, the track given first
+static void S_MusicQueue_Order( const char *first ) {
+	int i;
+
+	for ( i = 0; i < mq.count; i++ ) {
+		mq.order[i] = i;
+	}
+	if ( s_musicShuffle->integer ) {
+		for ( i = mq.count - 1; i > 0; i-- ) {
+			int j = rand() % ( i + 1 ), t = mq.order[i];
+
+			mq.order[i] = mq.order[j];
+			mq.order[j] = t;
+		}
+	}
+	mq.pos = 0;
+	if ( first && first[0] ) {
+		for ( i = 0; i < mq.count; i++ ) {
+			if ( !Q_stricmp( mq.tracks[mq.order[i]], first ) ) {
+				if ( s_musicShuffle->integer ) {		// shuffled: it is the first, the others follow
+					int t = mq.order[0];
+
+					mq.order[0] = mq.order[i];
+					mq.order[i] = t;
+				} else {
+					mq.pos = i;
+				}
+				return;
+			}
+		}
+		mq.pos = -1;					// it is not among them: the next track is the first
+	}
+}
+
+// the tracks of a choice; qfalse if there are none
+static qboolean S_MusicQueue_Make( musicSource_t source, const char *choice ) {
+	int i;
+
+	mq.count = 0;
+	mq.ended = qfalse;
+	mq.source = source;
+	Q_strncpyz( mq.choice, choice, sizeof( mq.choice ) );
+	S_MusicList_Load();
+	if ( !Q_stricmp( choice, "*jk2" ) ) {
+		for ( i = 0; i < musicListCount; i++ ) {
+			S_MusicQueue_Add( musicList[i].track );
+		}
+	} else if ( !Q_stricmp( choice, "*own" ) ) {
+		static const char	*extensions[2] = { "mp3", "wav" };
+		int					e;
+
+		for ( e = 0; e < 2; e++ ) {
+			int		n;
+			const char	**files = FS_ListFiles( "music/custom", extensions[e], &n );
+
+			for ( i = 0; i < n; i++ ) {
+				S_MusicQueue_Add( va( "music/custom/%s", files[i] ) );
+			}
+			FS_FreeFileList( files );
+		}
+	} else if ( !Q_stricmp( choice, "*playlist" ) ) {
+		for ( i = 0; i < MUSIC_PLAYLIST_CVARS; i++ ) {
+			char	chunk[1024], *track, *bar;
+
+			Cvar_VariableStringBuffer( va( "s_musicPlaylist%i", i ), chunk, sizeof( chunk ) );
+			for ( track = chunk; track && track[0]; track = bar ) {
+				bar = strchr( track, '|' );
+				if ( bar ) {
+					*bar++ = 0;
+				}
+				S_MusicQueue_Add( track );
+			}
+		}
+	} else if ( choice[0] != '*' ) {
+		S_MusicQueue_Add( choice );
+	}
+	S_MusicQueue_Order( NULL );
+	return (qboolean)( mq.count > 0 );
+}
+
+// plays the queue's track, or the next that can be played
+static void S_MusicQueue_Play( qboolean bReturnWithoutStarting ) {
+	int tries;
+
+	mq.active = qtrue;
+	mq.ended = qfalse;
+	musicPaused = qfalse;
+	for ( tries = 0; tries < mq.count; tries++ ) {
+		const char *track;
+
+		if ( mq.pos < 0 || mq.pos >= mq.count ) {
+			mq.pos = 0;
+		}
+		track = mq.tracks[mq.order[mq.pos]];
+		S_StartBackgroundTrack( track, track, bReturnWithoutStarting );
+		if ( bReturnWithoutStarting || S_MusicIsPlaying() ) {
+			return;
+		}
+		mq.pos++;						// a file that has gone
+	}
+}
+
+// the track that plays reached its end: qtrue if the queue went on (or stopped), qfalse to loop it
+static qboolean S_MusicTrackEnded( void ) {
+	if ( !mq.active ) {
+		return qfalse;
+	}
+	if ( s_musicRepeat->integer != 2 ) {
+		mq.pos++;
+		if ( mq.pos >= mq.count ) {
+			if ( !s_musicRepeat->integer ) {		// the end
+				mq.ended = qtrue;
+				mq.pos = 0;
+				S_StopBackgroundTrack();
+				return qtrue;
+			}
+			S_MusicQueue_Order( NULL );
+		}
+	}
+	S_MusicQueue_Play( qfalse );
+	return qtrue;
+}
+
+// the queue's tracks or their order changed (the playlist was edited, shuffle went on or off): what
+// plays goes on, and the queue goes on from it
+static void S_MusicQueue_Refresh( qboolean tracks ) {
+	char current[MAX_QPATH];
+
+	if ( !mq.active ) {
+		return;
+	}
+	Q_strncpyz( current, mq.pos >= 0 && mq.pos < mq.count ? mq.tracks[mq.order[mq.pos]] : "", sizeof( current ) );
+	if ( tracks ) {
+		char		choice[MAX_QPATH];
+		qboolean	ended = mq.ended;
+
+		Q_strncpyz( choice, mq.choice, sizeof( choice ) );
+		if ( !S_MusicQueue_Make( mq.source, choice ) ) {
+			return;						// emptied: what plays ends, then the menu's or the map's own
+		}
+		mq.ended = ended;
+	}
+	S_MusicQueue_Order( current );
+}
+
+static void S_MusicNext_f( void ) {
+	if ( !mq.active ) {
+		return;
+	}
+	mq.pos++;
+	if ( mq.pos >= mq.count ) {
+		S_MusicQueue_Order( NULL );
+	}
+	S_MusicQueue_Play( qfalse );
+}
+
+// the beginning of this track, or from its first seconds the track before
+static void S_MusicPrev_f( void ) {
+	if ( !mq.active || mq.count < 2 || S_MusicElapsed() > 3.0f ) {
+		if ( mq.active && mq.ended ) {
+			S_MusicQueue_Play( qfalse );
+		} else {
+			S_MusicSeekTo( 0 );
+		}
+		musicPaused = qfalse;
+		return;
+	}
+	mq.pos = ( mq.pos + mq.count - 1 ) % mq.count;
+	S_MusicQueue_Play( qfalse );
+}
+
+static void S_MusicPause_f( void ) {
+	if ( mq.active && mq.ended ) {		// played to the end: from the beginning
+		S_MusicQueue_Play( qfalse );
+		return;
+	}
+	if ( !S_MusicIsPlaying() ) {
+		// nothing plays: what would here, the player's choice or what the menu or the map last asked for
+		musicSource_t source = cls.state == CA_ACTIVE ? MUSIC_MATCH : MUSIC_MENU;
+
+		S_StartMusicFor( source, sAskedIntro[source], sAskedLoop[source], qfalse );
+		return;
+	}
+	musicPaused = (qboolean)!musicPaused;
+	if ( musicPaused ) {
+		s_rawend = 0;					// silence at once
+	}
+}
+
+static void S_MusicSeek_f( void ) {
+	if ( Cmd_Argc() != 2 ) {
+		Com_Printf( "musicseek <seconds>\n" );
+		return;
+	}
+	S_MusicSeekTo( atof( Cmd_Argv( 1 ) ) );
+}
+
+// what plays, for the menus (cvars) and for the note in a match
+static void S_MusicPublish( void ) {
+	static char	lastName[MAX_QPATH];
+	static int	lastTime = -1, lastLength = -1, lastState = -1, lastQueue = -1;
+	const char	*name = S_MusicIsPlaying() ? sMusicPlayingName : "";
+	int			time = (int)S_MusicElapsed(), length = (int)( S_MusicLength() + 0.5f );
+	int			state = !S_MusicIsPlaying() ? 0 : musicPaused ? 2 : 1;
+	int			queue = mq.active ? mq.count : 0;
+
+	if ( Q_stricmp( name, lastName ) ) {
+		char title[64];
+
+		Q_strncpyz( lastName, name, sizeof( lastName ) );
+		title[0] = 0;
+		if ( name[0] ) {
+			if ( !musicListCount ) {
+				S_MusicList_Load();
+			}
+			S_MusicTitle( name, title, sizeof( title ) );
+			if ( mq.active && cls.state >= CA_CONNECTED ) {
+				Q_strncpyz( sMusicToastTitle, title, sizeof( sMusicToastTitle ) );
+				sMusicToastPending = qtrue;
+			}
+		}
+		Cvar_Set( "s_musicTitle", title );
+	}
+	if ( time != lastTime ) {
+		Cvar_Set( "s_musicTime", va( "%i", lastTime = time ) );
+	}
+	if ( length != lastLength ) {
+		Cvar_Set( "s_musicLength", va( "%i", lastLength = length ) );
+	}
+	if ( state != lastState ) {
+		Cvar_Set( "s_musicState", va( "%i", lastState = state ) );
+	}
+	if ( queue != lastQueue ) {
+		Cvar_Set( "s_musicQueue", va( "%i", lastQueue = queue ) );
+	}
+}
+
+// the note in a match when the player's music goes to another track: its name, and how long ago
+// that was (qfalse: nothing to show)
+qboolean S_MusicNowPlaying( char *title, int size, int *msec ) {
+	if ( sMusicToastPending ) {			// from when the match shows
+		sMusicToastPending = qfalse;
+		sMusicToastTime = cls.realtime;
+	}
+	if ( !sMusicToastTime || !sMusicToastTitle[0] || !mq.active ) {
+		return qfalse;
+	}
+	Q_strncpyz( title, sMusicToastTitle, size );
+	*msec = cls.realtime - sMusicToastTime;
+	return qtrue;
 }
 
 

@@ -10,7 +10,7 @@
 //
 // Reports go to jk2bonsai's report relay (BONSAI_REPORT_URL, set at build time; a small web service),
 // which holds the GitHub token and opens a public issue. So before anything leaves, the report is
-// scrubbed here: the player's name, the account name, the game's and home folders, addresses,
+// scrubbed here: the player's name (and those of the saved profiles), the account name, the game's and home folders, addresses,
 // e-mail, chat lines and anything about rcon or passwords are taken out (the relay does it again).
 // A crash report holds the exception, the call stack, the modules' names and the end of the
 // console; an error report the error and the end of the console; a bug report the player's words
@@ -240,7 +240,7 @@ like addresses), so the caller marks them.
 ==================
 */
 static void CL_Report_Scrub( std::string &s, qboolean versions ) {
-	char	name[MAX_NAME_LENGTH];
+	char	name[64];					// (a name with its colour codes is up to 35 long)
 
 #ifdef _WIN32
 	char	program[MAX_OSPATH];
@@ -260,14 +260,21 @@ static void CL_Report_Scrub( std::string &s, qboolean versions ) {
 	CL_Report_ReplaceFolder( s, Sys_Cwd(), "<game>" );
 	CL_Report_ScrubUserFolders( s );
 
-	// the player's name, with and without its colours, and the account's
-	Q_strncpyz( name, Cvar_VariableString( "name" ), sizeof( name ) );
-	if ( strlen( name ) >= 3 ) {
-		CL_Report_ReplaceAll( s, name, "<player>" );
-	}
-	Q_CleanStr( name, qfalse );
-	if ( strlen( name ) >= 3 ) {
-		CL_Report_ReplaceAll( s, name, "<player>" );
+	// the player's name, with and without its colours, those of the saved profiles (ui_profile0 to
+	// 15: lines of keys, the name in n) the same way, and the account's
+	for ( int i = -1; i < 16; i++ ) {
+		if ( i < 0 ) {
+			Q_strncpyz( name, Cvar_VariableString( "name" ), sizeof( name ) );
+		} else {
+			Q_strncpyz( name, Info_ValueForKey( Cvar_VariableString( va( "ui_profile%i", i ) ), "n" ), sizeof( name ) );
+		}
+		if ( strlen( name ) >= 3 ) {
+			CL_Report_ReplaceAll( s, name, "<player>" );
+		}
+		Q_CleanStr( name, qfalse );
+		if ( strlen( name ) >= 3 ) {
+			CL_Report_ReplaceAll( s, name, "<player>" );
+		}
 	}
 	if ( strlen( Cvar_VariableString( "username" ) ) >= 3 ) {
 		CL_Report_ReplaceAll( s, Cvar_VariableString( "username" ), "<user>" );

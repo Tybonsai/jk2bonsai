@@ -29,6 +29,11 @@ set(MVUISOURCES
 	"${SRCDir}/ui/ui_multiversion.c"
 	"${SRCDir}/ui/ui_charcreator.c"
 	"${SRCDir}/ui/ui_charselect.c"
+	"${SRCDir}/ui/ui_music.c"
+	"${SRCDir}/ui/ui_killtracker.c"
+	"${SRCDir}/ui/ui_colour.c"
+	"${SRCDir}/ui/ui_nameedit.c"
+	"${SRCDir}/ui/ui_profiles.c"
 
 	"${SRCDir}/game/bg_misc.c"
 	"${SRCDir}/game/bg_weapons.c"

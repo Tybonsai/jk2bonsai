@@ -1305,6 +1305,19 @@ static pack_t *FS_OverrideCgamePack( const char *filename ) {
 	return NULL;
 }
 
+/*
+The player's own music: MP3 and WAV files in music/custom/ of a game folder (Settings, Audio picks
+them for the menus or the matches). A pure server allows only its own packages, but music changes
+nothing in a game and is heard by this player alone, so these are read from the folder there too,
+and reading them does not make the client unpure.
+*/
+static qboolean FS_OwnMusic( const char *filename ) {
+	int l = (int)strlen( filename );
+
+	return (qboolean)( !Q_stricmpn( filename, "music/custom/", 13 ) && l > 17 && !strstr( filename, ".." )
+		&& ( !Q_stricmp( filename + l - 4, ".mp3" ) || !Q_stricmp( filename + l - 4, ".wav" ) ) );
+}
+
 int FS_FOpenFileReadHash(const char *filename, fileHandle_t *file, qboolean uniqueFILE, unsigned long *filehash, module_t module, qboolean skipJKA) {
 	pack_t			*onlyPack = NULL;
 	bool			isLocalConfig;
@@ -1517,7 +1530,7 @@ int FS_FOpenFileReadHash(const char *filename, fileHandle_t *file, qboolean uniq
       //   this test can make the search fail although the file is in the directory
       // I had the problem on https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=8
       // turned out I used FS_FileExists instead
-			if ( fs_numServerPaks ) {
+			if ( fs_numServerPaks && !FS_OwnMusic( filename ) ) {
 
 				if ( Q_stricmp( filename + l - 4, ".cfg" )		// for config files
 					&& Q_stricmp( filename + l - 4, ".fcf" )	// force configuration files
@@ -1542,7 +1555,8 @@ int FS_FOpenFileReadHash(const char *filename, fileHandle_t *file, qboolean uniq
 				&& Q_stricmp( filename + l - 5, ".menu" )	// menu files
 				&& Q_stricmp( filename + l - 5, ".game" )	// menu files
 				&& Q_stricmp( filename + l - strlen(demoExt), demoExt )	// menu files
-				&& Q_stricmp( filename + l - 4, ".dat" ) ) {	// for journal files
+				&& Q_stricmp( filename + l - 4, ".dat" )	// for journal files
+				&& !FS_OwnMusic( filename ) ) {
 				fs_fakeChkSum = qrandom();
 			}
 
@@ -2483,7 +2497,8 @@ static const char **FS_ListFilteredFiles( const char *path, const char *extensio
 
 			// don't scan directories for files if we are pure or restricted
 			if ( (fs_numServerPaks) &&
-				 (!extension || Q_stricmp(extension, "fcf")) )
+				 (!extension || Q_stricmp(extension, "fcf")) &&
+				 !( !Q_stricmp( path, "music/custom" ) && extension && ( !Q_stricmp( extension, "mp3" ) || !Q_stricmp( extension, "wav" ) ) ) )
 			{
 				//rww - allow scanning for fcf files outside of pak even if pure
 			    continue;

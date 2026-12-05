@@ -377,6 +377,38 @@ Client-Side
 
 ..
 
+:Name: cl_killTracker
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   | 0: Off
+   | 1: The kill tracker keeps your kills, deaths and duels won and lost
+     against every other player, by the other player's name, from one
+     session to the next (``base/killtracker.dat`` in the home folder).
+
+   It reads what every server sends every client (who was killed by
+   whom, and your own duel), so it works on any server and with any mod.
+   A duel is a private duel or any kill in the duel game type. Bots are
+   left out. ``killtracker`` prints the records in the console,
+   ``killtracker reset`` forgets them all. Settings, Game (GAME OPTIONS
+   in Jedi Knight II's own menus): Kill Tracker, and Kill Tracker
+   Records for the table (a click on a heading sorts by it). The scores
+   screen (Tab) shows beside every player your kills and deaths against
+   them (Vs You) and under the list this match's; on a server whose mod
+   draws its own scores screen the records are kept all the same. Saved
+   in the config.
+
+..
+
+:Name: cl_killTrackerBots
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: The kill tracker counts bots too, to try it out without other
+   players. Not saved.
+
+..
+
 :Name: cl_autoDemo
 :Values: "0", "1"
 :Default: "0"
@@ -830,6 +862,19 @@ Client-Side
 
 ..
 
+:Name: r_minimizeOnFocusLoss
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   Whether the game minimizes when it is full screen and another window
+   takes the focus (a screen snip with Win+Shift+S, a notification, a
+   click on another screen). 0: it stays on screen. 1: it minimizes, as
+   before. Takes effect after ``vid_restart``. The Windows key pressed
+   on its own still minimizes a full-screen game; a shortcut with it
+   does not.
+
+..
+
 :Name: r_highdpi
 :Values: "0", "1"
 :Default: "1"
@@ -864,6 +909,77 @@ Client-Side
    Adjust OpenGL texture Level of Detail bias. Useful for some low
    quality video drivers. Small negative values (eg "-0.2") can help
    with distant textures appearing blurry.
+
+..
+
+:Name: s_matchMusic
+:Values: A music track, "*playlist", "*jk2", "*own", or ""
+:Default: ""
+:Description:
+   The music in a match instead of the map's own; empty: the map's own.
+   A track as the ``music`` command takes it
+   (``music/kejim_post/impbaseb_explore``), or a file of your own: MP3
+   and WAV files in ``music/custom/`` of the game folder
+   (``base/music/custom/song.mp3``), which play on pure servers too.
+   ``*playlist``: the tracks of your playlist (``s_musicPlaylist0``),
+   ``*jk2``: every track of Jedi Knight II's, ``*own``: every file of
+   ``music/custom/``, one after the other (``s_musicShuffle``,
+   ``s_musicRepeat``). A private duel still plays the duel music.
+   Settings, Audio (GAME OPTIONS in Jedi Knight II's own menus): Match
+   Music.
+
+..
+
+:Name: s_menuMusic
+:Values: A music track, or ""
+:Default: ""
+:Description:
+   The music of the menus instead of their own; empty: the menus' own.
+   Takes the same values as ``s_matchMusic``. Settings, Audio (GAME
+   OPTIONS in Jedi Knight II's own menus): Menu Music.
+
+..
+
+:Name: s_musicPlaylist0 ... s_musicPlaylist11
+:Values: Music tracks with ``|`` between them
+:Default: ""
+:Description:
+   Your playlist (``*playlist`` in ``s_menuMusic`` and
+   ``s_matchMusic``): its tracks in the order they play, in up to twelve
+   parts so that each stays a line of the config. Settings, Audio: Edit
+   Playlist ticks the tracks.
+
+..
+
+:Name: s_musicRepeat
+:Values: "0", "1", "2"
+:Default: "1"
+:Description:
+   What the music player does at the end. 0: it stops after the last
+   track. 1: it starts again with the first. 2: it plays the same track
+   over and over.
+
+..
+
+:Name: s_musicShuffle
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   The music player goes through its tracks in a random order.
+
+..
+
+:Name: s_musicTitle, s_musicTime, s_musicLength, s_musicState, s_musicQueue
+:Values: Read only
+:Default:
+:Description:
+   What the music player plays, for the menus: the track's name, how far
+   it is and how long (seconds), 0 nothing plays / 1 playing / 2 paused,
+   and how many tracks it goes through (0: the menu's or the map's own
+   music). The commands ``musicnext``, ``musicprev``, ``musicpause``
+   and ``musicseek <seconds>`` drive it; the first three can be bound
+   to keys (Settings, Controls, Other; GAME OPTIONS in Jedi Knight II's
+   own menus).
 
 ..
 
@@ -913,9 +1029,66 @@ Client-Side
 :Values: "0" - "255"
 :Default: The player's saber colour
 :Description:
-   The three sliders of the menu's SABER COLOR pop-up. The menu writes
-   the colour they mix into the userinfo (``color2``, ``x<rrggbb>``;
-   ``color1`` becomes the nearest of JK2's six).
+   The colour in the menu's SABER COLOR pop-up, which its colour picker
+   sets (a disc of hues and sliders). The menu writes the colour into
+   the userinfo (``color2``, ``x<rrggbb>``; ``color1`` becomes the
+   nearest of JK2's six).
+
+..
+
+:Name: color1
+:Values: "<0-5>", then optionally "f<1-3>" and "n<rrggbb>..."
+:Default: "4"
+:Description:
+   JK2's saber colour, one of its six. This engine also keeps a name's
+   own colours and font here, after the digit: JK2 reads only the number
+   at the start, and every server passes the whole value on to every
+   client.
+
+   | f<1-3>: the name's font (1 Ergo, 2 A New Hope, 3 OCR-A)
+   | n<rrggbb>...: a colour for each colour code of the name (``^1`` to
+     ``^7``), in their order, up to 16
+
+   ``4f2nff8800a0c0ff`` is saber colour 4 with the name in font 2, its
+   first colour code drawn orange and its second pale blue. The menus'
+   name editor writes it, and the nearest of JK2's colours as the codes
+   of the name itself, which is what players on other engines see.
+
+..
+
+:Name: ui_profile
+:Values: "0" - "15"
+:Default: "0"
+:Description:
+   The player profile in use, one of ``ui_profile0`` to
+   ``ui_profile15``: the Profile list of the menus' player pages.
+   Setting it puts that profile's name, character and saber colour on.
+   Saved in the global config.
+
+..
+
+:Name: ui_profile0 ... ui_profile15
+:Values: A profile, as keys and values
+:Default: "" (Not set)
+:Description:
+   The saved player profiles, in a row from 0. Each is a line of keys
+   and values: ``n`` the name, ``m`` the model, ``c1`` and ``c2`` the
+   userinfo's ``color1`` and ``color2`` (the saber's colour, and the
+   name's colours and font), ``ca`` the custom character last applied.
+   While a menu shows, the profile in use takes whatever of those
+   settings changes, and the first time the settings as they are become
+   the first profile. Saved in the global config.
+
+..
+
+:Name: ui_killTrackerSort
+:Values: "1" to "5", "-1" to "-5"
+:Default: "2"
+:Description:
+   What the kill tracker's table is sorted by: 1 the opponent's name,
+   2 kills, 3 deaths, 4 kills for every death, 5 duels won. Negative:
+   the other way round than usual (names from A, numbers from the most).
+   A click on a heading of the table sets it. Saved in the config.
 
 ..
 
@@ -1229,8 +1402,9 @@ New Commands
 * ``clothphys_reload``: reads the settings files again
 * ``clothphys_defaults``: puts the piece's own settings back into the cvars
 * ``emojilist``: the emoji codes (``:name:``) that names and chat may use (``cl_emoji``)
-* ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name>``:
-  queues mouse and key input as if it came from the devices, for test scripts
+* ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text>``:
+  queues mouse and key input and typed characters as if they came from the devices,
+  for test scripts
 
 ==================
 Undocumented Cvars

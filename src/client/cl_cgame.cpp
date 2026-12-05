@@ -452,6 +452,10 @@ void CL_ConfigstringModified( void ) {
 		CL_SystemInfoChanged();
 	}
 
+	if ( index >= CS_PLAYERS && index < CS_PLAYERS + MAX_CLIENTS ) {
+		CL_Names_Changed();		// a player's name, or its colours and font
+	}
+
 	// Shader Remaps
 	if ( index == cls.cs_remaps ) {
 		CL_ShaderStateChanged();
@@ -798,7 +802,7 @@ intptr_t CL_CgameSystemCalls(intptr_t *args) {
 	case CG_S_REGISTERSOUND:
 		return S_RegisterSound( VMAS(1) );
 	case CG_S_STARTBACKGROUNDTRACK:
-		S_StartBackgroundTrack( VMAS(1), VMAS(2), (qboolean)!!args[3] );
+		S_StartMusicFor( MUSIC_MATCH, VMAS(1), VMAS(2), (qboolean)!!args[3] );
 		return 0;
 	case CG_R_LOADWORLDMAP:
 		re.LoadWorld( VMAS(1) );
@@ -1294,6 +1298,9 @@ Ghoul2 Insert End
 
 	case MVAPI_GET_VERSION:
 		return (int)VM_GetGameversion(cgvm);
+
+	case 764:	// CG_KT_GET: the kill tracker's records (cl_killtracker.cpp)
+		return CL_KillTracker_Get(args[1], args[2], VMAP(3, char, args[4]), args[4]);
 	}
 
 	if (VM_MVAPILevel(cgvm) >= 1) {

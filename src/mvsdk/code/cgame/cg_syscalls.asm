@@ -206,3 +206,4 @@ equ trap_MVAPI_Print							-714	;MVAPI_PRINT
 equ trap_R_AddRefEntityToScene2					-707	;CG_MVAPI_R_ADDREFENTITYTOSCENE2
 equ trap_MVAPI_SetVirtualScreen					-708	;CG_MVAPI_SETVIRTUALSCREEN
 equ trap_MVAPI_EnableSubmodelBypass				-713	;CG_MVAPI_ENABLE_SUBMODELBYPASS
+equ trap_KT_Get									-765	;CG_KT_GET

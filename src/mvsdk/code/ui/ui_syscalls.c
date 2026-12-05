@@ -614,6 +614,12 @@ void trap_CC_R_CapturePortrait( int x, int y, int w, int h, const char *model )
 	syscall( UI_CC_R_CAPTUREPORTRAIT, x, y, w, h, model );
 }
 
+// the kill tracker's records (the engine's cl_killtracker.cpp says what kind and index ask for)
+int trap_KT_Get( int kind, int index, char *buf, int size )
+{
+	return syscall( UI_KT_GET, kind, index, buf, size );
+}
+
 /*
 Ghoul2 Insert End
 */

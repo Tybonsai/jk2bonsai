@@ -476,6 +476,18 @@ void CL_Report_Frame( void );
 void CL_Report_Shutdown( void );
 qboolean CL_Report_Waiting( void );
 
+// cl_killtracker: kills, deaths and duels against every other player, kept by name
+void CL_KillTracker_Init( void );
+void CL_KillTracker_Gamestate( void );
+void CL_KillTracker_Snapshot( void );
+void CL_KillTracker_Frame( void );
+void CL_KillTracker_Shutdown( void );
+int CL_KillTracker_Get( int kind, int index, char *buf, int size );
+
+// cl_names: players' names in colours and a font of their own (userinfo color1), for the renderer
+void CL_Names_Changed( void );
+void CL_Names_Frame( void );
+
 //
 // cl_main
 //

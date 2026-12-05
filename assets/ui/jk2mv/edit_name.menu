@@ -1,0 +1,173 @@
+//----------------------------------------------------------------------------------------------
+//
+//  The name editor: the player's name with emoji, colours of the player's own and a font. Opened by a
+//  click on a menu's name field (ui_shared.c, Item_IsNameField). All of it but the two buttons is
+//  drawn by the menu module (ownerdraw 318, UI_NAMEEDIT in ui_nameedit.c), which also takes the keys.
+//  Done keeps the name; Cancel and Escape leave it as it was.
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"edit_name"
+		visible				0
+		fullscreen			0
+		rect				90 54 460 372
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			uiScript		nameEdit start
+		}
+
+		onESC
+		{
+			close			edit_name
+		}
+
+		// over what is behind it
+		itemDef
+		{
+			name			back
+			style			WINDOW_STYLE_FILLED
+			rect			0 0 460 372
+			backcolor		.02 .03 .10 .97
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 460 372
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			text			"Edit Name"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 440 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		220
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		// the name, the Emoji, Colour and Font buttons and what they open
+
+		itemDef
+		{
+			name			editor
+			type			ITEM_TYPE_OWNERDRAW
+			ownerdraw		318
+			rect			16 34 428 286
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			doneButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			70 330 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			doneText
+			text			@MENUS1_DONE
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			70 330 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	nameEdit done
+				close		edit_name
+			}
+
+			mouseEnter
+			{
+				show		doneButton
+			}
+
+			mouseExit
+			{
+				hide		doneButton
+			}
+		}
+
+		itemDef
+		{
+			name			cancelButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			260 330 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			cancelText
+			text			"Cancel"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			260 330 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		edit_name
+			}
+
+			mouseEnter
+			{
+				show		cancelButton
+			}
+
+			mouseExit
+			{
+				hide		cancelButton
+			}
+		}
+	}
+}

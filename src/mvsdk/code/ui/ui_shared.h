@@ -199,6 +199,7 @@ typedef struct multiDef_s {
 	float cvarValue[MAX_MULTI_CVARS];
 	int count;
 	qboolean strDef;
+	struct dropDef_s *drop;		// a dropdown list: more values after these (ui_shared.c, "Dropdown lists")
 } multiDef_t;
 
 typedef struct modelDef_s {
@@ -417,6 +418,10 @@ typedef struct {
 	sfxHandle_t (*registerSound)(const char *name);
 	void (*startBackgroundTrack)( const char *intro, const char *loop, qboolean bReturnWithoutStarting);
 	void (*stopBackgroundTrack)();
+	// the files of a folder with an extension, names one after the other each ended by a 0; NULL
+	// where the module cannot list files (dropdown lists then have only their own values)
+	int (*getFileList)( const char *path, const char *extension, char *listbuf, int bufsize );
+	void (*paintOverlay)( void );		// drawn after every menu, under an open dropdown list
 	int (*playCinematic)(const char *name, float x, float y, float w, float h);
 	void (*stopCinematic)(int handle);
 	void (*drawCinematic)(int handle, float x, float y, float w, float h);
@@ -447,6 +452,10 @@ typedef struct {
 
 const char *String_Alloc(const char *p);
 void Menus_EngineRowsReset( void );
+int EngineList_Entries( const char *name, const char ***labels, const char ***values );	// a list of the settings file
+qboolean Dropdown_Showing( void );
+qboolean Menus_FullScreenOver( menuDef_t *menu );	// another full-screen menu shows besides this one			// a dropdown list is open: it has the mouse
+qboolean Rect_ContainsPoint( rectDef_t *rect, float x, float y );
 void Menus_ExpandEngineRows( void );		// after a set of menus has loaded (ui_shared.c)
 void String_Init();
 void String_Report();

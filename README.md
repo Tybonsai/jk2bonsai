@@ -55,22 +55,51 @@ data; without it, the game looks and plays as it does in JK2MV.
   over the list, or the arrow keys: the row in focus is brought into view; a thin bar at the right
   shows where the list is). `settingOverride <name>` gives a template's row the menu's own words,
   and `setting <name>` makes one item one setting where a menu wants it somewhere of its own. Rows
-  of one `group` are alternatives for one place. A setting a new version adds appears on its page
+  of one `group` are alternatives for one place. A choice with many values opens a dropdown list
+  (`dropList <name>` with a `list <name> { ... }` of the settings file, `dropFiles
+  "<folder>/*.<ext>"` for files): Menu Music and Match Music list Jedi Knight II's tracks and the
+  player's own in `music/custom/`. The music player is the menu module's too: `ownerdraw 313` is
+  its buttons, time and line to seek on (an item 30 or more high is a menu's bar with the track's
+  name, a lower one a row of a page), `314` the name of the track that plays and `315` the
+  playlist's tracks with their tick boxes; the item's `outlinecolor` is the colour of what is on.
+  A menu named `main` or `ingame` that has no such bar gets one along the bottom of the screen, so
+  the stock menus and any theme have the player. `ownerdraw 316` is the kill tracker's table (its
+  pop-up is `ui/jk2mv/killtracker.menu`, opened by `open killtracker`). `ownerdraw 317` is the
+  colour picker for the lightsaber (a disc of hues, a slider for each of red, green, blue, hue and
+  saturation, and JK2's six colours) and `318` the name editor (the name with a caret and a
+  selection, and its Emoji, Colour and Font panels; `uiScript nameEdit start` reads the name,
+  `nameEdit done` keeps it). Their pop-ups (`ui/jk2mv/sabercolor.menu`, `edit_name.menu`, and
+  `profiles.menu` with the two that ask before something is deleted) are loaded where a menu set
+  has no menu of the same name: a click on a field of `ui_Name` opens `edit_name`. `dropCvars
+  "<prefix>" <count> "<key>"` makes a dropdown list of the settings `<prefix>0`, `<prefix>1`, ...
+  (the profiles: `ui_profile0` to `15`, shown by their key `n`, the name), and `uiScript profile
+  new | askDelete | delete` are the buttons beside it. A setting a new version adds appears on its page
   in every menu set without a change to it: JK2's own Setup draws MORE VIDEO, GAME OPTIONS and
   JK2BONSAI from the list (its own rows for the same settings give way to the list's, and what its
   VIDEO page has stays there), a theme draws every page.
 
-Two things work without a mod:
+These work without a mod:
 
 - **Names above heads** (`cg_overheadNames`, off by default). The name of the player you aim at,
   or of every player you can see, is drawn above their head instead of in the middle of the
   screen. `src/mvsdk/code/cgame/cg_draw.c`.
 - **Emoji in names and chat** (`cl_emoji`). A code such as `:smile:` or `:thumbsup:` in a player's
   name or a chat line is drawn as an emoji (`emojilist` lists them). The codes are plain text, so
-  they pass through every server, and players on other engines see the code. The emoji are
+  they pass through every server, and players on other engines see the code. The emoji are 306
   [Twemoji](https://github.com/jdecked/twemoji) 15.1.0 images in `assets/gfx/emoji` (see
-  Credits); another `.tga` in `gfx/emoji/` of any package adds one.
+  Credits), in the eight groups of `gfx/emoji/emoji.txt` that the name editor's list shows;
+  another `.tga` in `gfx/emoji/` of any package adds one.
   `src/renderer/tr_font.cpp`, `src/client/cl_console.cpp`.
+- **Names in any colour and a font, and profiles.** The name editor of the menus gives the letters
+  of a name any colour and the name one of three fonts. A name itself can only hold JK2's colour
+  codes, so the editor writes the nearest of them into the name, which is what players on other
+  engines see, and the colours and the font after the saber colour's digit in the userinfo's
+  `color1` (`4f2nff8800a0c0ff`: font 2, the name's first colour code orange, its second pale blue),
+  which every server passes on to every client. This engine draws those players' names that way
+  wherever they stand in a text drawn with a font. A profile is a name, a character and a saber
+  colour (`ui_profile0` to `ui_profile15`); the player pages list them.
+  `src/client/cl_names.cpp`, `src/renderer/tr_font.cpp`, `src/mvsdk/code/ui/ui_nameedit.c`,
+  `ui_colour.c`, `ui_profiles.c`.
 
 The settings and commands of all of these are in [CVARS.rst](CVARS.rst), with JK2MV's. The formats
 of the data a mod brings are described at the top of the source files named above.

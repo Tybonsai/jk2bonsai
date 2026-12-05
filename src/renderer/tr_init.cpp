@@ -1603,6 +1603,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.Font_DrawString = RE_Font_DrawString;
 	re.Language_IsAsian = Language_IsAsian;
 	re.Emoji_Find = RE_Emoji_Find;
+	re.Font_SetNameStyles = RE_Font_SetNameStyles;
 	re.Language_UsesSpaces = Language_UsesSpaces;
 	re.AnyLanguage_ReadCharFromString = AnyLanguage_ReadCharFromString;
 

@@ -309,6 +309,38 @@ void SCR_DrawDemoRecording( void ) {
 	}
 }
 
+/*
+=================
+SCR_DrawNowPlaying
+
+The music player went to another track in a match: its name under the top edge for a few seconds,
+fading out at the end.
+=================
+*/
+#define NOW_PLAYING_TIME	4000
+#define NOW_PLAYING_FADE	800
+
+static void SCR_DrawNowPlaying( void ) {
+	char	title[64], string[96];
+	vec4_t	colour = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float	scale = 0.7f * cls.glconfig.vidHeight / 480.0f;
+	int		msec, font, width;
+
+	if ( !S_MusicNowPlaying( title, sizeof( title ), &msec ) || msec < 0 || msec > NOW_PLAYING_TIME ) {
+		return;
+	}
+	if ( msec > NOW_PLAYING_TIME - NOW_PLAYING_FADE ) {
+		colour[3] = (float)( NOW_PLAYING_TIME - msec ) / NOW_PLAYING_FADE;
+	}
+	// in the game's own text font, in the middle under the top edge: clear of the chat on the left
+	// and the scores on the right
+	Com_sprintf( string, sizeof( string ), "Now playing: %s", title );
+	font = re.RegisterFont( "ergoec" );
+	width = re.Font_StrLenPixels( string, font, scale, cls.xadjust, cls.yadjust );
+	re.Font_DrawString( ( cls.glconfig.vidWidth - width ) / 2, (int)( 30 * cls.glconfig.vidHeight / 480.0f ), string, colour,
+		font | (int)0x80000000 /* STYLE_DROPSHADOW */, -1, scale, cls.xadjust, cls.yadjust );
+}
+
 
 /*
 ===============================================================================
@@ -470,6 +502,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		case CA_ACTIVE:
 			CL_CGameRendering( stereoFrame );
 			SCR_DrawDemoRecording();
+			SCR_DrawNowPlaying();
 			break;
 		}
 	}

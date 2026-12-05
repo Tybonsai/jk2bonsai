@@ -913,6 +913,12 @@ qboolean trap_MVAPI_EnableSubmodelBypass( qboolean enable )
 	return syscall( CG_MVAPI_ENABLE_SUBMODELBYPASS, enable );
 }
 
+// the kill tracker's records, of jk2bonsai's engine only (cl_killtracker.cpp says what kind and index ask for)
+int trap_KT_Get( int kind, int index, char *buf, int size )
+{
+	return syscall( CG_KT_GET, kind, index, buf, size );
+}
+
 void trap_MVAPI_Print( int flags, const char *string )
 {
 	syscall( MVAPI_PRINT, string );

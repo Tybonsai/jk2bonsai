@@ -1258,6 +1258,13 @@ void trap_R_AddRefEntityToScene2( const refEntity_t *re );           // Level: 3
 #define UI_CC_THUMB				306		// 306-312: the package's picture of the piece in an OUTFIT row (helmet,
 										// headwear, torso, arms, legs, boots, pack)
 #define UI_CC_THUMBS			7
+#define UI_MUSIC_BAR			313		// the music player (ui_music.c): its buttons, the time and the line to seek on,
+#define UI_MUSIC_TITLE			314		// the name of the track that plays,
+#define UI_MUSIC_PLAYLIST		315		// and every track with a tick box: the playlist
+#define UI_KT_TABLE				316		// the kill tracker's records (ui_killtracker.c)
+#define UI_KT_GET				764		// system call: the engine's records (cl_killtracker.cpp)
+#define UI_COLOUR_SABER			317		// the colour picker for the lightsaber's colour (ui_colour.c)
+#define UI_NAMEEDIT				318		// the name editor: the name, its emoji, colours and font (ui_nameedit.c)
 int			trap_CC_G2_InitModel( void **ghoul2Ptr, const char *fileName, int modelIndex, qhandle_t customSkin,
 				qhandle_t customShader, int modelFlags, int lodBias );
 void		trap_CC_G2_CleanModels( void **ghoul2Ptr );
@@ -1291,6 +1298,55 @@ void		UI_CC_Text( float x, float y, float scale, const vec4_t color, const char 
 void		UI_CC_DrawPreview( rectDef_t *rect );
 void		UI_CC_DrawOwner( int ownerDraw, rectDef_t *rect );
 qboolean	UI_CC_KeyEvent( int key, qboolean down );
+
+// ui_music.c: the music player in the menus
+void		UI_Music_Init( void );
+void		UI_Music_DrawOwner( int ownerDraw, float x, float y, float w, float h, float textY, float scale, vec4_t color, int iMenuFont );
+void		UI_Music_PaintOverlay( void );
+qboolean	UI_Music_KeyEvent( int key, qboolean down );
+void		UI_Music_Script( const char *what );
+qboolean	UI_List_ScrollBar( float x, float y, float h, int rows, int count, int *scroll, qboolean *dragging,
+				const vec4_t accent, qboolean active );
+qboolean	UI_List_Pressed( qboolean *down );
+itemDef_t	*UI_List_Item( int ownerDraw, vec4_t accent );
+qboolean	UI_List_Active( void );
+void		UI_List_FitText( const char *text, float scale, float maxWidth, char *out, int size );
+
+// ui_colour.c: the colour picker
+#define COLOUR_BRIGHT	1				// with the brightness: its bar and its slider
+typedef struct {
+	float	h, s, v;					// hue (a turn), saturation and brightness, 0 to 1
+	int		rgb[3];						// the same as red, green and blue, 0 to 255
+	int		hold;						// what the mouse holds: 0 nothing, 1 the disc, 2 the brightness bar, 3.. a slider
+	int		drawn;						// when it was last drawn
+	qboolean	waitUp;					// the mouse button is still down from the click that brought it up
+} colourPick_t;
+void		UI_Colour_FromHSV( float h, float s, float v, int rgb[3] );
+void		UI_Colour_ToHSV( const int rgb[3], float *h, float *s, float *v );
+void		UI_Colour_Set( colourPick_t *p, const int rgb[3] );
+int			UI_Colour_Panel( colourPick_t *p, float x, float y, float w, float h, int flags, const vec4_t accent, qboolean active,
+				const int *swatches, int numSwatches );
+void		UI_Colour_DrawSaber( float x, float y, float w, float h );
+// ui_main.c: the lightsaber's colour, and color1, which also carries the name's colours and font
+void		UI_SaberSixColor( int n, int rgb[3] );
+void		UI_SaberPreset( int n );
+void		UI_SaberColorChanged( void );
+void		UI_SetColor1( int saber, const char *style );
+
+// ui_nameedit.c: the name editor
+void		UI_NameEdit_Draw( float x, float y, float w, float h );
+qboolean	UI_NameEdit_KeyEvent( int key, qboolean down );
+void		UI_NameEdit_Script( const char **args );
+
+// ui_profiles.c: player profiles
+void		UI_Profiles_Frame( void );
+void		UI_Profiles_Script( const char **args );
+
+// ui_killtracker.c: the kill tracker's records in the menus
+void		UI_KillTracker_Draw( float x, float y, float w, float h );
+qboolean	UI_KillTracker_KeyEvent( int key, qboolean down );
+void		UI_KillTracker_Script( const char *what );
+int			trap_KT_Get( int kind, int index, char *buf, int size );
 void trap_MVAPI_SetVirtualScreen( float w, float h );                // Level: 3
 
 int MV_UiDetectVersion( void );

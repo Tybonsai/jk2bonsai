@@ -2351,6 +2351,9 @@ void trap_MVAPI_SetVirtualScreen( float w, float h );                // Level: 3
 /* Level 4 */
 qboolean trap_MVAPI_EnableSubmodelBypass( qboolean enable );         // Level: 4
 
+#define CG_KT_GET	764												// jk2bonsai's engine: the kill tracker's records
+int trap_KT_Get( int kind, int index, char *buf, int size );
+
 #include "../api/mvapi.h"
 #include "cg_multiversion.h"
 

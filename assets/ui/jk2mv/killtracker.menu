@@ -1,0 +1,371 @@
+//----------------------------------------------------------------------------------------------
+//
+//  The kill tracker's records: for every other player met, the kills, the deaths and the duels
+//  won and lost, with the totals. Opened by the game settings' Kill Tracker Records
+//  (ui/jk2mv/settings.txt). The engine keeps the records (cl_killtracker.cpp); the table is drawn
+//  by the menu module (ownerdraw 316, UI_KT_TABLE in ui_killtracker.c): a click on a heading
+//  sorts by it. Reset All asks first, in the second menu of this file. Its look is the playlist's.
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"killtracker"
+		visible				0
+		fullscreen			0
+		rect				70 30 500 420
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			setFocus		closeText
+		}
+
+		onESC
+		{
+			close			killtracker
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 500 420
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			text			"Kill Tracker"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 480 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		// behind the records
+		itemDef
+		{
+			name			listBack
+			style			WINDOW_STYLE_FILLED
+			rect			10 33 480 310
+			border			1
+			bordersize		1
+			bordercolor		.5 .5 .5 .5
+			backcolor		.02 .03 .12 .92
+			visible			1
+			decoration
+		}
+
+		// the headings, the opponents and the totals
+		itemDef
+		{
+			name			records
+			type			ITEM_TYPE_OWNERDRAW
+			ownerdraw		316
+			rect			12 36 476 304
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			recordsNote
+			text			"Kept on this PC by the other player's name. Bots are left out."
+			rect			10 348 480 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			resetButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 378 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			resetText
+			text			"Reset All"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			20 378 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				open		killtracker_reset
+			}
+
+			mouseEnter
+			{
+				show		resetButton
+			}
+
+			mouseExit
+			{
+				hide		resetButton
+			}
+		}
+
+		itemDef
+		{
+			name			closeButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			350 378 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			closeText
+			text			"Close"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			350 378 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		killtracker
+			}
+
+			mouseEnter
+			{
+				show		closeButton
+			}
+
+			mouseExit
+			{
+				hide		closeButton
+			}
+		}
+	}
+
+	menuDef
+	{
+		name				"killtracker_reset"
+		visible				0
+		fullscreen			0
+		rect				170 170 300 130
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			setFocus		noText
+		}
+
+		onESC
+		{
+			close			killtracker_reset
+		}
+
+		// over the records behind it
+		itemDef
+		{
+			name			back
+			style			WINDOW_STYLE_FILLED
+			rect			0 0 300 130
+			backcolor		.02 .03 .10 .97
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 300 130
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			text			"Reset All"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 280 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		140
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			ask
+			text			"Forget every record of the kill tracker?"
+			rect			10 38 280 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		140
+			textaligny		0
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			ask2
+			text			"This cannot be undone."
+			rect			10 56 280 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		140
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			yesButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 88 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			yesText
+			text			@MENUS0_YES
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			20 88 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	killTracker reset
+				close		killtracker_reset
+			}
+
+			mouseEnter
+			{
+				show		yesButton
+			}
+
+			mouseExit
+			{
+				hide		yesButton
+			}
+		}
+
+		itemDef
+		{
+			name			noButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			170 88 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			noText
+			text			@MENUS0_NO
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			170 88 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		killtracker_reset
+			}
+
+			mouseEnter
+			{
+				show		noButton
+			}
+
+			mouseExit
+			{
+				hide		noButton
+			}
+		}
+	}
+}

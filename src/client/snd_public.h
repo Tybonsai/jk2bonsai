@@ -10,6 +10,11 @@ void S_StartLocalSound( sfxHandle_t sfx, int channelNum );
 
 void S_StartBackgroundTrack( const char *intro, const char *loop, qboolean bReturnWithoutStarting );
 void S_StopBackgroundTrack( void );
+// music asked for by the menus or by the game (cgame): the player's choice (s_menuMusic,
+// s_matchMusic) plays instead where there is one
+typedef enum { MUSIC_MENU, MUSIC_MATCH } musicSource_t;
+void S_StartMusicFor( musicSource_t source, const char *intro, const char *loop, qboolean bReturnWithoutStarting );
+qboolean S_MusicNowPlaying( char *title, int size, int *msec );
 
 // cinematics and voice-over-network will send raw samples
 // 1.0 volume will be direct output of source samples

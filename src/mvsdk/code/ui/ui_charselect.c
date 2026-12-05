@@ -272,17 +272,19 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 				trap_R_SetColor( NULL );
 				UI_DrawHandlePic( x, y, tileW, tileH, icon );
 			}
-			if ( tile == 0 ) {		// the custom character's tile says what it is
-				const char	*mark = icon ? "CUSTOM" : "+";
-				float		scale = icon ? 0.36f : 1.0f;
-				float		w = Text_Width( mark, scale, 2 );
+			if ( tile == 0 && icon ) {	// the custom character's tile says what it is
+				float w = Text_Width( "CUSTOM", 0.36f, 2 );
 
-				if ( icon ) {
-					UI_FillRect( x, y + tileH - 8, tileW, 8, shade );
-					UI_CC_Text( x + ( tileW - w ) * 0.5f, y + tileH - 8.5f, scale, light, mark, 2 );
-				} else {
-					UI_CC_Text( x + ( tileW - w ) * 0.5f, y + tileH * 0.5f - 12, scale, grey, mark, 2 );
-				}
+				UI_FillRect( x, y + tileH - 8, tileW, 8, shade );
+				UI_CC_Text( x + ( tileW - w ) * 0.5f, y + tileH - 8.5f, 0.36f, light, "CUSTOM", 2 );
+			} else if ( tile == 0 ) {	// none made yet: a plus in the middle, drawn as two bars (a glyph's
+										// own spacing put it off centre), square on screen
+				float cx = x + tileW * 0.5f, cy = y + tileH * 0.5f;
+				float arm = tileH * 0.36f, bar = tileH * 0.06f;
+
+				UI_FillRect( cx - arm * aspect * 0.5f, cy - bar * 0.5f, arm * aspect, bar, grey );
+				UI_FillRect( cx - bar * aspect * 0.5f, cy - arm * 0.5f, bar * aspect, ( arm - bar ) * 0.5f, grey );
+				UI_FillRect( cx - bar * aspect * 0.5f, cy + bar * 0.5f, bar * aspect, ( arm - bar ) * 0.5f, grey );
 			}
 			if ( tile == selected ) {
 				UI_DrawRect( x, y, tileW, tileH, chosen );

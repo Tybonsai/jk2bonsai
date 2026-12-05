@@ -1091,7 +1091,7 @@ intptr_t CL_UISystemCalls(intptr_t *args) {
 		S_StopBackgroundTrack();
 		return 0;
 	case UI_S_STARTBACKGROUNDTRACK:
-		S_StartBackgroundTrack( VMAS(1), VMAS(2), qfalse);
+		S_StartMusicFor( MUSIC_MENU, VMAS(1), VMAS(2), qfalse );
 		return 0;
 
 	case UI_REAL_TIME:
@@ -1156,6 +1156,8 @@ Ghoul2 Insert End
 	case 763:	// UI_CC_R_CAPTUREPORTRAIT: x, y, w, h in pixels, "cc_<code>/<skin>"
 		re.CC_CapturePortrait(args[1], args[2], args[3], args[4], VMAS(5));
 		return 0;
+	case 764:	// UI_KT_GET: the kill tracker's records (cl_killtracker.cpp)
+		return CL_KillTracker_Get(args[1], args[2], VMAP(3, char, args[4]), args[4]);
 	}
 
 	if (VM_MVAPILevel(uivm) >= 3) {

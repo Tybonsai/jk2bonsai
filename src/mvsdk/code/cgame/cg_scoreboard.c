@@ -52,6 +52,55 @@
 
 static qboolean localClient; // true if local client has been displayed
 
+/*
+The kill tracker on the scoreboard (the engine keeps it: cl_killtracker.cpp). Beside every player
+the kills and deaths against them of all time, under the list this match's. Only with jk2bonsai's
+engine (another has no such system call) and the tracker on; asked for twice a second.
+*/
+#define SB_VS_X				(SB_SCORELINE_X + .38 * SB_SCORELINE_WIDTH)
+
+static struct {
+	int			time;
+	qboolean	on;
+	char		vs[MAX_CLIENTS][20];
+	char		match[80];
+} sbTracker;
+
+static void CG_ScoreboardTracker( void ) {
+	char	info[MAX_INFO_STRING], value[32];
+	int		i, kills, deaths;
+
+	if ( sbTracker.time && cg.time >= sbTracker.time && cg.time - sbTracker.time < 500 ) {
+		return;
+	}
+	sbTracker.time = cg.time;
+	sbTracker.on = qfalse;
+	if ( cg.demoPlayback ) {
+		return;
+	}
+	trap_Cvar_VariableStringBuffer( "jk2bonsai", value, sizeof( value ) );
+	if ( !value[0] ) {
+		return;
+	}
+	trap_Cvar_VariableStringBuffer( "cl_killTracker", value, sizeof( value ) );
+	if ( !atoi( value ) || !trap_KT_Get( 3, 0, info, sizeof( info ) ) ) {
+		return;
+	}
+	sbTracker.on = qtrue;
+	kills = atoi( Info_ValueForKey( info, "k" ) );
+	deaths = atoi( Info_ValueForKey( info, "d" ) );
+	Com_sprintf( sbTracker.match, sizeof( sbTracker.match ), "Kill tracker, this match: %i kill%s, %i death%s",
+		kills, kills == 1 ? "" : "s", deaths, deaths == 1 ? "" : "s" );
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
+		sbTracker.vs[i][0] = 0;
+		if ( trap_KT_Get( 2, i, info, sizeof( info ) ) ) {
+			kills = atoi( Info_ValueForKey( info, "k" ) );
+			deaths = atoi( Info_ValueForKey( info, "d" ) );
+			Com_sprintf( sbTracker.vs[i], sizeof( sbTracker.vs[i] ), "%i - %i", kills, deaths );
+		}
+	}
+}
+
 
 							 /*
 =================
@@ -153,6 +202,11 @@ static void CG_DrawClientScore( int y, score_t *score, float *color, float fade,
 	}
 
 	CG_Text_Paint (SB_NAME_X, y, 0.9f * scale, colorWhite, ci->name,0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_MEDIUM );
+
+	if ( sbTracker.on && score->client >= 0 && score->client < MAX_CLIENTS && sbTracker.vs[score->client][0] )
+	{	// the kill tracker: the kills and deaths against this player
+		CG_Text_Paint (SB_VS_X, y, 1.0f * scale, colorWhite, sbTracker.vs[score->client],0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_SMALL );
+	}
 
 	if ( ci->team != TEAM_SPECTATOR || cgs.gametype == GT_TOURNAMENT )
 	{
@@ -370,6 +424,11 @@ qboolean CG_DrawOldScoreboard( void ) {
 	//	the localised strings don't fit - since no-one's ever seen them to notice this.  Smegging brilliant. Thanks people.
 	//
 	CG_Text_Paint ( SB_NAME_X, y, 1.0f, colorWhite, /*CG_GetStripEdString("MENUS3", "NAME")*/"Name",0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_MEDIUM );
+	CG_ScoreboardTracker();
+	if ( sbTracker.on )
+	{
+		CG_Text_Paint ( SB_VS_X, y, 1.0f, colorWhite, "Vs You", 0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_MEDIUM );
+	}
 	if (cgs.gametype == GT_TOURNAMENT)
 	{
 		char sWL[100];
@@ -500,9 +559,19 @@ qboolean CG_DrawOldScoreboard( void ) {
 		for ( i = 0 ; i < cg.numScores ; i++ ) {
 			if ( cg.scores[i].client == cg.snap->ps.clientNum ) {
 				CG_DrawClientScore( y, &cg.scores[i], fadeColor, fade, lineHeight == SB_NORMAL_HEIGHT );
+				y += lineHeight + BIGCHAR_HEIGHT;
 				break;
 			}
 		}
+	}
+
+	if ( sbTracker.on )
+	{	// the kill tracker: this match, under the list
+		if ( y > SB_STATUSBAR + 8 ) {
+			y = SB_STATUSBAR + 8;
+		}
+		x = 0.5f * ( cgs.screenWidth - CG_Text_Width ( sbTracker.match, 0.8f, FONT_MEDIUM ) );
+		CG_Text_Paint ( x, y, 0.8f, colorWhite, sbTracker.match, 0, 0, ITEM_TEXTSTYLE_OUTLINED, FONT_MEDIUM );
 	}
 
 	// load any models that have been deferred

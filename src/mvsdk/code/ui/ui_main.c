@@ -796,6 +796,7 @@ void _UI_Refresh( int realtime )
 
 
 	UI_UpdateCvars();
+	UI_Profiles_Frame();		// the profile in use takes what was changed, or another was chosen
 
 	if (Menu_Count() > 0) {
 		// paint all the menus
@@ -1299,6 +1300,19 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	}
 	UI_ParseMenu("ui/jk2mv/bugreport_popup.menu");		// a bug report, on the main menu and in game (cl_report.cpp)
 	UI_ParseMenu("ui/jk2mv/changelog_popup.menu");		// What's New, on the main menu and in game (cl_update.cpp)
+	UI_ParseMenu("ui/jk2mv/music_playlist.menu");		// the music player's playlist (ui_music.c)
+	UI_ParseMenu("ui/jk2mv/killtracker.menu");			// the kill tracker's records (ui_killtracker.c)
+	// the name editor (ui_nameedit.c), the pop-ups that ask before a profile or the custom character is forgotten
+	// (ui_profiles.c) and the lightsaber's colour (ui_colour.c): where the menus have none of that name themselves
+	if ( !Menus_FindByName( "edit_name" ) ) {
+		UI_ParseMenu("ui/jk2mv/edit_name.menu");
+	}
+	if ( !Menus_FindByName( "profile_delete" ) ) {
+		UI_ParseMenu("ui/jk2mv/profiles.menu");
+	}
+	if ( !Menus_FindByName( "sabercolor" ) ) {
+		UI_ParseMenu("ui/jk2mv/sabercolor.menu");
+	}
 	Menus_ExpandEngineRows();							// the engine's settings onto their pages (ui/jk2mv/settings.txt)
 
 	Com_Printf("UI menu load time = %d milli seconds\n", trap_Milliseconds() - start);
@@ -1919,6 +1933,34 @@ static int UI_SaberNearestColor( const int rgb[3] ) {
 	return best;
 }
 
+/*
+color1 is JK2's number of the lightsaber's colour, and after it this engine's colours and font of the
+player's name ("f<font>n<rrggbb>...", src/client/cl_names.cpp): JK2 reads the number and every server
+passes the rest on. saber: the number, or -1 to keep it. style: the rest, or NULL to keep it.
+*/
+void UI_SetColor1( int saber, const char *style ) {
+	char		value[256];
+	const char	*rest = value;
+
+	trap_Cvar_VariableStringBuffer( "color1", value, sizeof( value ) );
+	while ( *rest >= '0' && *rest <= '9' ) {
+		rest++;
+	}
+	if ( saber < 0 ) {
+		saber = atoi( value );
+	}
+	trap_Cvar_Set( "color1", va( "%i%s", saber, style ? style : rest ) );
+}
+
+void UI_SaberSixColor( int n, int rgb[3] ) {
+	if ( n < 0 || n >= NUM_SABER_COLORS ) {
+		n = SABER_BLUE;
+	}
+	rgb[0] = saberSixRGB[n][0];
+	rgb[1] = saberSixRGB[n][1];
+	rgb[2] = saberSixRGB[n][2];
+}
+
 static void UI_SaberSetSliders( const int rgb[3] ) {
 	trap_Cvar_SetValue( "ui_saberR", rgb[0] );
 	trap_Cvar_SetValue( "ui_saberG", rgb[1] );
@@ -1937,16 +1979,13 @@ static void UI_SaberColorScript( const char **args ) {
 	if ( !Q_stricmp( arg, "preset" ) ) {
 		int n = 0;
 
-		if ( Int_Parse( args, &n ) && n >= 0 && n < NUM_SABER_COLORS ) {
-			uiInfo.effectsColor = n;
-			trap_Cvar_SetValue( "color1", n );
-			trap_Cvar_Set( "color2", "4" );		// (JK2's own value: no colour of the player's own)
-			UI_SaberSetSliders( saberSixRGB[n] );
+		if ( Int_Parse( args, &n ) ) {
+			UI_SaberPreset( n );
 		}
 		return;
 	}
 	if ( !UI_SaberOwnColor( rgb ) ) {
-		int n = (int)trap_Cvar_VariableValue( "color1" );
+		int n = atoi( UI_Cvar_VariableString( "color1" ) );
 
 		if ( n < 0 || n >= NUM_SABER_COLORS ) {
 			n = SABER_BLUE;
@@ -1958,37 +1997,67 @@ static void UI_SaberColorScript( const char **args ) {
 	UI_SaberSetSliders( rgb );
 }
 
-// a blade's colour as a bar: its glow, and the white of its core along the middle
-static void UI_DrawSaberBar( float x, float y, float w, float h, const int rgb[3] ) {
-	vec4_t	colour, core;
-
-	UI_SaberFullColor( rgb, colour );
-	UI_FillRect( x, y, w, h, colour );
-	core[0] = core[1] = core[2] = 1.0f;
-	core[3] = 0.55f;
-	UI_FillRect( x, y + h * 0.36f, w, h * 0.28f, core );
-	core[3] = 0.9f;
-	UI_FillRect( x, y + h * 0.44f, w, h * 0.12f, core );
+// one of the six, as JK2 has it
+void UI_SaberPreset( int n ) {
+	if ( n < 0 || n >= NUM_SABER_COLORS ) {
+		return;
+	}
+	uiInfo.effectsColor = n;
+	UI_SetColor1( n, NULL );
+	trap_Cvar_Set( "color2", "4" );		// (JK2's own value: no colour of the player's own)
+	UI_SaberSetSliders( saberSixRGB[n] );
 }
 
-// a colour of the player's own as JK2's own picture of a lightsaber: its hilt, the blade's glow in the
-// colour and its white core (ui/sabercolor/: a menu package brings them), filling the rectangle as
-// the six colours' pictures do
+// color1 or color2 was set from somewhere else (a profile): what the menus show follows
+void UI_SaberColorChanged( void ) {
+	const char *get = "get";
+
+	uiInfo.effectsColor = atoi( UI_Cvar_VariableString( "color1" ) );
+	if ( uiInfo.effectsColor < 0 || uiInfo.effectsColor >= NUM_SABER_COLORS ) {
+		uiInfo.effectsColor = SABER_BLUE;
+	}
+	UI_SaberColorScript( &get );
+}
+
+// a colour of the player's own as JK2's own picture of a lightsaber, filling the rectangle as the six
+// colours' pictures do: its hilt, the blade's glow in the colour and its white core. A menu package
+// can bring the three as pictures of that whole (ui/sabercolor/hilt, glow and core). Without them:
+// the hilt is that part of JK2's own picture of the blue one, and the blade the engine's own glow
+// and core (gfx/colour/blade_glow and blade_core) from where the hilt ends.
+#define SABER_PICTURE_HILT	0.258f		// how much of JK2's picture, from the left, is the hilt
+#define SABER_PICTURE_LAP	0.012f		// the blade starts this much inside it
 static void UI_DrawSaberPicture( float x, float y, float w, float h, const int rgb[3] ) {
 	static qhandle_t	hilt, glow, core;
+	static int			layers = -1;
 	vec4_t				colour;
 
-	if ( !hilt ) {
-		hilt = trap_R_RegisterShaderNoMip( "ui/sabercolor/hilt" );
-		glow = trap_R_RegisterShaderNoMip( "ui/sabercolor/glow" );
-		core = trap_R_RegisterShaderNoMip( "ui/sabercolor/core" );
-	}
-	if ( !glow ) {
-		UI_DrawSaberBar( x + w * 0.18f, y + h * 0.3f, w * 0.64f, h * 0.4f, rgb );	// (a menu package without them)
-		return;
+	if ( layers < 0 ) {
+		fileHandle_t	f;
+
+		layers = 0;
+		if ( trap_FS_FOpenFile( "ui/sabercolor/glow.tga", &f, FS_READ ) >= 0 ) {
+			trap_FS_FCloseFile( f );
+			layers = 1;
+			hilt = trap_R_RegisterShaderNoMip( "ui/sabercolor/hilt" );
+			glow = trap_R_RegisterShaderNoMip( "ui/sabercolor/glow" );
+			core = trap_R_RegisterShaderNoMip( "ui/sabercolor/core" );
+		} else {
+			glow = trap_R_RegisterShaderNoMip( "gfx/colour/blade_glow" );
+			core = trap_R_RegisterShaderNoMip( "gfx/colour/blade_core" );
+		}
 	}
 	UI_SaberFullColor( rgb, colour );
 	colour[3] = 1.0f;
+	if ( !layers ) {
+		float	hiltW = w * SABER_PICTURE_HILT, from = x + w * ( SABER_PICTURE_HILT - SABER_PICTURE_LAP );
+
+		trap_R_DrawStretchPic( x, y, hiltW, h, 0, 0, SABER_PICTURE_HILT, 1, uiSaberColorShaders[SABER_BLUE] );
+		trap_R_SetColor( colour );
+		UI_DrawHandlePic( from, y, x + w - from, h, glow );
+		trap_R_SetColor( NULL );
+		UI_DrawHandlePic( from, y, x + w - from, h, core );
+		return;
+	}
 	trap_R_SetColor( colour );
 	UI_DrawHandlePic( x, y, w, h, glow );
 	trap_R_SetColor( NULL );
@@ -2023,7 +2092,7 @@ static void UI_DrawSaberSwatch( rectDef_t *rect ) {
 		value[7] = 0;
 		trap_Cvar_Set( "color2", value );
 		uiInfo.effectsColor = UI_SaberNearestColor( rgb );
-		trap_Cvar_SetValue( "color1", uiInfo.effectsColor );
+		UI_SetColor1( uiInfo.effectsColor, NULL );
 	}
 	// the picture at its own proportions (8 to 1), in the middle of the pop-up's bar
 	{
@@ -3220,6 +3289,20 @@ static void UI_OwnerDraw(float x, float y, float w, float h, float text_x, float
 	case UI_CC_SELECTED:
 		UI_CC_DrawSelected( &rect );
 		break;
+	case UI_MUSIC_BAR:
+	case UI_MUSIC_TITLE:
+	case UI_MUSIC_PLAYLIST:
+		UI_Music_DrawOwner( ownerDraw, x, y, w, h, text_y, scale, color, iMenuFont );
+		break;
+	case UI_KT_TABLE:
+		UI_KillTracker_Draw( x, y, w, h );
+		break;
+	case UI_COLOUR_SABER:
+		UI_Colour_DrawSaber( x, y, w, h );
+		break;
+	case UI_NAMEEDIT:
+		UI_NameEdit_Draw( x, y, w, h );
+		break;
 	case UI_JEDI_NONJEDI:
       UI_DrawJediNonJedi(&rect, scale, color, textStyle, uiJediNonJedi, 0, 1, iMenuFont);
       break;
@@ -3633,7 +3716,7 @@ static qboolean UI_Effects_HandleKey(int flags, float *special, int key) {
 			uiInfo.effectsColor = 5;
 		}
 
-		trap_Cvar_SetValue( "color1", /*uitogamecode[uiInfo.effectsColor]*/uiInfo.effectsColor );
+		UI_SetColor1( uiInfo.effectsColor, NULL );
 		trap_Cvar_Set( "color2", "4" );		// one of the six, not a colour of the player's own
 		return qtrue;
 	}
@@ -4899,6 +4982,30 @@ static void UI_RunMenuScript(const char **args)
 		if (Q_stricmp(name, "charCreator") == 0)
 		{
 			UI_CC_Script( args );
+		}
+		else if (Q_stricmp(name, "nameEdit") == 0)
+		{	// the name editor's pop-up (ui_nameedit.c)
+			UI_NameEdit_Script( args );
+		}
+		else if (Q_stricmp(name, "profile") == 0)
+		{	// player profiles (ui_profiles.c)
+			UI_Profiles_Script( args );
+		}
+		else if (Q_stricmp(name, "killTracker") == 0)
+		{	// the kill tracker's pop-up: reset
+			const char *what;
+
+			if ( String_Parse( args, &what ) ) {
+				UI_KillTracker_Script( what );
+			}
+		}
+		else if (Q_stricmp(name, "musicPlaylist") == 0)
+		{	// the playlist's pop-up: every track in it, or none
+			const char *what;
+
+			if ( String_Parse( args, &what ) ) {
+				UI_Music_Script( what );
+			}
 		}
 		else if (Q_stricmp(name, "bonsaiChangelog") == 0)
 		{	// Setup, JK2MV, What's New: every version's notes (the console command changelog does the same)
@@ -8025,6 +8132,9 @@ void _UI_Init( qboolean inGameLoad ) {
 	uiInfo.uiDC.registerSound = &trap_S_RegisterSound;
 	uiInfo.uiDC.startBackgroundTrack = trap_S_StartBackgroundTrack;
 	uiInfo.uiDC.stopBackgroundTrack = trap_S_StopBackgroundTrack;
+	uiInfo.uiDC.getFileList = trap_FS_GetFileList;
+	uiInfo.uiDC.paintOverlay = UI_Music_PaintOverlay;
+	UI_Music_Init();
 	uiInfo.uiDC.playCinematic = &UI_PlayCinematic;
 	uiInfo.uiDC.stopCinematic = &UI_StopCinematic;
 	uiInfo.uiDC.drawCinematic = &UI_DrawCinematic;
@@ -8095,7 +8205,7 @@ void _UI_Init( qboolean inGameLoad ) {
 	UI_InitForceShaders();
 
 	// sets defaults for ui temp cvars
-	uiInfo.effectsColor = /*gamecodetoui[*/(int)trap_Cvar_VariableValue("color1");//-1];
+	uiInfo.effectsColor = atoi( UI_Cvar_VariableString( "color1" ) );	// (the number it starts with: UI_SetColor1)
 	uiInfo.currentCrosshair = (int)trap_Cvar_VariableValue("cg_drawCrosshair");
 	trap_Cvar_Set("ui_mousePitch", (trap_Cvar_VariableValue("m_pitch") >= 0) ? "0" : "1");
 
@@ -8125,6 +8235,15 @@ void _UI_KeyEvent( int key, qboolean down ) {
     return;
   }
   if ( UI_CC_SelectKeyEvent( key, down ) ) {	// ... and moves the PLAYER page's character grid
+    return;
+  }
+  if ( UI_Music_KeyEvent( key, down ) ) {	// the music player's bar along the bottom, and the wheel over the playlist
+    return;
+  }
+  if ( UI_KillTracker_KeyEvent( key, down ) ) {	// the wheel over the kill tracker's table
+    return;
+  }
+  if ( UI_NameEdit_KeyEvent( key, down ) ) {	// typing in the name editor
     return;
   }
   if (Menu_Count() > 0) {

@@ -24,6 +24,19 @@ typedef enum
 //
 // these are the functions exported by the refresh module
 //
+/*
+A player's name that is more than its colour codes say (the client's cl_names.cpp makes the list):
+a colour of the player's own for each of its colour codes, in their order, and a font.
+*/
+#define NAME_STYLE_COLOURS	16
+#define NAME_STYLE_FONTS	4		// 0: the font of the text the name stands in; 1 to 3: nameStyleFonts
+typedef struct {
+	char	name[64];				// as the server has it, colour codes and all
+	int		numColours;
+	byte	colours[NAME_STYLE_COLOURS][3];
+	int		font;
+} nameStyle_t;
+
 typedef struct {
 	// called before the library is unloaded
 	// if the system is just reconfiguring, pass destroyWindow = qfalse,
@@ -107,6 +120,8 @@ typedef struct {
 	unsigned int (*AnyLanguage_ReadCharFromString)( const char *psText, int *piAdvanceCount, qboolean *pbIsTrailingPunctuation/* = NULL*/ );
 	// the image for a ":name:" emoji code at the start of text and the code's length, or 0
 	qhandle_t (*Emoji_Find)( const char *text, int *codeLen );
+	// the names that are drawn in colours and a font of their own wherever they stand in a text
+	void	(*Font_SetNameStyles)( int count, const nameStyle_t *styles );
 
 	void	(*RemapShader)(const char *oldShader, const char *newShader, const char *offsetTime);
 	void	(*RemapShaderAdvanced)(const char *oldShader, const char *newShader, int offsetTime, shaderRemapLightmapType_t lightmapMode, shaderRemapStyleType_t styleMode);

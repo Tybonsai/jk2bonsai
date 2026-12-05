@@ -28,6 +28,7 @@ static cvar_t *r_sdlDriver;
 // Window cvars
 cvar_t			*r_fullscreen;
 static cvar_t	*r_noborder;
+static cvar_t	*r_minimizeOnFocusLoss;
 static cvar_t	*r_centerWindow;
 static cvar_t	*r_customwidth;
 static cvar_t	*r_customheight;
@@ -824,6 +825,10 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 			SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
 			SDL_GL_SetAttribute( SDL_GL_ACCELERATED_VISUAL, !r_allowsoftwaregl->integer);
 
+			// a full-screen game that loses the focus (a screen snip, a notification, a click on another
+			// screen) stays on screen unless the player wants it minimized
+			SDL_SetHint( SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, r_minimizeOnFocusLoss->integer ? "1" : "0" );
+
 			if( ( screen = SDL_CreateWindow( windowTitle, x, y,
 					winWidth, winHeight, flags ) ) == NULL )
 			{
@@ -1011,6 +1016,7 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	// Window cvars
 	r_fullscreen		= Cvar_Get( "r_fullscreen",			"1",		CVAR_ARCHIVE | CVAR_GLOBAL );
 	r_noborder			= Cvar_Get( "r_noborder",			"0",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
+	r_minimizeOnFocusLoss = Cvar_Get( "r_minimizeOnFocusLoss", "0",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
 	r_centerWindow		= Cvar_Get( "r_centerWindow",		"0",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
 	r_customwidth		= Cvar_Get( "r_customwidth",		"1600",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );
 	r_customheight		= Cvar_Get( "r_customheight",		"1024",		CVAR_ARCHIVE | CVAR_GLOBAL | CVAR_LATCH );

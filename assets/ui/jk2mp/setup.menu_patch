@@ -1229,7 +1229,7 @@ LINES_INSERT 2677 [
 		{
 			name                optionsrows
 			group               options
-			engineRows          "game audio language" 13 20
+			engineRows          "game audio music_keys language" 13 20
 			rect                305 171 300 20
 			textalign           ITEM_ALIGN_RIGHT
 			textalignx          165
@@ -1427,6 +1427,82 @@ LINES_INSERT 2677 [
 			forecolor               1 1 0 1
 			visible                 0
 			decoration
+]
+
+LINES_INSERT 2918 [
+		// The profile in use (ui_profiles.c): a list of the saved ones, and a new one or one less
+		itemDef
+		{
+			name				profilefield
+			type				ITEM_TYPE_MULTI
+			text				"Profile:"
+			cvar				"ui_profile"
+			dropCvars			"ui_profile" 16 "n"
+			rect				335 171 190 20
+			textalign			ITEM_ALIGN_LEFT
+			textalignx			0
+			textaligny			0
+			font				2
+			textscale			.8
+			forecolor			1 1 1 1
+			descText			"Your saved names, characters and saber colors. What you change here belongs to the one chosen."
+			group				player
+			visible				0
+
+			mouseEnter
+			{
+				show	highlight1 ;
+			}
+			mouseExit
+			{
+				hide	highlight1 ;
+			}
+		}
+
+		itemDef
+		{
+			name				profilenew
+			type				ITEM_TYPE_BUTTON
+			text				"New"
+			rect				532 171 40 20
+			textalign			ITEM_ALIGN_LEFT
+			textalignx			0
+			textaligny			0
+			font				2
+			textscale			.8
+			forecolor			1 1 1 1
+			descText			"Another profile, starting as a copy of this one."
+			action
+			{
+				play			"sound/interface/button1.wav" ;
+				uiScript profile new ;
+			}
+			group				player
+			visible				0
+		}
+
+		itemDef
+		{
+			name				profiledelete
+			type				ITEM_TYPE_BUTTON
+			text				"Delete"
+			rect				578 171 55 20
+			textalign			ITEM_ALIGN_LEFT
+			textalignx			0
+			textaligny			0
+			font				2
+			textscale			.8
+			forecolor			1 1 1 1
+			descText			"Delete this profile."
+			action
+			{
+				play			"sound/interface/button1.wav" ;
+				uiScript profile askDelete ;
+			}
+			group				player
+			visible				0
+		}
+
 ]
 
 LINES_REPLACE 2926 [

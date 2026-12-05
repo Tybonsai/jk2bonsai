@@ -4,6 +4,43 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.2.7
+
+- Choose the music: Menu Music and Match Music in Settings, Audio (GAME OPTIONS in Jedi Knight II's
+  own menus) play a track of Jedi Knight II's or your own instead of the menu's or the map's. Put MP3
+  or WAV files in `base/music/custom/` and they are in the list; they play on pure servers too (#4).
+- A music player: play or pause, previous, next, shuffle, repeat (all or one track) and a line to
+  click or drag to move within a track. It is at the bottom of the main menu and the in-game menu
+  and with the audio settings. Menu Music and Match Music can also play My Playlist (Edit Playlist
+  ticks its tracks), all of Jedi Knight II's or all your own files. Keys for next, previous and
+  pause can be bound, and in a match the name of a new track shows for a moment (#4).
+- A kill tracker: with Kill Tracker on in Settings, Game (GAME OPTIONS in Jedi Knight II's own
+  menus) the game keeps your kills, deaths and duels won and lost against every other player, by
+  name, from one session to the next. It works on any server and with any mod; bots are left out.
+  Kill Tracker Records shows the table (click a heading to sort by it) with the totals, and Reset
+  All forgets them. The scores screen (Tab) shows your kills and deaths against every player
+  beside their name, and this match's under the list (#8).
+- Profiles: the player page (Setup, Player on the main menu, and Player in a game) has a Profile
+  list with New and Delete beside it. A profile is your name, your character and your lightsaber's
+  color. Whatever you change on the page belongs to the profile chosen, and choosing another puts
+  on its name, character and color at once. New starts a profile as a copy of the one in use and
+  asks for its name; Delete asks first. Up to 16 profiles (#7).
+- A name editor: a click on the Name row opens it. Emoji are picked from a list in eight groups
+  (306 of them now, up from 48), or by typing a code such as `:smile:` as before. Letters take any
+  color: select them with the mouse or Shift and the arrow keys, then pick the color on a color
+  disc, with red, green, blue, hue, saturation and brightness sliders, or one of Jedi Knight II's
+  own. The name can be in one of three fonts. Players with this engine see the name as you made it;
+  players on other engines see the nearest of Jedi Knight II's colors and the game's own font. The
+  editor shows that name too, and how many of the 35 characters a name can have are used (#7).
+- The lightsaber's color is chosen on the same color disc, now in Jedi Knight II's own menus too:
+  click the lightsaber on the player page. Players on other engines see the nearest of the six (#7).
+- A setting with many choices opens a list to pick from instead of stepping through them.
+- The menu music goes on when you come back to the main menu from another page, instead of
+  starting again from the beginning (#2).
+- Full screen: Win+Shift+S (the screen snip) and other Windows-key shortcuts no longer minimize the
+  game, and it stays on screen when another window takes the focus. The Windows key pressed on its
+  own still minimizes it; `r_minimizeOnFocusLoss 1` brings back minimizing on focus loss (#6).
+
 ## 0.2.6
 
 - Setup, JK2MV is now Setup, JK2BONSAI: JK2MV's settings and jk2bonsai's (Overhead Names, Crash

@@ -852,38 +852,84 @@ static float Emoji_Advance(const CFontInfo *font, float fScale)
 }
 
 // ======================================================================
+// Names in colours and a font of their own
+//
+// A player's name can be more than its colour codes say: a colour of the player's own for each of
+// its codes and a font (nameStyle_t; the client makes the list from the players' config strings,
+// cl_names.cpp). Wherever such a name stands in a text drawn with a font, with its colour codes as
+// the server has them, its codes take those colours and its letters that font. Other engines draw
+// the same name with the codes' own colours.
+#define MAX_NAME_STYLES	64
+
+static const char	*nameStyleFonts[NAME_STYLE_FONTS] = { "", "ergoec", "anewhope", "ocr_a" };
+static nameStyle_t	nameStyles[MAX_NAME_STYLES];
+static int			nameStyleLens[MAX_NAME_STYLES];
+static int			numNameStyles;
+static byte			nameStyleFirst[256];				// whether a name begins with this byte
+static int			nameStyleFontHandles[NAME_STYLE_FONTS];	// 0: not asked for yet, -1: there is none
+
+void RE_Font_SetNameStyles(int count, const nameStyle_t *styles)
+{
+	numNameStyles = 0;
+	memset(nameStyleFirst, 0, sizeof(nameStyleFirst));
+	for (int i = 0; i < count && numNameStyles < MAX_NAME_STYLES; i++) {
+		nameStyle_t *s = &nameStyles[numNameStyles];
+
+		*s = styles[i];
+		s->name[sizeof(s->name) - 1] = 0;
+		if (!s->name[0] || (s->numColours <= 0 && s->font <= 0))
+			continue;
+		if (s->numColours > NAME_STYLE_COLOURS)
+			s->numColours = NAME_STYLE_COLOURS;
+		if (s->font < 0 || s->font >= NAME_STYLE_FONTS)
+			s->font = 0;
+		nameStyleLens[numNameStyles] = (int)strlen(s->name);
+		nameStyleFirst[(byte)s->name[0]] = 1;
+		numNameStyles++;
+	}
+}
+
+// the style of the name that begins at psText (the longest, if several do) and the name's length
+static const nameStyle_t *NameStyle_At(const char *psText, int *piLen)
+{
+	const nameStyle_t *found = NULL;
+
+	if (!numNameStyles || !nameStyleFirst[(byte)*psText])
+		return NULL;
+	for (int i = 0; i < numNameStyles; i++) {
+		if ((!found || nameStyleLens[i] > *piLen) && !strncmp(psText, nameStyles[i].name, nameStyleLens[i])) {
+			found = &nameStyles[i];
+			*piLen = nameStyleLens[i];
+		}
+	}
+	return found;
+}
+
+// a style's font beside a text's: as high, on the same line. NULL: the text's own font
+static CFontInfo *NameStyle_Font(const nameStyle_t *style, CFontInfo *textFont, float fTextScale, float xadjust, float yadjust,
+	float *pfScale, float *pfDown)
+{
+	if (!style || style->font <= 0)
+		return NULL;
+	if (!nameStyleFontHandles[style->font]) {
+		int h = RE_RegisterFont(nameStyleFonts[style->font]);
+		nameStyleFontHandles[style->font] = h ? h : -1;
+	}
+	CFontInfo *font = nameStyleFontHandles[style->font] > 0 ? GetFont(nameStyleFontHandles[style->font]) : NULL;
+	if (!font || font == textFont || font->GetPointSize() <= 0)
+		return NULL;
+	*pfScale = fTextScale * (float)textFont->GetPointSize() / (float)font->GetPointSize();
+	*pfDown = (font->GetHeight() - (font->GetDescender() >> 1)) * *pfScale
+		- (textFont->GetHeight() - (textFont->GetDescender() >> 1)) * fTextScale;
+	return font;
+}
+
+// ======================================================================
 
 int RE_Font_StrLenPixels(const char *psText, const int iFontHandle, float fScale, float xadjust, float yadjust)
 {
-	size_t		i = 0;
 	CFontInfo	*curfont;
-	char		parseText[8192];
-	int			numEmojiCodes = 0;
 	float 		fTotalWidth = 0.0f;
-
-	//It gets confused about ^blah here too and reports an inaccurate length as a result
-	// (emoji codes are found in the text as it is drawn, colour codes included, and left out here)
-	const char *pch = psText;
-	while (*pch && i < sizeof(parseText)-1) {
-		int iCodeLen;
-
-		if (*pch == '^') {
-			++pch;	//skip past ^
-			if (*pch)
-				++pch;	//skip past the char after ^
-		}
-		else if (*pch == ':' && RE_Emoji_Find(pch, &iCodeLen)) {
-			pch += iCodeLen;
-			numEmojiCodes++;
-		}
-		else {
-			parseText[i++] = *(pch++);
-		}
-	}
-	parseText[i] = 0;
-
-
-	const char *constParseText = parseText;
 
 	curfont = GetFont(iFontHandle);
 	if(!curfont)
@@ -899,18 +945,49 @@ int RE_Font_StrLenPixels(const char *psText, const int iFontHandle, float fScale
 		fScaleA = fScale * 0.75f;
 	}
 
+	// colour codes have no width, an emoji code is an emoji wide, and a name with a font of its own
+	// is measured in that font: as the text is drawn (RE_Font_DrawString)
+	const char			*pch = psText;
+	const char			*pStyleEnd = NULL;
+	CFontInfo			*pStyleFont = NULL;
+	float				fStyleScale = fScale, fStyleDown = 0;
 
-	while(*constParseText)
-	{
+	while (*pch) {
 		int iAdvanceCount;
-		unsigned int uiLetter = AnyLanguage_ReadCharFromString(constParseText, &iAdvanceCount, NULL);
-		int iPixelAdvance;
 
-		constParseText += iAdvanceCount;
-		iPixelAdvance = curfont->GetLetterHorizAdvance(uiLetter);
-		fTotalWidth += (iPixelAdvance * ((uiLetter > 255) ? fScaleA : fScale));
+		if (pStyleEnd && pch >= pStyleEnd) {
+			pStyleEnd = NULL;
+			pStyleFont = NULL;
+		}
+		if (!pStyleEnd && numNameStyles) {
+			int iLen = 0;
+			const nameStyle_t *style = NameStyle_At(pch, &iLen);
+
+			if (style) {
+				pStyleEnd = pch + iLen;
+				pStyleFont = NameStyle_Font(style, curfont, fScale, xadjust, yadjust, &fStyleScale, &fStyleDown);
+			}
+		}
+		if (*pch == '^') {
+			++pch;	//skip past ^
+			if (*pch)
+				++pch;	//skip past the char after ^
+			continue;
+		}
+		if (*pch == ':' && RE_Emoji_Find(pch, &iAdvanceCount)) {
+			pch += iAdvanceCount;
+			fTotalWidth += Emoji_Advance(curfont, fScale);
+			continue;
+		}
+
+		unsigned int uiLetter = AnyLanguage_ReadCharFromString(pch, &iAdvanceCount, NULL);
+
+		pch += iAdvanceCount;
+		if (pStyleFont)
+			fTotalWidth += pStyleFont->GetLetterHorizAdvance(uiLetter) * fStyleScale;
+		else
+			fTotalWidth += curfont->GetLetterHorizAdvance(uiLetter) * ((uiLetter > 255) ? fScaleA : fScale);
 	}
-	fTotalWidth += numEmojiCodes * Emoji_Advance(curfont, fScale);
 
 	return (int)(ceilf(fTotalWidth));
 }
@@ -1032,10 +1109,36 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 	fx = fox;
 	foy += (curfont->GetHeight() - (curfont->GetDescender() >> 1)) * fScale;
 
+	// a name in colours and a font of its own (NameStyle_At): where it ends, which of its colour
+	// codes comes next, and its font
+	const nameStyle_t	*pStyle = NULL;
+	const char			*pStyleEnd = NULL;
+	int					iStyleColour = 0;
+	CFontInfo			*pStyleFont = NULL;
+	float				fStyleScale = fScale, fStyleDown = 0;
+
 	while(*psText)
 	{
 		int iAdvanceCount;
 		qbThisCharCountsAsLetter = qfalse;
+
+		if (pStyle && psText >= pStyleEnd)
+		{
+			pStyle = NULL;
+			pStyleFont = NULL;
+		}
+		if (!pStyle && numNameStyles)
+		{
+			int iLen = 0;
+
+			pStyle = NameStyle_At(psText, &iLen);
+			if (pStyle)
+			{
+				pStyleEnd = psText + iLen;
+				iStyleColour = 0;
+				pStyleFont = NameStyle_Font(pStyle, curfont, fScale, xadjust, yadjust, &fStyleScale, &fStyleDown);
+			}
+		}
 
 		qhandle_t hEmoji = (*psText == ':') ? RE_Emoji_Find(psText, &iAdvanceCount) : 0;
 		if (hEmoji)
@@ -1068,7 +1171,20 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 			if ( !*psText ) break; // If we were given a string ending with '^'
 			colour = ColorIndex(*psText);
 			colourChain++; // Keep track of the amount of chained colors
-			if (!gbInShadow || (colorShadow && !(colourChain % 2)))
+			if (pStyle && iStyleColour < pStyle->numColours)
+			{	// the name's own colour for this code
+				if (!gbInShadow)
+				{
+					const byte *rgb = pStyle->colours[iStyleColour];
+
+					VectorSet( v4CodeColour, rgb[0] / 255.0f, rgb[1] / 255.0f, rgb[2] / 255.0f );
+					v4CodeColour[3] = fAlpha;
+					RE_SetColor( v4CodeColour );
+					pCurColour = v4CodeColour;
+				}
+				iStyleColour++;
+			}
+			else if (!gbInShadow || (colorShadow && !(colourChain % 2)))
 			{ // For colored shadows (when enabled) every second color in a chain is applied to the shadow
 				Vector4Copy( g_color_table[colour], v4CodeColour );
 				v4CodeColour[3] *= fAlpha;
@@ -1085,12 +1201,30 @@ void RE_Font_DrawString(int ox, int oy, const char *psText, const vec4_t rgba, i
 			break;
 		case 32:						// Space
 			qbThisCharCountsAsLetter = qtrue;
+			if (pStyleFont)
+			{
+				fx += (float)pStyleFont->GetLetter(' ')->horizAdvance * fStyleScale;
+				break;
+			}
 			pLetter = curfont->GetLetter(' ');
 			fx += (float)pLetter->horizAdvance * fScale;
 			break;
 
 		default:
 			qbThisCharCountsAsLetter = qtrue;
+			if (pStyleFont)
+			{	// a letter of a name in its own font
+				pLetter = pStyleFont->GetLetter( uiLetter, &hShader );
+				if(!pLetter->width)
+				{
+					pLetter = pStyleFont->GetLetter('.', &hShader);
+				}
+				RE_StretchPic ( fx + pLetter->horizOffset * fStyleScale, foy + fStyleDown - (pLetter->baseline * fStyleScale),
+								pLetter->width * fStyleScale, pLetter->height * fStyleScale,
+								pLetter->s, pLetter->t, pLetter->s2, pLetter->t2, hShader, xadjust, yadjust);
+				fx += (float)pLetter->horizAdvance * fStyleScale;
+				break;
+			}
 			pLetter = curfont->GetLetter( uiLetter, &hShader );			// Description of pLetter
 			if(!pLetter->width)
 			{
@@ -1198,6 +1332,7 @@ void R_InitFonts(void)
 {
 	fontIndex = 1;	// entry 0 is reserved for "missing/invalid"
 	Emoji_Reset();
+	memset(nameStyleFontHandles, 0, sizeof(nameStyleFontHandles));
 	cl_emoji = ri.Cvar_Get("cl_emoji", "1", CVAR_ARCHIVE);
 }
 

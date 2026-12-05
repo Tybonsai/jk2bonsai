@@ -90,6 +90,7 @@ unsigned int AnyLanguage_ReadCharFromString( const char *psText, int *piAdvanceC
 // ":name:" emoji codes (gfx/emoji/<name>.tga): the image's shader and the code's length in
 // *piCodeLen, or 0 when psText does not start with a known code or cl_emoji is 0
 qhandle_t RE_Emoji_Find(const char *psText, int *piCodeLen);
+void RE_Font_SetNameStyles(int count, const nameStyle_t *styles);
 void R_EmojiList_f(void);
 
 

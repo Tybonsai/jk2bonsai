@@ -741,6 +741,9 @@ static void IN_ProcessEvents( int eventTime )
 	 // not using SDL_StopTextInput for screen kbd and other
 	 // considerations
 	static qboolean textInput = qtrue;
+	// the Windows key was pressed with no other key: its release minimizes a full-screen game (the Start
+	// menu would open behind it). A shortcut with it (Win+Shift+S, the screen snip) leaves the game as it is.
+	static qboolean winKeyAlone = qfalse;
 
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
@@ -750,6 +753,8 @@ static void IN_ProcessEvents( int eventTime )
 		switch( e.type )
 		{
 			case SDL_KEYDOWN:
+				winKeyAlone = (qboolean)( ( e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI )
+					&& !( e.key.keysym.mod & ( KMOD_SHIFT | KMOD_CTRL | KMOD_ALT ) ) );
 				if ((e.key.keysym.mod & KMOD_LALT) && !(e.key.keysym.mod & KMOD_CTRL))
 					textInput = qfalse;
 				else
@@ -786,9 +791,11 @@ static void IN_ProcessEvents( int eventTime )
 					Sys_QueEvent( eventTime, SE_KEY, key, qfalse, 0, NULL );
 
 				if ((e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI) &&
-					(SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_FULLSCREEN)) {
+					(SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_FULLSCREEN) && winKeyAlone &&
+					!(e.key.keysym.mod & (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT))) {
 					GLimp_Minimize();
 				}
+				winKeyAlone = qfalse;
 				break;
 
 			case SDL_TEXTINPUT:

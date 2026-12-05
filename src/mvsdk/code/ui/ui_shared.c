@@ -933,6 +933,8 @@ them; it only says where they go and how they look, in two ways:
 In the list:
 
   row <page> { name <name> type ... text ... cvar ... }
+  list <name> { <label>, <value>, ... }   values for dropdown lists (dropList <name>), before the rows;
+                                          commas between the strings, which the parser joins otherwise
 
 A row's scripts (action, mouseEnter, mouseExit, onFocus, leaveFocus) run after the item's own
 (the click sound, the highlight). In a template's scripts $row is the row's place as it shows now
@@ -955,6 +957,38 @@ typedef struct {
 
 static engineRow_t	engineRows[MAX_ENGINE_ROWS];
 static int			engineRowCount = -1;					// -1: not read since the menus were reset
+
+// list <name> { <label> <value> ... }: values a dropdown list offers (dropList <name>)
+#define MAX_ENGINE_LISTS	16
+#define MAX_LIST_ENTRIES	256
+
+typedef struct engineList_s {
+	const char	*name;
+	int			count;
+	const char	**labels;
+	const char	**values;
+} engineList_t;
+
+static engineList_t	engineLists[MAX_ENGINE_LISTS];
+static int			engineListCount;
+
+// a dropdown list's values after the item's own (cvarStrList): a list of the settings file, then the
+// files of up to four folders and extensions, listed each time it opens
+#define MAX_DROP_FOLDERS	4
+#define MAX_DROP_FILES		256
+
+typedef struct dropDef_s {
+	const engineList_t	*list;
+	const char			*folder[MAX_DROP_FOLDERS];
+	const char			*extension[MAX_DROP_FOLDERS];
+	int					numFolders;
+	const char			*cvarPrefix;						// dropCvars: the settings <prefix>0, <prefix>1, ...
+	const char			*cvarKey;							// the key of such a setting's value that is its label
+	int					cvarCount;
+	int					count;								// the files or settings found when it was last listed
+	const char			*labels[MAX_DROP_FILES];
+	const char			*values[MAX_DROP_FILES];
+} dropDef_t;
 static const char	*engineRowsPlaced[MAX_ENGINE_ROWS];		// taken by an item with "setting"
 static int			engineRowsPlacedCount;
 static int			engineScrollCount;						// the scrolling lists of the templates (further down)
@@ -970,8 +1004,86 @@ qboolean Rect_ContainsPoint( rectDef_t *rect, float x, float y );
 // a new load of the menus reads the list again and places everything anew
 void Menus_EngineRowsReset( void ) {
 	engineRowCount = -1;
+	engineListCount = 0;
 	engineRowsPlacedCount = 0;
 	engineScrollCount = 0;
+}
+
+static const engineList_t *EngineList_Find( const char *name ) {
+	int i;
+
+	for ( i = 0; i < engineListCount; i++ ) {
+		if ( !Q_stricmp( engineLists[i].name, name ) ) {
+			return &engineLists[i];
+		}
+	}
+	return NULL;
+}
+
+static void EngineRows_Load( void );
+
+// the entries of a list, for code that shows them its own way (the playlist): how many there are
+int EngineList_Entries( const char *name, const char ***labels, const char ***values ) {
+	const engineList_t *list;
+
+	EngineRows_Load();
+	list = EngineList_Find( name );
+	if ( !list ) {
+		return 0;
+	}
+	*labels = list->labels;
+	*values = list->values;
+	return list->count;
+}
+
+// list <name> { <label> <value> ... }, after the word list
+static qboolean EngineList_Parse( int handle ) {
+	static const char	*labels[MAX_LIST_ENTRIES], *values[MAX_LIST_ENTRIES];
+	pc_token_t			token;
+	engineList_t		*list;
+	const char			*name, *label, *value;
+	int					count = 0;
+
+	if ( !PC_String_Parse( handle, &name ) || !trap_PC_ReadToken( handle, &token ) || token.string[0] != '{' ) {
+		PC_SourceError( handle, "expected list <name> {" );
+		return qfalse;
+	}
+	while ( 1 ) {
+		if ( !PC_String_Parse( handle, &label ) ) {
+			PC_SourceError( handle, "end of file inside list %s", name );
+			return qfalse;
+		}
+		if ( label[0] == '}' && !label[1] ) {
+			break;
+		}
+		if ( ( label[0] == ',' || label[0] == ';' ) && !label[1] ) {
+			continue;			// between strings, which the parser would join (as cvarStrList)
+		}
+		do {
+			if ( !PC_String_Parse( handle, &value ) ) {
+				PC_SourceError( handle, "list %s: %s has no value", name, label );
+				return qfalse;
+			}
+		} while ( ( value[0] == ',' || value[0] == ';' ) && !value[1] );
+		if ( count == MAX_LIST_ENTRIES ) {
+			PC_SourceError( handle, "list %s has more than %i values", name, MAX_LIST_ENTRIES );
+			return qfalse;
+		}
+		labels[count] = label;
+		values[count++] = value;
+	}
+	if ( engineListCount == MAX_ENGINE_LISTS ) {
+		PC_SourceError( handle, "more than %i lists", MAX_ENGINE_LISTS );
+		return qfalse;
+	}
+	list = &engineLists[engineListCount++];
+	list->name = name;
+	list->count = count;
+	list->labels = UI_Alloc( count * sizeof( const char * ) + 1 );
+	list->values = UI_Alloc( count * sizeof( const char * ) + 1 );
+	memcpy( (void *)list->labels, labels, count * sizeof( const char * ) );
+	memcpy( (void *)list->values, values, count * sizeof( const char * ) );
+	return qtrue;
 }
 
 static void EngineRows_Load( void ) {
@@ -982,6 +1094,7 @@ static void EngineRows_Load( void ) {
 		return;
 	}
 	engineRowCount = 0;
+	engineListCount = 0;
 	handle = trap_PC_LoadSource( ENGINE_ROWS_FILE );
 	if ( !handle ) {
 		Com_Printf( S_COLOR_YELLOW "%s not found: the menus have none of the engine's settings\n", ENGINE_ROWS_FILE );
@@ -990,6 +1103,12 @@ static void EngineRows_Load( void ) {
 	while ( trap_PC_ReadToken( handle, &token ) ) {
 		itemDef_t *def;
 
+		if ( !Q_stricmp( token.string, "list" ) ) {
+			if ( !EngineList_Parse( handle ) ) {
+				break;
+			}
+			continue;
+		}
 		if ( Q_stricmp( token.string, "row" ) ) {
 			PC_SourceError( handle, "expected row, found %s", token.string );
 			break;
@@ -1074,6 +1193,9 @@ static void EngineRow_Apply( itemDef_t *item, const itemDef_t *def ) {
 	item->enableCvar = def->enableCvar;
 	item->cvarFlags = def->cvarFlags;
 	item->special = def->special;
+	if ( def->window.ownerDraw ) {
+		item->window.ownerDraw = def->window.ownerDraw;
+	}
 	item->typeData = NULL;
 	Item_ValidateTypeData( item );
 	if ( item->typeData && def->typeData ) {			// its own copy: an edit field keeps its cursor in it
@@ -2701,6 +2823,26 @@ static float Item_ValueX( itemDef_t *item ) {
 	return item->textRect.x + item->textRect.w + 8;
 }
 
+// A player's name can be wider than the row that shows it (a font of its own, emoji): the scale at
+// which it ends inside the item, and how far down that puts it to stay on the row's line.
+static float Item_FitScale( itemDef_t *item, float x, const char *text, float *y ) {
+	float	scale = item->textscale;
+	float	room = item->window.rect.x + item->window.rect.w - 4 - x;
+	float	width = DC->textWidth( text, scale, item->iMenuFont );
+
+	*y = item->textRect.y;
+	if ( room > 8 && width > room ) {
+		float	fit = scale * room / width;
+
+		if ( fit < scale * 0.5f ) {
+			fit = scale * 0.5f;
+		}
+		*y += ( DC->textHeight( text, scale, item->iMenuFont ) - DC->textHeight( text, fit, item->iMenuFont ) ) * 0.5f;
+		scale = fit;
+	}
+	return scale;
+}
+
 static float Item_FocusPulse( menuDef_t *parent ) {
 	if ( parent && parent->focusPlate ) {
 		return 0.0f;
@@ -3284,31 +3426,116 @@ qboolean Item_YesNo_HandleKey(itemDef_t *item, int key) {
 
 }
 
+// a multi's values: its own (cvarStrList), then a dropdown list's (dropList, dropFiles)
+static int Multi_Count( const multiDef_t *multi ) {
+	int count = multi->count;
+
+	if ( multi->drop ) {
+		count += ( multi->drop->list ? multi->drop->list->count : 0 ) + multi->drop->count;
+	}
+	return count;
+}
+
+static const char *Multi_Entry( const multiDef_t *multi, int i, qboolean label ) {
+	const dropDef_t *drop = multi->drop;
+
+	if ( i < multi->count ) {
+		return label ? multi->cvarList[i] : multi->cvarStr[i];
+	}
+	i -= multi->count;
+	if ( drop && drop->list ) {
+		if ( i < drop->list->count ) {
+			return label ? drop->list->labels[i] : drop->list->values[i];
+		}
+		i -= drop->list->count;
+	}
+	if ( drop && i < drop->count ) {
+		return label ? drop->labels[i] : drop->values[i];
+	}
+	return "";
+}
+
+// the files of a dropdown list's folders, as they are now
+static void Multi_ListFiles( multiDef_t *multi ) {
+	static char	buf[16384];
+	dropDef_t	*drop = multi->drop;
+	int			f, n, count;
+	const char	*name;
+
+	if ( !drop ) {
+		return;
+	}
+	drop->count = 0;
+	// dropCvars: every one of the settings that has a value; the value chosen is its number
+	for ( n = 0; drop->cvarPrefix && n < drop->cvarCount && drop->count < MAX_DROP_FILES; n++ ) {
+		char line[1024];
+
+		DC->getCVarString( va( "%s%i", drop->cvarPrefix, n ), line, sizeof( line ) );
+		if ( !line[0] ) {
+			continue;
+		}
+		drop->labels[drop->count] = String_Alloc( Info_ValueForKey( line, drop->cvarKey ) );
+		drop->values[drop->count++] = String_Alloc( va( "%i", n ) );
+	}
+	if ( !DC->getFileList ) {
+		return;
+	}
+	for ( f = 0; f < drop->numFolders; f++ ) {
+		count = DC->getFileList( drop->folder[f], drop->extension[f], buf, sizeof( buf ) );
+		for ( n = 0, name = buf; n < count && drop->count < MAX_DROP_FILES; n++, name += strlen( name ) + 1 ) {
+			char	label[MAX_QPATH];
+
+			if ( !name[0] || strchr( name, '/' ) || strchr( name, '\\' ) ) {
+				continue;
+			}
+			Q_strncpyz( label, name, sizeof( label ) );
+			COM_StripExtension( name, label, sizeof( label ) );
+			drop->labels[drop->count] = String_Alloc( label );
+			drop->values[drop->count++] = String_Alloc( va( "%s/%s", drop->folder[f], name ) );
+		}
+	}
+}
+
+// the value a string multi has now, of its values: -1 if none
+static int Multi_Current( itemDef_t *item ) {
+	char		buff[2048];
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+	int			i, count;
+
+	if ( !multi || !multi->strDef || !item->cvar ) {
+		return -1;
+	}
+	DC->getCVarString( item->cvar, buff, sizeof( buff ) );
+	count = Multi_Count( multi );
+	for ( i = 0; i < count; i++ ) {
+		if ( !Q_stricmp( buff, Multi_Entry( multi, i, qfalse ) ) ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
 int Item_Multi_CountSettings(itemDef_t *item) {
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr == NULL) {
 		return 0;
 	}
-	return multiPtr->count;
+	return Multi_Count( multiPtr );
 }
 
 int Item_Multi_FindCvarByValue(itemDef_t *item) {
-	char buff[2048];
 	float value = 0;
 	int i;
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
 		if (multiPtr->strDef) {
-	    DC->getCVarString(item->cvar, buff, sizeof(buff));
+			i = Multi_Current( item );
+			return i < 0 ? 0 : i;
 		} else {
 			value = DC->getCVarValue(item->cvar);
 		}
 		for (i = 0; i < multiPtr->count; i++) {
-			if (multiPtr->strDef) {
-				if (Q_stricmp(buff, multiPtr->cvarStr[i]) == 0) {
-					return i;
-				}
-			} else {
+			{
  				if (multiPtr->cvarValue[i] == value) {
  					return i;
  				}
@@ -3319,22 +3546,35 @@ int Item_Multi_FindCvarByValue(itemDef_t *item) {
 }
 
 const char *Item_Multi_Setting(itemDef_t *item) {
+	static char name[MAX_QPATH];
 	char buff[2048];
 	float value = 0;
 	int i;
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
 		if (multiPtr->strDef) {
-	    DC->getCVarString(item->cvar, buff, sizeof(buff));
+			if ( multiPtr->drop && multiPtr->drop->cvarPrefix ) {
+				Multi_ListFiles( multiPtr );		// settings change while the item shows
+			}
+			i = Multi_Current( item );
+			if ( i >= 0 ) {
+				return Multi_Entry( multiPtr, i, qtrue );
+			}
+			// a dropdown list's value that is not among its values now (a file that was not listed
+			// yet, or has gone): its name
+			DC->getCVarString( item->cvar, buff, sizeof( buff ) );
+			if ( multiPtr->drop && buff[0] ) {
+				const char *slash = Q_strrchr( buff, '/' );
+
+				COM_StripExtension( slash ? slash + 1 : buff, name, sizeof( name ) );
+				return name;
+			}
+			return "";
 		} else {
 			value = DC->getCVarValue(item->cvar);
 		}
 		for (i = 0; i < multiPtr->count; i++) {
-			if (multiPtr->strDef) {
-				if (Q_stricmp(buff, multiPtr->cvarStr[i]) == 0) {
-					return multiPtr->cvarList[i];
-				}
-			} else {
+			{
  				if (multiPtr->cvarValue[i] == value) {
 					return multiPtr->cvarList[i];
  				}
@@ -3344,15 +3584,32 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 	return "";
 }
 
+static void Dropdown_Open( itemDef_t *item );
+
+// the field a menu edits the player's name in (ui_Name), where the name editor's pop-up is there to open instead
+static qboolean Item_IsNameField( itemDef_t *item ) {
+	return (qboolean)( item && item->type == ITEM_TYPE_EDITFIELD && item->cvar && !Q_stricmp( item->cvar, "ui_Name" )
+		&& Menus_FindByName( "edit_name" ) != NULL );
+}
+
 qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
 	  int step = Item_ValueKey( item, key );	// from the keyboard, wherever the mouse is
 
 	  if ( step || ( Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS && item->cvar ) ) {
+			if ( multiPtr->drop && !step && ( key == A_MOUSE1 || key == A_ENTER || key == A_KP_ENTER || key == A_MOUSE2 ) ) {
+				Dropdown_Open( item );
+				return qtrue;
+			}
 			if (step || key == A_MOUSE1 || key == A_ENTER || key == A_MOUSE2 || key == A_MOUSE3) {
-				int current = Item_Multi_FindCvarByValue(item);
-				int max = Item_Multi_CountSettings(item) - 1;
+				int current, max;
+
+				if ( multiPtr->drop ) {
+					Multi_ListFiles( multiPtr );
+				}
+				current = Item_Multi_FindCvarByValue(item);
+				max = Item_Multi_CountSettings(item) - 1;
 
 				if ( max < 0 ) {
 					max = 0;
@@ -3371,7 +3628,7 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 				}
 
 				if (multiPtr->strDef) {
-					DC->setCVar(item->cvar, multiPtr->cvarStr[current]);
+					DC->setCVar(item->cvar, Multi_Entry( multiPtr, current, qfalse ));
 				} else {
 					float value = multiPtr->cvarValue[current];
 					if (((float)((int) value)) == value) {
@@ -3386,6 +3643,282 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 		}
 	}
   return qfalse;
+}
+
+/*
+===============
+Dropdown lists
+
+A choice of many values (a multi with cvarStrList and dropList <name> or dropFiles
+"<folder>/*.<extension>") opens a list under its value instead of stepping through them: a click or Enter on
+it. The wheel, the arrow keys, Page Up/Down, Home and End move in the list; a click or Enter picks a
+value (and runs the item's action), Escape or a click anywhere else closes it. The list draws over
+every menu in the item's font, in the menu's colours; it opens above the value where there is no
+room below. Up to DROP_ROWS values show at once, with a scroll bar beside them when there are more.
+===============
+*/
+#define DROP_ROWS	10
+
+static struct {
+	itemDef_t	*item;					// the list is open for this item, else NULL
+	int			top;					// the first value shown
+	int			hover;					// the value under the mouse or moved to with the keys
+	float		width;					// of the widest value's text
+	float		mouseX, mouseY;			// where the mouse was: the hover follows it when it moves
+} dropOpen;
+
+static qboolean Dropdown_IsOpen( void ) {
+	return (qboolean)( dropOpen.item != NULL );
+}
+
+qboolean Dropdown_Showing( void ) {
+	return Dropdown_IsOpen();
+}
+
+qboolean Menus_FullScreenOver( menuDef_t *menu ) {
+	int i;
+
+	for ( i = 0; i < menuCount; i++ ) {
+		if ( &Menus[i] != menu && Menus[i].fullScreen && ( Menus[i].window.flags & WINDOW_VISIBLE ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static void Dropdown_Close( void ) {
+	dropOpen.item = NULL;
+}
+
+// where the list is: its rectangle, the height of a row and how many show
+static void Dropdown_Layout( rectDef_t *r, float *rowH, int *rows ) {
+	itemDef_t	*item = dropOpen.item;
+	int			count = Multi_Count( (multiDef_t *)item->typeData );
+	float		right = item->window.rect.x + item->window.rect.w;
+
+	*rowH = DC->textHeight( "Ay", item->textscale, item->iMenuFont ) + 6;
+	*rows = count < DROP_ROWS ? count : DROP_ROWS;
+	r->x = Item_ValueX( item ) - 6;
+	r->w = dropOpen.width + 12 + ( count > *rows ? 8 : 0 );
+	if ( r->x + r->w < right ) {
+		r->w = right - r->x;
+	}
+	if ( r->x + r->w > 636 ) {
+		r->x = 636 - r->w;
+	}
+	if ( r->x < 4 ) {
+		r->x = 4;
+	}
+	r->h = *rows * *rowH + 4;
+	r->y = item->window.rect.y + item->window.rect.h;
+	if ( r->y + r->h > 476 ) {
+		r->y = item->window.rect.y - r->h;
+	}
+	if ( r->y < 4 ) {
+		r->y = 4;
+	}
+}
+
+// the top value shown so that this one shows
+static void Dropdown_Reveal( int i ) {
+	rectDef_t	r;
+	float		rowH;
+	int			rows, count = Multi_Count( (multiDef_t *)dropOpen.item->typeData );
+
+	Dropdown_Layout( &r, &rowH, &rows );
+	if ( i < dropOpen.top ) {
+		dropOpen.top = i;
+	} else if ( i >= dropOpen.top + rows ) {
+		dropOpen.top = i - rows + 1;
+	}
+	if ( dropOpen.top > count - rows ) {
+		dropOpen.top = count - rows;
+	}
+	if ( dropOpen.top < 0 ) {
+		dropOpen.top = 0;
+	}
+}
+
+static void Dropdown_Open( itemDef_t *item ) {
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+	int			i, count, current;
+	float		w;
+
+	Multi_ListFiles( multi );
+	count = Multi_Count( multi );
+	if ( !count ) {
+		return;
+	}
+	dropOpen.item = item;
+	dropOpen.width = 0;
+	for ( i = 0; i < count; i++ ) {
+		w = DC->textWidth( Multi_Entry( multi, i, qtrue ), item->textscale, item->iMenuFont );
+		if ( w > dropOpen.width ) {
+			dropOpen.width = w;
+		}
+	}
+	current = Multi_Current( item );
+	dropOpen.hover = current < 0 ? 0 : current;
+	dropOpen.top = dropOpen.hover - DROP_ROWS / 2;		// the value it has now in the middle
+	Dropdown_Reveal( dropOpen.hover );
+	dropOpen.mouseX = DC->cursorx;
+	dropOpen.mouseY = DC->cursory;
+}
+
+static void Dropdown_Pick( int i ) {
+	itemDef_t	*item = dropOpen.item;
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+
+	Dropdown_Close();
+	if ( i >= 0 && i < Multi_Count( multi ) && item->cvar ) {
+		DC->setCVar( item->cvar, Multi_Entry( multi, i, qfalse ) );
+		Item_RunScript( item, item->action );
+	}
+}
+
+static qboolean Dropdown_HandleKey( int key, qboolean down ) {
+	rectDef_t	r;
+	float		rowH;
+	int			rows, count;
+
+	if ( !dropOpen.item ) {
+		return qfalse;
+	}
+	if ( !down ) {
+		return qfalse;			// releases go on to the items (a press started a capture there)
+	}
+	Dropdown_Layout( &r, &rowH, &rows );
+	count = Multi_Count( (multiDef_t *)dropOpen.item->typeData );
+	switch ( key ) {
+	case A_MOUSE1:
+		if ( Rect_ContainsPoint( &r, DC->cursorx, DC->cursory ) ) {
+			int i = dropOpen.top + (int)( ( DC->cursory - r.y - 2 ) / rowH );
+
+			if ( DC->cursorx < r.x + r.w - ( count > rows ? 10 : 0 ) && i >= dropOpen.top && i < dropOpen.top + rows ) {
+				Dropdown_Pick( i );
+			} else if ( count > rows ) {	// on the scroll bar: that part of the list
+				dropOpen.top = (int)( ( DC->cursory - r.y ) / r.h * count ) - rows / 2;
+				Dropdown_Reveal( dropOpen.top < 0 ? 0 : dropOpen.top );
+			}
+		} else {
+			Dropdown_Close();
+		}
+		return qtrue;
+	case A_MOUSE2:
+	case A_ESCAPE:
+		Dropdown_Close();
+		return qtrue;
+	case A_MWHEELUP:
+	case A_MWHEELDOWN:
+		dropOpen.top += key == A_MWHEELUP ? -1 : 1;
+		if ( dropOpen.top > count - rows ) {
+			dropOpen.top = count - rows;
+		}
+		if ( dropOpen.top < 0 ) {
+			dropOpen.top = 0;
+		}
+		return qtrue;
+	case A_CURSOR_UP:
+	case A_KP_8:
+	case A_CURSOR_DOWN:
+	case A_KP_2:
+	case A_PAGE_UP:
+	case A_KP_9:
+	case A_PAGE_DOWN:
+	case A_KP_3:
+	case A_HOME:
+	case A_KP_7:
+	case A_END:
+	case A_KP_1:
+		if ( key == A_CURSOR_UP || key == A_KP_8 ) {
+			dropOpen.hover--;
+		} else if ( key == A_CURSOR_DOWN || key == A_KP_2 ) {
+			dropOpen.hover++;
+		} else if ( key == A_PAGE_UP || key == A_KP_9 ) {
+			dropOpen.hover -= rows;
+		} else if ( key == A_PAGE_DOWN || key == A_KP_3 ) {
+			dropOpen.hover += rows;
+		} else if ( key == A_HOME || key == A_KP_7 ) {
+			dropOpen.hover = 0;
+		} else {
+			dropOpen.hover = count - 1;
+		}
+		if ( dropOpen.hover >= count ) {
+			dropOpen.hover = count - 1;
+		}
+		if ( dropOpen.hover < 0 ) {
+			dropOpen.hover = 0;
+		}
+		Dropdown_Reveal( dropOpen.hover );
+		return qtrue;
+	case A_ENTER:
+	case A_KP_ENTER:
+		Dropdown_Pick( dropOpen.hover );
+		return qtrue;
+	default:
+		return qtrue;			// nothing else reaches the menu while the list is open
+	}
+}
+
+static void Dropdown_Paint( void ) {
+	static const vec4_t	panel = { 0.03f, 0.035f, 0.045f, 0.95f };
+	itemDef_t			*item = dropOpen.item;
+	menuDef_t			*parent;
+	multiDef_t			*multi;
+	rectDef_t			r;
+	vec4_t				text, focus, fill;
+	float				rowH;
+	int					rows, count, current, i;
+
+	if ( !item ) {
+		return;
+	}
+	parent = (menuDef_t *)item->parent;
+	if ( !parent || !( parent->window.flags & WINDOW_VISIBLE ) || !( item->window.flags & WINDOW_VISIBLE ) ) {
+		Dropdown_Close();		// its menu closed
+		return;
+	}
+	multi = (multiDef_t *)item->typeData;
+	count = Multi_Count( multi );
+	Dropdown_Layout( &r, &rowH, &rows );
+	if ( ( DC->cursorx != dropOpen.mouseX || DC->cursory != dropOpen.mouseY )
+		&& Rect_ContainsPoint( &r, DC->cursorx, DC->cursory ) && DC->cursorx < r.x + r.w - ( count > rows ? 10 : 0 ) ) {
+		i = dropOpen.top + (int)( ( DC->cursory - r.y - 2 ) / rowH );
+		if ( i >= dropOpen.top && i < dropOpen.top + rows && i < count ) {
+			dropOpen.hover = i;
+		}
+	}
+	dropOpen.mouseX = DC->cursorx;
+	dropOpen.mouseY = DC->cursory;
+
+	Vector4Copy( item->window.foreColor, text );
+	text[3] = 1.0f;
+	Vector4Copy( parent->focusColor, focus );
+	focus[3] = 1.0f;
+	DC->fillRect( r.x, r.y, r.w, r.h, panel );
+	Vector4Copy( focus, fill );
+	fill[3] = 0.7f;
+	DC->drawRect( r.x, r.y, r.w, r.h, 1, fill );
+
+	current = Multi_Current( item );
+	for ( i = dropOpen.top; i < dropOpen.top + rows && i < count; i++ ) {
+		float y = r.y + 2 + ( i - dropOpen.top ) * rowH;
+
+		if ( i == dropOpen.hover ) {
+			Vector4Copy( focus, fill );
+			fill[3] = 0.25f;
+			DC->fillRect( r.x + 2, y, r.w - 4 - ( count > rows ? 8 : 0 ), rowH, fill );
+		}
+		DC->drawText( r.x + 6, y + 3, item->textscale, i == current ? focus : text, Multi_Entry( multi, i, qtrue ), 0, 0,
+			item->textStyle, item->iMenuFont );
+	}
+	if ( count > rows ) {		// the scroll bar: the part of the list that shows
+		Vector4Copy( text, fill );
+		fill[3] = 0.15f;
+		DC->fillRect( r.x + r.w - 8, r.y + 2, 6, r.h - 4, fill );
+		fill[3] = 0.6f;
+		DC->fillRect( r.x + r.w - 8, r.y + 2 + ( r.h - 4 ) * dropOpen.top / count, 6, ( r.h - 4 ) * rows / count, fill );
+	}
 }
 
 qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
@@ -4125,6 +4658,12 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		return;
 	}
 
+	// an open dropdown list takes the keys
+	if ( Dropdown_HandleKey( key, down ) ) {
+		inHandler = qfalse;
+		return;
+	}
+
 	if (g_editingField && down) {
 		if (!Item_TextField_HandleKey(g_editItem, key)) {
 			g_editingField = qfalse;
@@ -4226,6 +4765,10 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 					}
 				} else if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
 					if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory)) {
+						if ( Item_IsNameField( item ) ) {
+							Menus_OpenByName( "edit_name" );		// the name has an editor of its own
+							break;
+						}
 						item->cursorPos = 0;
 						g_editingField = qtrue;
 						g_editItem = item;
@@ -4265,7 +4808,9 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		case A_KP_ENTER:
 		case A_ENTER:
 			if (item) {
-				if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
+				if ( Item_IsNameField( item ) ) {
+					Menus_OpenByName( "edit_name" );
+				} else if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
 					item->cursorPos = 0;
 					g_editingField = qtrue;
 					g_editItem = item;
@@ -4620,6 +5165,12 @@ void Item_TextField_Paint(itemDef_t *item) {
 	if (item->window.flags & WINDOW_HASFOCUS && g_editingField) {
 		char cursor = DC->getOverstrikeMode() ? '_' : '|';
 		DC->drawTextWithCursor(item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor, buff + editPtr->paintOffset, item->cursorPos - editPtr->paintOffset , cursor, editPtr->maxPaintChars, item->textStyle, item->iMenuFont);
+	} else if ( Item_IsNameField( item ) ) {
+		// the player's name, edited in the name editor: all of it, smaller where the row is too narrow
+		float	x = item->textRect.x + item->textRect.w + offset;
+		float	y, scale = Item_FitScale( item, x, buff, &y );
+
+		DC->drawText( x, y, scale, newColor, buff, 0, 0, item->textStyle, item->iMenuFont );
 	} else {
 //		DC->drawText(item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor, buff + editPtr->paintOffset, 0, editPtr->maxPaintChars, item->textStyle);
 		DC->drawText(item->textRect.x + item->textRect.w + offset, item->textRect.y, item->textscale, newColor, buff + editPtr->paintOffset, 0, editPtr->maxPaintChars, item->textStyle,item->iMenuFont);
@@ -4784,7 +5335,13 @@ void Item_Multi_Paint(itemDef_t *item) {
 					parent->descColor, ">", 0, 0, item->textStyle, item->iMenuFont );
 			}
 		}
-		DC->drawText(x, item->textRect.y, item->textscale, newColor, text, 0, 0, item->textStyle,item->iMenuFont);
+		if ( multiPtr && multiPtr->drop && multiPtr->drop->cvarPrefix ) {	// (the profiles: players' names)
+			float	y, scale = Item_FitScale( item, x, text, &y );
+
+			DC->drawText( x, y, scale, newColor, text, 0, 0, item->textStyle, item->iMenuFont );
+		} else {
+			DC->drawText(x, item->textRect.y, item->textscale, newColor, text, 0, 0, item->textStyle,item->iMenuFont);
+		}
 	} else {
 //		DC->drawText(item->textRect.x, item->textRect.y, item->textscale, newColor, text, 0, 0, item->textStyle);
 		DC->drawText(item->textRect.x, item->textRect.y, item->textscale, newColor, text, 0, 0, item->textStyle,item->iMenuFont);
@@ -4905,6 +5462,9 @@ static bind_t g_bindings[] =
 	{"cg_thirdperson !",-1,					-1,		-1,	-1},
 	{"saveDemo",		-1,					-1,		-1,	-1},
 	{"saveDemoLast",	-1,					-1,		-1,	-1},
+	{"musicnext",		-1,					-1,		-1,	-1},	// the music player (snd_dma.cpp)
+	{"musicprev",		-1,					-1,		-1,	-1},
+	{"musicpause",		-1,					-1,		-1,	-1},
 };
 
 
@@ -6335,6 +6895,7 @@ void Item_ValidateTypeData(itemDef_t *item)
 	else if (item->type == ITEM_TYPE_MULTI) 
 	{
 		item->typeData = UI_Alloc(sizeof(multiDef_t));
+		memset(item->typeData, 0, sizeof(multiDef_t));
 	} 
 	else if (item->type == ITEM_TYPE_MODEL) 
 	{
@@ -7219,6 +7780,79 @@ qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
 	return qfalse; 	// bk001205 - LCC missing return value
 }
 
+// dropList <name>: the item's values go on with a list of the settings file and open as a dropdown list
+static dropDef_t *Item_DropDef( itemDef_t *item ) {
+	multiDef_t *multi;
+
+	Item_ValidateTypeData( item );
+	multi = (multiDef_t *)item->typeData;
+	if ( !multi || item->type != ITEM_TYPE_MULTI ) {
+		return NULL;
+	}
+	if ( !multi->drop ) {
+		multi->drop = UI_Alloc( sizeof( dropDef_t ) );
+		memset( multi->drop, 0, sizeof( dropDef_t ) );
+	}
+	multi->strDef = qtrue;
+	return multi->drop;
+}
+
+qboolean ItemParse_dropList( itemDef_t *item, int handle ) {
+	const char	*name;
+	dropDef_t	*drop = Item_DropDef( item );
+
+	if ( !drop || !PC_String_Parse( handle, &name ) ) {
+		return qfalse;
+	}
+	EngineRows_Load();
+	drop->list = EngineList_Find( name );
+	if ( !drop->list ) {
+		PC_SourceWarning( handle, "%s has no list %s", ENGINE_ROWS_FILE, name );
+	}
+	return qtrue;
+}
+
+// dropCvars "<prefix>" <count> "<key>": and the settings <prefix>0 to <prefix><count - 1> that have a value, each a
+// line of keys and values; its label is the value of <key>, and choosing it sets the item's setting to its number
+qboolean ItemParse_dropCvars( itemDef_t *item, int handle ) {
+	const char	*prefix, *key;
+	dropDef_t	*drop = Item_DropDef( item );
+	int			count;
+
+	if ( !drop || !PC_String_Parse( handle, &prefix ) || !PC_Int_Parse( handle, &count ) || !PC_String_Parse( handle, &key ) ) {
+		return qfalse;
+	}
+	drop->cvarPrefix = prefix;
+	drop->cvarCount = count;
+	drop->cvarKey = key;
+	return qtrue;
+}
+
+// dropFiles "<folder>/*.<extension>": and the files there, listed each time the list opens (one
+// string: the parser joins two that follow each other)
+qboolean ItemParse_dropFiles( itemDef_t *item, int handle ) {
+	char		folder[MAX_QPATH];
+	const char	*pattern, *star;
+	dropDef_t	*drop = Item_DropDef( item );
+
+	if ( !drop || !PC_String_Parse( handle, &pattern ) ) {
+		return qfalse;
+	}
+	star = strstr( pattern, "/*." );
+	if ( !star || !star[3] || star - pattern >= (int)sizeof( folder ) ) {
+		PC_SourceError( handle, "dropFiles %s: expected \"<folder>/*.<extension>\"", pattern );
+		return qfalse;
+	}
+	if ( drop->numFolders == MAX_DROP_FOLDERS ) {
+		PC_SourceError( handle, "more than %i dropFiles", MAX_DROP_FOLDERS );
+		return qfalse;
+	}
+	Q_strncpyz( folder, pattern, star - pattern + 1 );
+	drop->folder[drop->numFolders] = String_Alloc( folder );
+	drop->extension[drop->numFolders++] = String_Alloc( star + 3 );
+	return qtrue;
+}
+
 qboolean ItemParse_cvarFloatList( itemDef_t *item, int handle ) 
 {
 	pc_token_t token;
@@ -7376,6 +8010,9 @@ static keywordHash_t itemParseKeywords[] = {
 	{"cvarFloat",		ItemParse_cvarFloat,		NULL	},
 	{"cvarFloatList",	ItemParse_cvarFloatList,	NULL	},
 	{"cvarStrList",		ItemParse_cvarStrList,		NULL	},
+	{"dropCvars",		ItemParse_dropCvars,		NULL	},
+	{"dropFiles",		ItemParse_dropFiles,		NULL	},
+	{"dropList",		ItemParse_dropList,			NULL	},
 	{"cvarTest",		ItemParse_cvarTest,			NULL	},
 	{"desctext",		ItemParse_descText,			NULL	},
 	{"decoration",		ItemParse_decoration,		NULL	},
@@ -8299,6 +8936,10 @@ void Menu_PaintAll() {
 	for (i = 0; i < Menu_Count(); i++) {
 		Menu_Paint(&Menus[i], qfalse);
 	}
+	if ( DC->paintOverlay ) {
+		DC->paintOverlay();		// the music player's bar
+	}
+	Dropdown_Paint();		// over every menu
 
 	if (debugMode) {
 		vec4_t v = {1, 1, 1, 1};
@@ -8341,6 +8982,9 @@ qboolean Display_MouseMove(void *p, int x, int y) {
 	int i;
 	menuDef_t *menu = p;
 
+	if ( menu == NULL && Dropdown_IsOpen() ) {		// the items under an open dropdown list keep their focus
+		return qtrue;
+	}
 	if (menu == NULL) {
     menu = Menu_GetFocused();
 		if (menu) {

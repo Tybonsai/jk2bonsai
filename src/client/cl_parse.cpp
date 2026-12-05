@@ -297,6 +297,8 @@ void CL_ParseSnapshot( msg_t *msg ) {
 	}
 
 	cl.newSnapshots = qtrue;
+
+	CL_KillTracker_Snapshot();		// its obituaries
 }
 
 
@@ -411,6 +413,9 @@ void CL_ParseGamestate( msg_t *msg ) {
 	char			*s;
 
 	Con_Close();
+
+	CL_KillTracker_Gamestate();		// a new match
+	CL_Names_Changed();
 
 	clc.connectPacketCount = 0;
 

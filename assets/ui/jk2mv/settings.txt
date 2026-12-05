@@ -25,6 +25,51 @@
 //----------------------------------------------------------------------------------------------
 
 //------------------------------------------------------------------------------------------------
+// lists: the values of dropdown lists (dropList <name>)
+
+// Jedi Knight II's music: each level's tracks (explore, action, a boss), and the others worth hearing.
+// A comma after each string: the menu parser joins strings that follow each other, as C does.
+list music {
+	"Kejim Outpost (explore)",	"music/kejim_post/impbaseb_explore",
+	"Kejim Outpost (action)",	"music/kejim_post/impbaseb_action",
+	"Kejim Base (explore)",	"music/kejim_base/kejimbase_explore",
+	"Kejim Base (action)",	"music/kejim_base/kejimbase_action",
+	"Artus Mine (explore)",	"music/artus_mine/tunnels_explore",
+	"Artus Mine (action)",	"music/artus_mine/tunnels_action",
+	"Artus Detention (explore)",	"music/artus_detention/impbasec_explore",
+	"Artus Detention (action)",	"music/artus_detention/impbasec_action",
+	"Artus Topside (explore)",	"music/artus_topside/impbased_explore",
+	"Artus Topside (action)",	"music/artus_topside/impbased_action",
+	"Yavin Temple (explore)",	"music/yavin_temple/yavtemp_explore",
+	"Yavin Trial (explore)",	"music/yavin_trial/yavtrial_explore",
+	"Yavin Trial (action)",	"music/yavin_trial/yavtrial_action",
+	"Nar Shaddaa Streets (explore)",	"music/ns_streets/narshaada_explore",
+	"Nar Shaddaa Streets (action)",	"music/ns_streets/narshaada_action",
+	"Nar Shaddaa Hideout (explore)",	"music/ns_hideout/alienha_explore",
+	"Nar Shaddaa Hideout (action)",	"music/ns_hideout/alienha_action",
+	"Nar Shaddaa Starpad (explore)",	"music/ns_starpad/alienhb_explore",
+	"Nar Shaddaa Starpad (action)",	"music/ns_starpad/alienhb_action",
+	"Bespin Streets (explore)",	"music/bespin_streets/bespina_explore",
+	"Bespin Streets (action)",	"music/bespin_streets/bespina_action",
+	"Bespin Platform (explore)",	"music/bespin_platform/besplat_explore",
+	"Bespin Platform (action)",	"music/bespin_platform/besplat_action",
+	"Bespin Platform (boss)",	"music/bespin_platform/besplat_boss",
+	"Cairn Bay (explore)",	"music/cairn_bay/impbasee_explore",
+	"Cairn Bay (action)",	"music/cairn_bay/impbasee_action",
+	"Yavin Swamp (explore)",	"music/yavin_swamp/swamp_explore",
+	"Yavin Swamp (action)",	"music/yavin_swamp/swamp_action",
+	"Yavin Courtyard (explore)",	"music/yavin_courtyard/yavtemp2_explore",
+	"Yavin Courtyard (action)",	"music/yavin_courtyard/yavtemp2_action",
+	"Yavin Final (explore)",	"music/yavin_final/yavfinal_explore",
+	"Yavin Final (action)",	"music/yavin_final/yavfinal_action",
+	"Yavin Final (boss)",	"music/yavin_final/yavfinal_boss",
+	"Peaceful",	"music/peaceful_loop",
+	"Cinematic",	"music/cinematic_1",
+	"End Credits",	"music/endcredits",
+	"Duel",	"music/mp/duel",
+}
+
+//------------------------------------------------------------------------------------------------
 // bonsai
 
 // JK2MV's
@@ -431,6 +476,110 @@ row audio {
 	cvarFloat		"s_musicvolume" 0 0 1
 }
 
+// jk2bonsai's: the player's choice of music (s_menuMusic, s_matchMusic in snd_dma.cpp). The player's
+// own MP3 and WAV files go in music/custom/ of the game folder (base/music/custom): they are listed
+// each time the list opens, and they play on pure servers too.
+
+row audio {
+	name			menumusic
+	type			ITEM_TYPE_MULTI
+	text			"Menu Music:"
+	descText		"The music of the menus: their own, your playlist, all of Jedi Knight II's, your own files (MP3 or WAV in base/music/custom) or one track."
+	cvar			"s_menuMusic"
+	cvarStrList		{ "The Menu's Own", "", "My Playlist", "*playlist", "All Jedi Knight II", "*jk2", "My Own Files", "*own" }
+	dropList		music
+	dropFiles		"music/custom/*.mp3"
+	dropFiles		"music/custom/*.wav"
+}
+
+row audio {
+	name			matchmusic
+	type			ITEM_TYPE_MULTI
+	text			"Match Music:"
+	descText		"The music in a match: the map's own, your playlist, all of Jedi Knight II's, your own files (MP3 or WAV in base/music/custom) or one track."
+	cvar			"s_matchMusic"
+	cvarStrList		{ "The Map's Own", "", "My Playlist", "*playlist", "All Jedi Knight II", "*jk2", "My Own Files", "*own" }
+	dropList		music
+	dropFiles		"music/custom/*.mp3"
+	dropFiles		"music/custom/*.wav"
+}
+
+// The music player (the engine's: snd_dma.cpp; in the menus: ui_music.c). What plays and the player's
+// buttons are drawn by the menu module (ownerdraw 314 and 313); a menu named main or ingame also gets
+// the player along the bottom of the screen without asking.
+
+row audio {
+	name			musicnow
+	type			ITEM_TYPE_OWNERDRAW
+	text			"Now Playing:"
+	descText		"The track that plays."
+	ownerdraw		314
+}
+
+row audio {
+	name			musicplayer
+	type			ITEM_TYPE_OWNERDRAW
+	descText		"Shuffle, previous, play or pause, next, repeat. Click or drag the line to move within the track."
+	ownerdraw		313
+}
+
+row audio {
+	name			musicshuffle
+	type			ITEM_TYPE_YESNO
+	text			"Shuffle:"
+	descText		"Play the tracks in a random order."
+	cvar			"s_musicShuffle"
+}
+
+row audio {
+	name			musicrepeat
+	type			ITEM_TYPE_MULTI
+	text			"Repeat:"
+	descText		"After the last track: stop (Off) or start again (All). One Track plays the same track over and over."
+	cvar			"s_musicRepeat"
+	cvarFloatList	{ @MENUS0_OFF 0 "All" 1 "One Track" 2 }
+}
+
+row audio {
+	name			musicplaylist
+	type			ITEM_TYPE_BUTTON
+	text			"Edit Playlist..."
+	descText		"Choose the tracks of My Playlist: Jedi Knight II's and your own files."
+	action			{ open music_playlist }
+}
+
+// keys for the player, in the menus and in a match (a menu's Controls page, or with the audio settings)
+
+row music_keys {
+	name			musicnextbind
+	type			ITEM_TYPE_BIND
+	text			"Next Track:"
+	descText		"The next track of the music that plays."
+	cvar			"musicnext"
+	mouseenter		{ show keybindstatus }
+	mouseexit		{ show keybindstatus }
+}
+
+row music_keys {
+	name			musicprevbind
+	type			ITEM_TYPE_BIND
+	text			"Previous Track:"
+	descText		"The beginning of the track, or from its first seconds the track before."
+	cvar			"musicprev"
+	mouseenter		{ show keybindstatus }
+	mouseexit		{ show keybindstatus }
+}
+
+row music_keys {
+	name			musicpausebind
+	type			ITEM_TYPE_BIND
+	text			"Pause Music:"
+	descText		"Pause the music, or play it again."
+	cvar			"musicpause"
+	mouseenter		{ show keybindstatus }
+	mouseexit		{ show keybindstatus }
+}
+
 row audio {
 	name			soundquality
 	type			ITEM_TYPE_MULTI
@@ -618,6 +767,24 @@ row game {
 	descText		"With New: the new idles, stances and ways of holding a weapon. Classic: Jedi Outcast's poses."
 	cvar			"cg_animSetsIdle"
 	cvarFloatList	{ "Classic" 0 "New" 1 }
+}
+
+// The kill tracker (the engine's: cl_killtracker.cpp; its records in the menus: ui_killtracker.c)
+
+row game {
+	name			killtracker
+	type			ITEM_TYPE_YESNO
+	text			"Kill Tracker:"
+	descText		"Keep your kills, deaths and duels against every other player, on any server."
+	cvar			"cl_killTracker"
+}
+
+row game {
+	name			killtrackerrecords
+	type			ITEM_TYPE_BUTTON
+	text			"Kill Tracker Records..."
+	descText		"Your kills, deaths and duels against every other player you met."
+	action			{ open killtracker }
 }
 
 // Jedi Knight II's

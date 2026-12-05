@@ -1,0 +1,76 @@
+// The emoji by category, for the name editor's picker. Written by tools/emoji/build_emoji.py.
+
+category "Faces"
+{
+	smile grin joy rofl wink blush heart_eyes sunglasses
+	thinking neutral rolleyes smirk sad cry sob angry
+	rage scream wow sweat_smile sleeping tongue upside_down salute
+	smiley innocent kiss yum zany hug shush raised_brow
+	unamused grimace pensive mask sick vomit hot cold
+	explode cowboy party nerd monocle flushed pleading fear
+	yawn triumph cursing star_struck devil clown skull skull_bones
+	poop ghost robot alien invader see_no_evil grinning laugh
+	slight_smile confused worried tired relieved cat_smile
+}
+
+category "People"
+{
+	thumbsup thumbsdown clap wave ok pray muscle eyes
+	fist punch v crossed rock point_left point_right hand
+	handshake raised_hands brain ninja detective angel santa mage
+	vampire zombie facepalm shrug run dance footprints vulcan
+	baby
+}
+
+category "Hearts"
+{
+	heart broken_heart orange_heart yellow_heart green_heart blue_heart purple_heart black_heart
+	white_heart two_hearts sparkling_heart cupid heart_fire kiss_mark ring gem
+	rose
+}
+
+category "Animals"
+{
+	dog cat fox bear panda tiger lion pig
+	frog monkey penguin bird duck eagle owl bat
+	wolf horse unicorn bee butterfly spider scorpion turtle
+	snake t_rex octopus fish dolphin whale shark elephant
+	deer dragon dragon_face paw mouse rabbit cow chicken
+	crab parrot
+}
+
+category "Food"
+{
+	apple orange banana watermelon grapes strawberry cherries peach
+	pineapple pepper mushroom cheese bacon drumstick burger fries
+	pizza popcorn sushi icecream donut cookie cake birthday
+	chocolate candy coffee beer champagne cheers lemon egg
+	taco bread wine tea
+}
+
+category "Sport"
+{
+	trophy medal gold silver bronze soccer basketball football
+	tennis 8ball bow boxing martial_arts dart game game_die
+	guitar mic headphones music notes art swords shield
+	dagger bomb finish rocket car trident baseball hockey
+	chess drum bike
+}
+
+category "Weather"
+{
+	fire boom star sparkles star2 sun moon cloud
+	rain storm zap snowflake snowman tornado rainbow droplet
+	ocean earth mountain tree palm cactus leaf clover
+	flower sunflower planet full_moon wind volcano sunrise
+}
+
+category "Symbols"
+{
+	100 zzz crown check x question exclamation warning
+	forbidden dizzy speech bell lock key bulb clock
+	gift balloon tada money coin gear phone ufo
+	crystal_ball wand infinity radioactive red_circle blue_circle green_circle yellow_circle
+	stop link book mail camera pencil arrow_up arrow_down
+	arrow_left arrow_right
+}

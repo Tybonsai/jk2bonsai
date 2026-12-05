@@ -884,6 +884,7 @@ void CL_Disconnect( qboolean showMainMenu ) {
 	Com_Memset( &clc, 0, sizeof( clc ) );
 
 	cls.state = CA_DISCONNECTED;
+	CL_Names_Changed();			// the server's players are gone
 
 	// not connected to a pure server anymore
 	cl_connectedToPureServer = qfalse;
@@ -1362,7 +1363,8 @@ so it takes the same way through the client and the menus:
 	input_inject button <0|1>			the left button up or down
 	input_inject wheel <1|-1>			one notch of the mouse wheel, up or down
 	input_inject key <name>				a key pressed and released, named as for bind (ESCAPE, RIGHTARROW, ENTER)
-Test scripts drive the menus with it: clicks, keys, drags and the wheel.
+	input_inject text <text>			characters, as typed
+Test scripts drive the menus with it: clicks, keys, typing, drags and the wheel.
 ==================
 */
 void Sys_QueEvent( int time, sysEventType_t type, int value, int value2, int ptrLength, void *ptr );
@@ -1384,8 +1386,14 @@ static void CL_InputInject_f( void ) {
 		}
 		Sys_QueEvent( 0, SE_KEY, key, qtrue, 0, NULL );
 		Sys_QueEvent( 0, SE_KEY, key, qfalse, 0, NULL );
+	} else if ( !Q_stricmp( Cmd_Argv( 1 ), "text" ) && Cmd_Argc() == 3 ) {
+		const char *text = Cmd_Argv( 2 );
+
+		for ( ; *text; text++ ) {
+			Sys_QueEvent( 0, SE_CHAR, (unsigned char)*text, 0, 0, NULL );
+		}
 	} else {
-		Com_Printf( "usage: input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name>\n" );
+		Com_Printf( "usage: input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text>\n" );
 	}
 }
 
@@ -2457,6 +2465,8 @@ void CL_Frame ( int msec ) {
 
 	CL_UpdateCheck_Frame();			// a newer jk2bonsai release, once the check has an answer
 	CL_Report_Frame();				// the last run's crash report, a report on its way
+	CL_KillTracker_Frame();			// its records to the disk, a while after they changed
+	CL_Names_Frame();				// names in colours of their own, when a player's changed
 
 	if ( cls.state == CA_DISCONNECTED && !( cls.keyCatchers & KEYCATCH_UI )
 		&& !com_sv_running->integer ) {
@@ -2662,6 +2672,7 @@ void CL_StartHunkUsers( void ) {
 
 	if ( !cls.rendererStarted ) {
 		cls.rendererStarted = qtrue;
+		CL_Names_Changed();			// the renderer has no names yet
 		CL_InitRenderer();
 	}
 
@@ -3030,6 +3041,7 @@ void CL_Init( void ) {
 	CL_UpdateCheck_Init();
 	CL_UpdateCheck_Start();
 	CL_Report_Init();				// crash, error and bug reports (and the last run's logs)
+	CL_KillTracker_Init();
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
@@ -3054,6 +3066,7 @@ void CL_Shutdown( void ) {
 
 	CL_UpdateCheck_Shutdown();
 	CL_Report_Shutdown();
+	CL_KillTracker_Shutdown();
 
 #ifdef G2_COLLISION_ENABLED
 	if (G2VertSpaceClient)

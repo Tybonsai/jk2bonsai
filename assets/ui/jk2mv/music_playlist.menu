@@ -1,0 +1,237 @@
+//----------------------------------------------------------------------------------------------
+//
+//  The music player's playlist: every track that can be played, Jedi Knight II's and the
+//  player's own files (base/music/custom), each with a tick box. Opened by the Audio settings'
+//  Edit Playlist (ui/jk2mv/settings.txt). The list is drawn and kept by the menu module
+//  (ownerdraw 315, UI_MUSIC_PLAYLIST in ui_music.c): a tick puts the track in My Playlist at
+//  once. Its look is the update pop-up's.
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"music_playlist"
+		visible				0
+		fullscreen			0
+		rect				120 30 400 420
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			setFocus		closeText
+		}
+
+		onESC
+		{
+			close			music_playlist
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 400 420
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			text			"My Playlist"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 380 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		190
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		// behind the tracks
+		itemDef
+		{
+			name			listBack
+			style			WINDOW_STYLE_FILLED
+			rect			10 33 380 310
+			border			1
+			bordersize		1
+			bordercolor		.5 .5 .5 .5
+			backcolor		.02 .03 .12 .92
+			visible			1
+			decoration
+		}
+
+		// the tracks, and under them how many are in
+		itemDef
+		{
+			name			playlistTracks
+			type			ITEM_TYPE_OWNERDRAW
+			ownerdraw		315
+			rect			12 36 376 304
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			ownFilesNote
+			text			"Your own MP3 and WAV files go in base/music/custom."
+			rect			10 348 380 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		190
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		// all
+		itemDef
+		{
+			name			allButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 378 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			allText
+			text			"All"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			20 378 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	musicPlaylist all
+			}
+
+			mouseEnter
+			{
+				show		allButton
+			}
+
+			mouseExit
+			{
+				hide		allButton
+			}
+		}
+
+		// none
+		itemDef
+		{
+			name			noneButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			145 378 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			noneText
+			text			"None"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			145 378 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	musicPlaylist none
+			}
+
+			mouseEnter
+			{
+				show		noneButton
+			}
+
+			mouseExit
+			{
+				hide		noneButton
+			}
+		}
+
+		// close
+		itemDef
+		{
+			name			closeButton
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			270 378 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			closeText
+			text			"Close"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			270 378 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		music_playlist
+			}
+
+			mouseEnter
+			{
+				show		closeButton
+			}
+
+			mouseExit
+			{
+				hide		closeButton
+			}
+		}
+	}
+}

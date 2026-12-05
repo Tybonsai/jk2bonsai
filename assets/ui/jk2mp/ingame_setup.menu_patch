@@ -975,7 +975,7 @@ LINES_INSERT 2255 [
 		{
 			name                optionsrows
 			group               options
-			engineRows          "game audio language" 12 20
+			engineRows          "game audio music_keys language" 12 20
 			rect                220 61 300 20
 			textalign           ITEM_ALIGN_RIGHT
 			textalignx          165
