@@ -213,6 +213,39 @@ row bonsai {	// What's New (src/client/cl_update.cpp)
 	action			{ uiScript bonsaiChangelog }
 }
 
+// (the last rows: the scripts that click this page's rows count them from the top)
+row bonsai {	// the player's AI Padawans (ui_ai_padawans.c; the game code's side: g_ai_padawan.c)
+	name			ai_padawan_list
+	type			ITEM_TYPE_BUTTON
+	text			"AI Padawans..."
+	descText		"Characters of your own that join a game you host as bots, looking as you made them."
+	action			{ open ai_padawans }
+}
+
+row bonsai {	// the players AI Padawans learn from, and whether a name seen again is the same player (src/client/cl_ai_padawan_players.cpp)
+	name			ai_padawan_players
+	type			ITEM_TYPE_BUTTON
+	text			"Players Seen..."
+	descText		"The players AI Padawans learn from: you, and those in games you host. Is a name the same player?"
+	action			{ open ai_padawan_players }
+}
+
+row bonsai {	// games recorded for learning (src/server/sv_record.cpp); it starts with the next map
+	name			gamerecord
+	type			ITEM_TYPE_YESNO
+	text			"Record Games:"
+	descText		"Record the games you host, for your AI Padawans to learn from. The files stay on this computer."
+	cvar			"sv_gameRecord"
+}
+
+row bonsai {	// how this computer's player plays, on any server (src/client/cl_ai_padawan.cpp)
+	name			myplayrecord
+	type			ITEM_TYPE_YESNO
+	text			"Record My Play:"
+	descText		"Record how you play on any server, for AI Padawans to learn from you. It stays on this computer."
+	cvar			"cl_ai_padawanRecord"
+}
+
 //------------------------------------------------------------------------------------------------
 // display
 

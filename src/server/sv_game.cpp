@@ -382,16 +382,27 @@ intptr_t SV_GameSystemCalls( intptr_t *args ) {
 		return Sys_Milliseconds();
 	case G_CVAR_REGISTER:
 		Cvar_Register( VMAV(1, vmCvar_t), VMAS(2), VMAS(3), args[4] );
+		SV_Record_CvarRead( VMAS(2) );
 		return 0;
 	case G_CVAR_UPDATE:
-		Cvar_Update( VMAV(1, vmCvar_t) );
+		{
+			vmCvar_t	*vmCvar = VMAV(1, vmCvar_t);
+			int			count = vmCvar->modificationCount;
+
+			Cvar_Update( vmCvar );
+			if ( vmCvar->modificationCount != count ) {
+				SV_Record_CvarRead( Cvar_HandleName( vmCvar->handle ) );
+			}
+		}
 		return 0;
 	case G_CVAR_SET:
 		Cvar_Set2( VMAS(1), VMAS(2), qtrue, qtrue );
 		return 0;
 	case G_CVAR_VARIABLE_INTEGER_VALUE:
+		SV_Record_CvarRead( VMAS(1) );
 		return Cvar_VariableIntegerValue( VMAS(1), qtrue );
 	case G_CVAR_VARIABLE_STRING_BUFFER:
+		SV_Record_CvarRead( VMAS(1) );
 		Cvar_VariableStringBuffer( VMAS(1), VMAP(2, char, args[3]), args[3], qtrue );
 		return 0;
 	case G_ARGC:
@@ -400,6 +411,9 @@ intptr_t SV_GameSystemCalls( intptr_t *args ) {
 		Cmd_ArgvBuffer( args[1], VMAP(2, char, args[3]), args[3] );
 		return 0;
 	case G_SEND_CONSOLE_COMMAND:
+		if ( SV_Replay_Following() ) {
+			return 0;	// what the server did with it then is in the recording
+		}
 		Cbuf_ExecuteText( (cbufExec_t)args[1], VMAS(2) );
 		return 0;
 
@@ -582,9 +596,13 @@ intptr_t SV_GameSystemCalls( intptr_t *args ) {
 		return SV_BotGetSnapshotEntity( args[1], args[2] );
 	case BOTLIB_GET_CONSOLE_MESSAGE:
 		return SV_BotGetConsoleMessage( args[1], VMAP(2, char, args[3]), args[3] );
-	case BOTLIB_USER_COMMAND:
-		SV_ClientThink( args[1], VMAV(2, const usercmd_t) );
+	case BOTLIB_USER_COMMAND: {
+		usercmd_t cmd = *VMAV(2, const usercmd_t);
+
+		SV_AIPadawan_BotCommand( args[1], &cmd );			// an AI Padawan's input is a network's (sv_ai_padawan.cpp)
+		SV_ClientThink( args[1], &cmd );
 		return 0;
+	}
 
 	case BOTLIB_AAS_BBOX_AREAS:
 		return botlib_export->aas.AAS_BBoxAreas( VMAP(1, const vec_t, 3), VMAP(2, const vec_t, 3), VMAA(3, int, args[4]), args[4] );
@@ -1129,7 +1147,7 @@ void SV_ShutdownGameProgs( void ) {
 	if ( !gvm ) {
 		return;
 	}
-	VM_Call( gvm, GAME_SHUTDOWN, qfalse );
+	SV_GameCall( GAME_SHUTDOWN, qfalse );
 	VM_Free( gvm );
 	gvm = NULL;
 	sv.fixes = MVFIX_NONE;
@@ -1162,7 +1180,7 @@ static void SV_InitGameVM( qboolean restart ) {
 
 	mvStructConversionDisabled = qfalse;
 
-	apireq = VM_Call(gvm, GAME_INIT, sv.time, Com_Milliseconds(), restart,
+	apireq = SV_GameCall( GAME_INIT, sv.time, Com_Milliseconds(), restart,
 		0, 0, 0, 0, 0, 0, 0, 0, MIN(mv_apienabled->integer, MV_APILEVEL));
 	if (apireq > mv_apienabled->integer) {
 		apireq = mv_apienabled->integer;
@@ -1171,7 +1189,7 @@ static void SV_InitGameVM( qboolean restart ) {
 	Com_DPrintf("GameVM uses MVAPI level %i.\n", apireq);
 
 	if (apireq >= 1) {
-		VM_Call(gvm, MVAPI_AFTER_INIT);
+		SV_GameCall( MVAPI_AFTER_INIT);
 	}
 
 	if (!sv.gentities || !sv.gameClients) {
@@ -1198,7 +1216,7 @@ void SV_RestartGameProgs( void ) {
 	if ( !gvm ) {
 		return;
 	}
-	VM_Call( gvm, GAME_SHUTDOWN, qtrue );
+	SV_GameCall( GAME_SHUTDOWN, qtrue );
 
 	// do a restart instead of a free
 	gvm = VM_Restart( gvm );
@@ -1252,7 +1270,7 @@ qboolean SV_GameCommand( void ) {
 		return qfalse;
 	}
 
-	return (qboolean)!!VM_Call( gvm, GAME_CONSOLE_COMMAND );
+	return (qboolean)!!SV_GameCall( GAME_CONSOLE_COMMAND );
 }
 
 /*

@@ -299,6 +299,7 @@ void CL_ParseSnapshot( msg_t *msg ) {
 	cl.newSnapshots = qtrue;
 
 	CL_KillTracker_Snapshot();		// its obituaries
+	CL_AIPadawan_Snapshot();		// how this computer's player plays
 }
 
 
@@ -415,6 +416,7 @@ void CL_ParseGamestate( msg_t *msg ) {
 	Con_Close();
 
 	CL_KillTracker_Gamestate();		// a new match
+	CL_AIPadawan_Gamestate();
 	CL_Names_Changed();
 
 	clc.connectPacketCount = 0;

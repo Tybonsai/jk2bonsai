@@ -22,6 +22,9 @@ the first time the settings as they are become the first.
   uiScript profile delete            forgets the profile in use; the one before it is used
   uiScript profile deleteCharacter   forgets the custom character: the grid's first tile is empty
                                      again, and a player wearing it wears the default
+
+While the AI Padawan list is open (ui_ai_padawans.c) the same settings are an AI Padawan's: the profile in use keeps what
+it had and gets it back when the list closes (UI_Profiles_Line, _ApplyLine, _Sync, _Restore).
 ===========================================================================
 */
 #include "ui_local.h"
@@ -55,7 +58,7 @@ static int Profile_Count( void ) {
 }
 
 // the settings as they are, as a profile's line
-static void Profile_FromSettings( char *out, int size ) {
+void UI_Profiles_Line( char *out, int size ) {
 	char	value[256];
 	int		i, k;
 
@@ -76,13 +79,12 @@ static void Profile_FromSettings( char *out, int size ) {
 	}
 }
 
-// a profile's values into the settings
-static void Profile_Apply( int n ) {
-	char		line[PROFILE_SIZE], value[256];
+// a line's values into the settings
+void UI_Profiles_ApplyLine( const char *line ) {
+	char		value[256];
 	const char	*slash;
 	int			i;
 
-	Profile_Get( n, line, sizeof( line ) );
 	if ( !line[0] ) {
 		return;
 	}
@@ -107,6 +109,14 @@ static void Profile_Apply( int n ) {
 		value[slash - value] = 0;
 		trap_Cvar_Set( "ui_cc_code", value + 3 );
 	}
+}
+
+// a profile's values into the settings
+static void Profile_Apply( int n ) {
+	char	line[PROFILE_SIZE];
+
+	Profile_Get( n, line, sizeof( line ) );
+	UI_Profiles_ApplyLine( line );
 }
 
 static void Profile_Use( int n ) {
@@ -135,10 +145,13 @@ void UI_Profiles_Frame( void ) {
 	}
 	profileChecked = uiInfo.uiDC.realTime;
 
+	if ( UI_AIPadawans_Frame() ) {
+		return;								// the settings are an AI Padawan's for now: the profile in use keeps its own
+	}
 	count = Profile_Count();
 	n = (int)trap_Cvar_VariableValue( "ui_profile" );
 	if ( !count ) {
-		Profile_FromSettings( now, sizeof( now ) );
+		UI_Profiles_Line( now, sizeof( now ) );
 		trap_Cvar_Set( "ui_profile0", now );
 		Profile_Use( 0 );
 		return;
@@ -155,10 +168,27 @@ void UI_Profiles_Frame( void ) {
 		return;
 	}
 	Profile_Get( n, line, sizeof( line ) );
-	Profile_FromSettings( now, sizeof( now ) );
+	UI_Profiles_Line( now, sizeof( now ) );
 	if ( strcmp( line, now ) ) {
 		trap_Cvar_Set( va( "ui_profile%i", n ), now );
 	}
+}
+
+// what was changed just now is the profile's in use
+void UI_Profiles_Sync( void ) {
+	profileChecked = 0;
+	UI_Profiles_Frame();
+}
+
+// the profile in use into the settings again
+void UI_Profiles_Restore( void ) {
+	int n = (int)trap_Cvar_VariableValue( "ui_profile" );
+
+	if ( n < 0 || n >= Profile_Count() ) {
+		n = 0;
+	}
+	Profile_Apply( n );
+	profileCurrent = n;
 }
 
 void UI_Profiles_Script( const char **args ) {
@@ -166,7 +196,7 @@ void UI_Profiles_Script( const char **args ) {
 	char		line[PROFILE_SIZE], value[256];
 	int			n, count;
 
-	if ( !String_Parse( args, &what ) ) {
+	if ( !String_Parse( args, &what ) || UI_AIPadawans_Editing() ) {
 		return;
 	}
 	profileChecked = 0;
@@ -176,7 +206,7 @@ void UI_Profiles_Script( const char **args ) {
 		if ( count >= PROFILE_MAX ) {
 			return;
 		}
-		Profile_FromSettings( line, sizeof( line ) );
+		UI_Profiles_Line( line, sizeof( line ) );
 		trap_Cvar_Set( va( "ui_profile%i", count ), line );
 		Profile_Use( count );
 		Menus_OpenByName( "edit_name" );	// (a profile is told from the others by its name: the new one's, at once)

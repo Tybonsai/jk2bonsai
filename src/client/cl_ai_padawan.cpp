@@ -1,0 +1,204 @@
+/*
+AI Padawans: how this computer's player plays, on any server.
+
+A network learns to play as people do from what they saw and pressed (qcommon/ai_padawan_obs.cpp).
+A server makes that for the players of the games it hosts; this makes it for the player of this
+client, on whatever server they play, from the snapshots the client is sent and the inputs it makes:
+the same numbers a server would make for them. Every 50 ms of the game (a step) it notes what the
+player saw, and with the next step what they pressed in between.
+
+The file is ai_padawan/me/<date>_<time>_<map>.obs under the home folder, one for each map played.
+It stays on this computer. Nothing is written for demos, for following another player, for
+spectating, or for a match of less than 10 seconds of play.
+
+  cl_ai_padawanRecord 1     how this computer's player plays is recorded (0: not)
+*/
+
+#include "client.h"
+#include "../qcommon/ai_padawan_obs.h"
+
+#include <vector>
+#include <ctime>
+
+#define ME_FOLDER		"ai_padawan/me"
+#define ME_LEAST_STEPS	200				// 10 seconds of play: less is not written
+
+typedef struct {
+	int			time, msec;
+	padObs_t	obs;
+	padAct_t	act;
+} meStep_t;
+
+static cvar_t	*cl_ai_padawanRecord;
+
+static struct {
+	padFile_t				*file;
+	std::vector<meStep_t>	waiting;			// the first steps, until there are enough to keep
+	qboolean				stepOn;
+	int						stepStart;
+	padObs_t				obs;
+	padInput_t				input;
+	padMemory_t				memory;
+	int						steps;
+	int						firstTime, lastTime, client;
+	long long				realStart;
+	char					map[MAX_QPATH];
+} me;
+
+static const char *Me_ConfigString( int index ) {
+	return cl.gameState.stringData + cl.gameState.stringOffsets[index];
+}
+
+static void Me_Open( void ) {
+	qtime_t			t;
+	char			name[MAX_OSPATH], map[MAX_QPATH], *c, extra[1024];
+	fileHandle_t	f;
+
+	Q_strncpyz( me.map, Info_ValueForKey( Me_ConfigString( CS_SERVERINFO ), "mapname" ), sizeof( me.map ) );
+	Q_strncpyz( map, me.map[0] ? me.map : "map", sizeof( map ) );
+	for ( c = map; *c; c++ ) {
+		if ( !( ( *c >= 'a' && *c <= 'z' ) || ( *c >= 'A' && *c <= 'Z' ) || ( *c >= '0' && *c <= '9' ) || *c == '_' || *c == '-' ) ) {
+			*c = '_';
+		}
+	}
+	Com_RealTime( &t );
+	Com_sprintf( name, sizeof( name ), ME_FOLDER "/%04i%02i%02i_%02i%02i%02i_%s.obs", 1900 + t.tm_year, t.tm_mon + 1, t.tm_mday,
+		t.tm_hour, t.tm_min, t.tm_sec, map );
+	Com_sprintf( extra, sizeof( extra ), "source client\nmap %s\nserver %s\nname %s\nclient %i\n", me.map, cls.servername,
+		Cvar_VariableString( "name" ), clc.clientNum );
+	f = FS_SV_FOpenFileWrite( name );
+	me.file = PadFile_Open( f, name, extra );
+	if ( !me.file ) {
+		Com_Printf( S_COLOR_YELLOW "AI Padawans: %s cannot be written: how you play is not recorded\n", name );
+		return;
+	}
+	Com_Printf( "AI Padawans: how you play is recorded to %s (cl_ai_padawanRecord)\n", name );
+}
+
+static void Me_Write( int time, int msec, const padObs_t &obs, const padAct_t &act ) {
+	if ( !me.steps ) {
+		me.firstTime = time;
+		me.realStart = (long long)::time( NULL );
+		me.client = clc.clientNum;
+	}
+	me.lastTime = time + msec;
+	me.steps++;
+	if ( me.file ) {
+		PadFile_Step( me.file, time, clc.clientNum, PAD_FLAG_OWN, msec, obs, act, NULL );
+		return;
+	}
+	me.waiting.push_back( { time, msec, obs, act } );
+	if ( (int)me.waiting.size() < ME_LEAST_STEPS ) {
+		return;
+	}
+	Me_Open();
+	for ( const meStep_t &s : me.waiting ) {
+		if ( me.file ) {
+			PadFile_Step( me.file, s.time, clc.clientNum, PAD_FLAG_OWN, s.msec, s.obs, s.act, NULL );
+		}
+	}
+	me.waiting.clear();
+	me.waiting.shrink_to_fit();
+}
+
+// the end of a match (a new map, a disconnect, the game closing, recording turned off)
+void CL_AIPadawan_Stop( void ) {
+	if ( me.file ) {
+		char	name[MAX_OSPATH];
+		int		steps;
+
+		Q_strncpyz( name, PadFile_Name( me.file ), sizeof( name ) );
+		steps = PadFile_Close( me.file );
+		Com_Printf( "AI Padawans: %.1f minutes of how you played are in %s\n", steps * PAD_STEP_MSEC / 60000.0f, name );
+		CL_AIPadawanPlayers_AddOwn( name, me.client, me.firstTime, me.lastTime, steps * PAD_STEP_MSEC, me.realStart );
+	}
+	me.file = NULL;
+	me.waiting.clear();
+	me.waiting.shrink_to_fit();
+	me.stepOn = qfalse;
+	me.steps = 0;
+	memset( &me.memory, 0, sizeof( me.memory ) );
+	me.input.haveLast = qfalse;
+}
+
+// a new gamestate: a new match, perhaps on another map
+void CL_AIPadawan_Gamestate( void ) {
+	CL_AIPadawan_Stop();
+}
+
+// every input this client makes
+void CL_AIPadawan_Command( const usercmd_t *cmd ) {
+	if ( !cl_ai_padawanRecord || !cl_ai_padawanRecord->integer || clc.demoplaying ) {
+		return;
+	}
+	PadInput_Add( me.input, cmd, me.stepOn );
+}
+
+static qboolean Me_Playing( void ) {
+	const playerState_t *ps = &cl.snap.ps;
+
+	return (qboolean)( cls.state == CA_ACTIVE && cl.snap.valid && !( cl.snap.snapFlags & SNAPFLAG_NOT_ACTIVE )
+		&& ps->clientNum == clc.clientNum && !( ps->pm_flags & PMF_FOLLOW )
+		&& ps->persistant[PERS_TEAM] != TEAM_SPECTATOR && ps->pm_type != PM_SPECTATOR
+		&& ps->pm_type != PM_INTERMISSION && ps->pm_type != PM_SPINTERMISSION );
+}
+
+// a new snapshot: the step that is over is written, and a new one begins with what the player sees now
+void CL_AIPadawan_Snapshot( void ) {
+	const int	now = cl.snap.serverTime;
+	qboolean	playing;
+
+	if ( !cl_ai_padawanRecord || clc.demoplaying ) {
+		return;
+	}
+	if ( !cl_ai_padawanRecord->integer ) {
+		if ( me.file || me.steps ) {
+			CL_AIPadawan_Stop();
+		}
+		return;
+	}
+	playing = Me_Playing();
+	if ( me.stepOn && ( !playing || now - me.stepStart >= PAD_STEP_MSEC || now < me.stepStart ) ) {
+		if ( me.input.cmds > 0 && now > me.stepStart ) {
+			padAct_t act;
+
+			PadInput_Pressed( me.input, now - me.stepStart, act );
+			Me_Write( me.stepStart, now - me.stepStart, me.obs, act );
+		}
+		me.stepOn = qfalse;
+	}
+	if ( !playing || me.stepOn ) {
+		return;
+	}
+	{
+		static const entityState_t	*ents[MAX_PARSE_ENTITIES];
+		byte				areaBits[MAX_MAP_AREA_BYTES];
+		padView_t			v;
+		int					i;
+
+		v.time = now;
+		v.gametype = atoi( Info_ValueForKey( Me_ConfigString( CS_SERVERINFO ), "g_gametype" ) );
+		v.ps = &cl.snap.ps;
+		v.numEnts = cl.snap.numEntities < MAX_PARSE_ENTITIES ? cl.snap.numEntities : MAX_PARSE_ENTITIES;
+		for ( i = 0; i < v.numEnts; i++ ) {
+			ents[i] = &cl.parseEntities[( cl.snap.parseEntitiesNum + i ) & ( MAX_PARSE_ENTITIES - 1 )];
+		}
+		v.ents = ents;
+		for ( i = 0; i < MAX_MAP_AREA_BYTES; i++ ) {
+			areaBits[i] = (byte)~cl.snap.areamask[i];			// (the snapshot's bit is set where an area is hidden)
+		}
+		v.areaBits = areaBits;
+		for ( i = 0; i < MAX_CLIENTS; i++ ) {
+			v.team[i] = PadObs_Team( Me_ConfigString( CS_PLAYERS + i ) );
+		}
+		me.stepOn = qtrue;
+		me.stepStart = now;
+		PadInput_Begin( me.input );
+		PadObs_Make( v, me.memory, me.obs );
+	}
+}
+
+void CL_AIPadawan_Init( void ) {
+	cl_ai_padawanRecord = Cvar_Get( "cl_ai_padawanRecord", "1", CVAR_ARCHIVE );
+	CL_AIPadawanPlayers_Init();
+}

@@ -523,6 +523,7 @@ void	Cvar_SetValue( const char *var_name, float value, qboolean isVmCall );
 // expands value to a string and calls Cvar_Set
 
 cvar_t *Cvar_FindVar(const char *var_name);
+const char *Cvar_HandleName( int handle );
 
 float	Cvar_VariableValue( const char *var_name );
 float	Cvar_VariableValue( const char *var_name, qboolean isVmCall );
@@ -1011,6 +1012,7 @@ void SCR_DebugGraph (float value, int color);	// FIXME: move logging to common?
 void SV_Init( void );
 void SV_Shutdown( char *finalmsg );
 int SV_FrameMsec();
+int SV_Turbo( void );		// sv_record.cpp: a frame's length when the server runs its frames without waiting, or 0
 void SV_Frame( int msec );
 void SV_PacketEvent( netadr_t from, msg_t *msg );
 qboolean SV_GameCommand( void );

@@ -4,6 +4,46 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.3.0
+
+- AI Padawans: characters of your own that join a game you host as bots. Setup, JK2BONSAI, AI
+  Padawans (the last row; `ai_padawans` in the console, which a key can be bound to) lists them.
+  New makes one, starting as a copy of you. Its name, character (one of Jedi Knight II's or a
+  custom character), lightsaber color and skill are set in the list with the name editor, the color
+  disc and the character grid. In a game, Spawn has it join and Remove takes it out again; the
+  other players see it as you made it. For now it fights as Jedi Knight II's bots do. On a server,
+  `g_ai_padawans` says who may bring AI Padawans (the host by default) and
+  `g_ai_padawansPerPlayer` how many each (4). Up to 16 AI Padawans.
+- AI Padawans will learn from players, and your own play is kept for them from now on: on any
+  server, what you saw and pressed is written to `ai_padawan/me` (Setup, JK2BONSAI, Record My Play,
+  on by default), and so is the play of the people in the games you host and record. Setup,
+  JK2BONSAI, Players Seen lists the players and, when a name turns up again, asks whether it is the
+  same player (Same, Not the Same, Not Sure, Always for that name; Undo takes an answer back). All
+  of it stays on your computer, and bots are never learned from.
+- Each AI Padawan has a style: a blend of the players it learned from, a few at once, none of them
+  above a third (except you, who may be all of it). The AI Padawans page says whom one fights like,
+  and New Style draws another blend.
+- A network can play AI Padawans in place of the bot code (`sv_ai_padawanNet <name>`, a file
+  `ai_padawan/<name>.jkpn`), in the blend of each. No trained network comes with the game yet, so
+  nothing changes unless you set one; those trained so far play the styles they were tested with
+  almost alike, and need more play of different people to tell them apart.
+- Game recordings, for servers: with `sv_gameRecord 1` every level a server runs is recorded to
+  `recordings/<map>_<date>_<time>.svrec` (what every player did and wrote, not their passwords or
+  addresses; the files stay on your computer), with who played in it beside it, and `gamereplay
+  <name>` on a dedicated server runs one again to the same result in every frame (`gamereplay
+  <name> observe` also writes what each player saw and pressed). With `sv_turbo 1` a dedicated
+  server does not wait for the clock: replays, and games between bots, pass about 200 times as fast
+  as they are played. Setup, JK2BONSAI, Record Games turns recording on for the games you host,
+  from the next map on.
+- A click that answers a question over the character grid (Yes when deleting an AI Padawan) no
+  longer also picks the character under the cursor.
+- A game you host from the menus now places the players' skeletons, and so their lightsabers,
+  exactly as a dedicated server does (the picture's smoothing used to act on them too).
+- Menu themes: a pop-up's button that is hidden no longer leaves its outline behind.
+- Menus: a menu opened from a pop-up, and a pop-up opened from any menu, is drawn over the menu
+  it was opened from, whatever order their files are read in. It used to be drawn behind it when
+  its file was read first.
+
 ## 0.2.10
 
 - Jedi Outcast Characters (Settings, Game; GAME OPTIONS in Jedi Knight II's own menus): with a mod

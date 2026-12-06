@@ -394,6 +394,8 @@ set(AssetsFiles
 	"ui/jk2mv/edit_name.menu"
 	"ui/jk2mv/profiles.menu"
 	"ui/jk2mv/sabercolor.menu"
+	"ui/jk2mv/ai_padawans.menu"
+	"ui/jk2mv/ai_padawan_players.menu"
 	"ui/jk2mv/settings.txt"
 
 	"vm/cgame_102.map"

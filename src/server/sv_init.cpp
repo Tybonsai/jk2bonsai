@@ -631,7 +631,7 @@ Ghoul2 Insert End
 
 	// run a few frames to allow everything to settle
 	for ( i = 0 ;i < 3 ; i++ ) {
-		VM_Call( gvm, GAME_RUN_FRAME, sv.time );
+		SV_GameCall( GAME_RUN_FRAME, sv.time );
 		SV_BotFrame( sv.time );
 		sv.time += 100;
 		svs.time += 100;
@@ -657,7 +657,7 @@ Ghoul2 Insert End
 			}
 
 			// connect the client again
-			denied = (const char *)VM_ExplicitArgString( gvm, VM_Call( gvm, GAME_CLIENT_CONNECT, i, qfalse, isBot ) );	// firstTime = qfalse
+			denied = (const char *)VM_ExplicitArgString( gvm, SV_GameCall( GAME_CLIENT_CONNECT, i, qfalse, isBot ) );	// firstTime = qfalse
 			if ( denied ) {
 				// this generally shouldn't happen, because the client
 				// was connected before the level change
@@ -681,14 +681,14 @@ Ghoul2 Insert End
 					client->deltaMessage = -1;
 					client->nextSnapshotTime = svs.time;	// generate a snapshot immediately
 
-					VM_Call( gvm, GAME_CLIENT_BEGIN, i );
+					SV_GameCall( GAME_CLIENT_BEGIN, i );
 				}
 			}
 		}
 	}
 
 	// run another frame to allow things to look at all the players
-	VM_Call( gvm, GAME_RUN_FRAME, sv.time );
+	SV_GameCall( GAME_RUN_FRAME, sv.time );
 	SV_BotFrame( sv.time );
 	sv.time += 100;
 	svs.time += 100;
@@ -788,6 +788,8 @@ void SV_BotInitBotLib(void);
 
 void SV_Init (void) {
 	SV_AddOperatorCommands ();
+	SV_Record_Init();
+	SV_AIPadawan_Init();
 
 	Cvar_Get("JK2MV", JK2MV_VERSION, CVAR_SERVERINFO | CVAR_ROM);
 	Cvar_Get("jk2bonsai", BONSAI_VERSION, CVAR_SERVERINFO | CVAR_ROM);

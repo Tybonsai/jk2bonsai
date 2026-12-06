@@ -95,6 +95,11 @@ void SV_DirectConnect( netadr_t from ) {
 
 	Q_strncpyz( userinfo, Cmd_Argv(1), sizeof(userinfo) );
 
+	if ( SV_Replay_Active() ) {
+		NET_OutOfBandPrint( NS_SERVER, from, "print\nThe server is replaying a recorded game.\n" );
+		return;
+	}
+
 	version = atoi( Info_ValueForKey( userinfo, "protocol" ) );
 	if ( version != MV_GetCurrentProtocol() ) {
 		NET_OutOfBandPrint(NS_SERVER, from, "print\nServer uses protocol version %i.\n", MV_GetCurrentProtocol());
@@ -215,7 +220,7 @@ void SV_DirectConnect( netadr_t from ) {
 			newcl = cl;
 			// disconnect the client from the game first so any flags the
 			// player might have are dropped
-			VM_Call( gvm, GAME_CLIENT_DISCONNECT, newcl - svs.clients );
+			SV_GameCall( GAME_CLIENT_DISCONNECT, newcl - svs.clients );
 			//
 			goto gotnewcl;
 		}
@@ -301,7 +306,7 @@ gotnewcl:
 	SV_UserinfoChanged(newcl);
 
 	// get the game a chance to reject this connection or modify the userinfo
-	denied = (const char *)VM_Call( gvm, GAME_CLIENT_CONNECT, clientNum, qtrue, qfalse ); // firstTime = qtrue
+	denied = (const char *)SV_GameCall( GAME_CLIENT_CONNECT, clientNum, qtrue, qfalse ); // firstTime = qtrue
 	if ( denied ) {
 		// we can't just use VM_ArgPtr, because that is only valid inside a VM_Call
 		denied = (const char *)VM_ExplicitArgString( gvm, (intptr_t)denied );
@@ -403,7 +408,7 @@ void SV_DropClient( client_t *drop, const char *reason ) {
 
 	// call the prog function for removing a client
 	// this will remove the body, among other things
-	VM_Call( gvm, GAME_CLIENT_DISCONNECT, drop - svs.clients );
+	SV_GameCall( GAME_CLIENT_DISCONNECT, drop - svs.clients );
 
 	// add the disconnect command
 	SV_SendServerCommand( drop, "disconnect" );
@@ -577,7 +582,7 @@ void SV_ClientEnterWorld( client_t *client, usercmd_t *cmd ) {
 	client->lastUsercmd = *cmd;
 
 	// call the game begin function
-	VM_Call( gvm, GAME_CLIENT_BEGIN, client - svs.clients );
+	SV_GameCall( GAME_CLIENT_BEGIN, client - svs.clients );
 }
 
 /*
@@ -1223,7 +1228,7 @@ static void SV_UpdateUserinfo_f( client_t *cl ) {
 	SV_UserinfoChanged( cl );
 
 	// call prog code to allow overrides
-	VM_Call( gvm, GAME_CLIENT_USERINFO_CHANGED, cl - svs.clients );
+	SV_GameCall( GAME_CLIENT_USERINFO_CHANGED, cl - svs.clients );
 
 	// get the name out of the game and set it in the engine
 	SV_GetConfigstring(CS_PLAYERS + (cl - svs.clients), info, sizeof(info));
@@ -1307,7 +1312,7 @@ void SV_ExecuteClientCommand( client_t *cl, const char *s, qboolean clientOK ) {
 				return;
 			}
 
-			VM_Call( gvm, GAME_CLIENT_COMMAND, cl - svs.clients );
+			SV_GameCall( GAME_CLIENT_COMMAND, cl - svs.clients );
 		}
 	}
 	else if ( !foundCommand )
@@ -1398,6 +1403,7 @@ void SV_ClientThink (int client, const usercmd_t *cmd) {
 	if ( svs.clients[client].state != CS_ACTIVE ) {
 		return;		// may have been kicked during the last usercmd
 	}
+	SV_AIPadawan_Input( client, cmd );
 
 	if ( svs.clients[client].lastUserInfoCount >= INFO_CHANGE_MAX_COUNT && svs.clients[client].lastUserInfoChange < svs.time && svs.clients[client].userinfoPostponed[0] )
 	{ // Update postponed userinfo changes now
@@ -1408,7 +1414,7 @@ void SV_ClientThink (int client, const usercmd_t *cmd) {
 		SV_UserinfoChanged( cl );
 
 		// call prog code to allow overrides
-		VM_Call( gvm, GAME_CLIENT_USERINFO_CHANGED, cl - svs.clients );
+		SV_GameCall( GAME_CLIENT_USERINFO_CHANGED, cl - svs.clients );
 
 		// get the name out of the game and set it in the engine
 		SV_GetConfigstring(CS_PLAYERS + (cl - svs.clients), info, sizeof(info));
@@ -1421,7 +1427,7 @@ void SV_ClientThink (int client, const usercmd_t *cmd) {
 		cl->lastUserInfoChange = svs.time + INFO_CHANGE_MIN_INTERVAL;
 	}
 
-	VM_Call( gvm, GAME_CLIENT_THINK, client );
+	SV_GameCall( GAME_CLIENT_THINK, client );
 }
 
 /*

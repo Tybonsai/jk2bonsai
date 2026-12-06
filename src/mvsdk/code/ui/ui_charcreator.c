@@ -2809,6 +2809,10 @@ float UI_CC_RawCursorY( void ) {
 	return CC_CursorY();
 }
 
+qboolean UI_CC_RawMouseDown( void ) {
+	return CC_MouseDown();
+}
+
 qboolean UI_CC_MouseDown( void ) {
 	return (qboolean)( CC_PaintingOnTop() && CC_MouseDown() );
 }

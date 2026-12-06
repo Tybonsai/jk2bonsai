@@ -1,0 +1,375 @@
+/*
+===========================================================================
+The player's AI Padawans
+
+Characters of the player's own that join a game as bots (the game code's side: g_ai_padawan.c). Up
+to AI_PADAWAN_MAX of them are kept, in the settings ui_ai_padawan0 to ui_ai_padawan15, each a line
+of keys and values: what a profile keeps (ui_profiles.c: n name, m model, c1 color1, c2 color2, ca
+the custom character last applied), and
+
+  s   skill, 1 to 5      id  what tells it from the others for good, whatever it is renamed to
+  b   its blend: whose style it plays in, players with weights ("me:55,s3:30,-:15"; the engine's
+      client/cl_ai_padawan_players.cpp draws a new one, server/sv_ai_padawan.cpp plays it)
+
+ui_ai_padawan is the number of the one chosen; ui_ai_padawanSkill and ui_ai_padawanBlend hold its
+skill and blend while it is shown (ui_ai_padawanBlendText says the blend in words; NEW STYLE draws
+another, as NEW does for a new AI Padawan: ai_padawan_players blend new).
+
+The AI Padawan list (ui/jk2mv/ai_padawans.menu) edits them with the controls a player's own looks are set with: the name editor, the lightsaber's colour,
+the character grid and the custom character. Those all work on the player's settings, so while the
+list is open the settings are the chosen AI Padawan's: the profile in use keeps the player's own and
+puts them back when the list closes, and the engine sends the server nothing of it in between
+(cl_holdUserinfo). ui_ai_padawanEdit says whose looks the settings hold (0 the player's, else the
+AI Padawan's number plus one), on the disk too: a game that ended with the list open gives the
+player's own back at its next start.
+
+  uiScript ai_padawan begin       the list opened: the chosen AI Padawan's looks into the settings
+  uiScript ai_padawan end         the list closed: the player's own back
+  uiScript ai_padawan new         another AI Padawan, a copy of the one shown (the first: of the
+                                  player), and the name editor for its name
+  uiScript ai_padawan askDelete   opens the pop-up that asks
+  uiScript ai_padawan delete      forgets the AI Padawan shown
+  uiScript ai_padawan style       another blend for it, drawn at random (NEW STYLE)
+  uiScript ai_padawan spawn       asks the server of the game the player is in to let it join
+  uiScript ai_padawan remove      asks it to take it out again
+===========================================================================
+*/
+#include "ui_local.h"
+
+#define AI_PADAWAN_MAX			16
+#define AI_PADAWAN_SIZE		1024
+#define AI_PADAWAN_ID			16
+#define AI_PADAWAN_MENU		"ai_padawans"
+#define AI_PADAWAN_SKILL		"4"
+
+static qboolean		aiPadawanReady;
+static qboolean		aiPadawanSession;				// this menu code put an AI Padawan's looks into the settings
+static int			aiPadawanCurrent = -1;
+
+static void AIPadawan_Register( void ) {
+	int n;
+
+	if ( aiPadawanReady ) {
+		return;
+	}
+	aiPadawanReady = qtrue;
+	trap_Cvar_Register( NULL, "ui_ai_padawan", "0", CVAR_ARCHIVE | CVAR_GLOBAL );
+	trap_Cvar_Register( NULL, "ui_ai_padawanEdit", "0", CVAR_ARCHIVE | CVAR_GLOBAL );
+	for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
+		trap_Cvar_Register( NULL, va( "ui_ai_padawan%i", n ), "", CVAR_ARCHIVE | CVAR_GLOBAL );
+	}
+	trap_Cvar_Register( NULL, "ui_ai_padawanSkill", AI_PADAWAN_SKILL, 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanBlend", "", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanBlendText", "", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanCount", "0", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanStatus", "", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanName", "", 0 );
+}
+
+static void AIPadawan_Get( int n, char *out, int size ) {
+	trap_Cvar_VariableStringBuffer( va( "ui_ai_padawan%i", n ), out, size );
+}
+
+// how many there are; ui_ai_padawanCount says so to the list, which shows what there is to show
+static int AIPadawan_Count( void ) {
+	char	value[AI_PADAWAN_SIZE];
+	int		n;
+
+	for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
+		AIPadawan_Get( n, value, sizeof( value ) );
+		if ( !value[0] ) {
+			break;
+		}
+	}
+	if ( n != (int)trap_Cvar_VariableValue( "ui_ai_padawanCount" ) ) {
+		trap_Cvar_Set( "ui_ai_padawanCount", va( "%i", n ) );
+	}
+	return n;
+}
+
+static void AIPadawan_Status( const char *text ) {
+	trap_Cvar_Set( "ui_ai_padawanStatus", text );
+}
+
+// is the list on screen (under a pop-up of its own, too)?
+static qboolean AIPadawan_MenuOpen( void ) {
+	menuDef_t *menu = Menus_FindByName( AI_PADAWAN_MENU );
+
+	return (qboolean)( menu && ( menu->window.flags & WINDOW_VISIBLE ) );
+}
+
+// the settings as they are, as the line of the AI Padawan of that id
+static void AIPadawan_Line( const char *id, char *out, int size ) {
+	char	skill[16], blend[160];
+	int		s;
+
+	UI_Profiles_Line( out, size );
+	trap_Cvar_VariableStringBuffer( "ui_ai_padawanSkill", skill, sizeof( skill ) );
+	trap_Cvar_VariableStringBuffer( "ui_ai_padawanBlend", blend, sizeof( blend ) );
+	s = atoi( skill );
+	Q_strcat( out, size, va( "\\s\\%i\\id\\%s", s >= 1 && s <= 5 ? s : atoi( AI_PADAWAN_SKILL ), id ) );
+	if ( blend[0] && !strchr( blend, '\\' ) && !strchr( blend, ';' ) && !strchr( blend, '"' ) ) {
+		Q_strcat( out, size, va( "\\b\\%s", blend ) );
+	}
+}
+
+// what the settings hold now belongs to the AI Padawan they are of
+static void AIPadawan_Save( void ) {
+	char	line[AI_PADAWAN_SIZE], now[AI_PADAWAN_SIZE], id[AI_PADAWAN_ID];
+
+	if ( !aiPadawanSession || aiPadawanCurrent < 0 || aiPadawanCurrent >= AIPadawan_Count() ) {
+		return;
+	}
+	AIPadawan_Get( aiPadawanCurrent, line, sizeof( line ) );
+	Q_strncpyz( id, Info_ValueForKey( line, "id" ), sizeof( id ) );
+	AIPadawan_Line( id, now, sizeof( now ) );
+	if ( strcmp( line, now ) ) {
+		trap_Cvar_Set( va( "ui_ai_padawan%i", aiPadawanCurrent ), now );
+	}
+}
+
+// an AI Padawan's looks into the settings: from here on they are its own
+static void AIPadawan_Use( int n ) {
+	char	line[AI_PADAWAN_SIZE];
+	int		s;
+
+	aiPadawanSession = qtrue;
+	aiPadawanCurrent = n;
+	trap_Cvar_Set( "cl_holdUserinfo", "1" );
+	trap_Cvar_Set( "ui_ai_padawanEdit", va( "%i", n + 1 ) );
+	trap_Cvar_Set( "ui_ai_padawan", va( "%i", n ) );
+	AIPadawan_Get( n, line, sizeof( line ) );
+	UI_Profiles_ApplyLine( line );
+	s = atoi( Info_ValueForKey( line, "s" ) );
+	trap_Cvar_Set( "ui_ai_padawanSkill", s >= 1 && s <= 5 ? va( "%i", s ) : AI_PADAWAN_SKILL );
+	trap_Cvar_Set( "ui_ai_padawanBlend", Info_ValueForKey( line, "b" ) );
+	trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players blend\n" );	// the blend in words, at once
+}
+
+// the player's own looks back into the settings
+static void AIPadawan_End( qboolean save ) {
+	if ( save ) {
+		AIPadawan_Save();
+	}
+	if ( trap_Cvar_VariableValue( "ui_ai_padawanEdit" ) ) {
+		UI_Profiles_Restore();
+	}
+	trap_Cvar_Set( "ui_ai_padawanEdit", "0" );
+	trap_Cvar_Set( "cl_holdUserinfo", "0" );
+	aiPadawanSession = qfalse;
+	aiPadawanCurrent = -1;
+}
+
+// an id no AI Padawan of the list has: the time it was made at, in letters and digits
+static void AIPadawan_NewId( char *id, int size ) {
+	static const char	digits[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+	char		line[AI_PADAWAN_SIZE];
+	qtime_t		t;
+	unsigned	stamp;
+	int			i, n, tries;
+
+	trap_RealTime( &t );
+	stamp = (unsigned)( ( ( ( t.tm_year % 100 ) * 372 + t.tm_mon * 31 + t.tm_mday ) * 86400 )
+		+ t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec );
+	for ( tries = 0; tries < AI_PADAWAN_MAX * 2; tries++, stamp++ ) {
+		unsigned v = stamp;
+
+		for ( i = 0; i < 7 && i < size - 1; i++ ) {
+			id[i] = digits[v % 36];
+			v /= 36;
+		}
+		id[i] = 0;
+		for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
+			AIPadawan_Get( n, line, sizeof( line ) );
+			if ( line[0] && !Q_stricmp( Info_ValueForKey( line, "id" ), id ) ) {
+				break;
+			}
+		}
+		if ( n == AI_PADAWAN_MAX ) {
+			return;
+		}
+	}
+}
+
+// a name no AI Padawan of the list has
+static void AIPadawan_NewName( char *name, int size ) {
+	char	line[AI_PADAWAN_SIZE];
+	int		k, n;
+
+	for ( k = 1; k <= AI_PADAWAN_MAX + 1; k++ ) {
+		Com_sprintf( name, size, "AI Padawan %i", k );
+		for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
+			AIPadawan_Get( n, line, sizeof( line ) );
+			if ( line[0] && !Q_stricmp( Info_ValueForKey( line, "n" ), name ) ) {
+				break;
+			}
+		}
+		if ( n == AI_PADAWAN_MAX ) {
+			return;
+		}
+	}
+}
+
+qboolean UI_AIPadawans_Editing( void ) {
+	return (qboolean)( trap_Cvar_VariableValue( "ui_ai_padawanEdit" ) != 0 );
+}
+
+/*
+Called while a menu shows, a few times a second (UI_Profiles_Frame). Returns qtrue while the
+settings are an AI Padawan's: another was chosen in the list, or the settings changed and the one shown
+takes them. Where they are an AI Padawan's and the list is not there (the game ended with it open), the
+player's own come back.
+*/
+qboolean UI_AIPadawans_Frame( void ) {
+	int		n, count;
+
+	AIPadawan_Register();
+	if ( !UI_AIPadawans_Editing() ) {
+		return qfalse;
+	}
+	count = AIPadawan_Count();
+	if ( !aiPadawanSession || !count || !AIPadawan_MenuOpen() ) {
+		AIPadawan_End( (qboolean)( aiPadawanSession && count ) );
+		return qfalse;
+	}
+	n = (int)trap_Cvar_VariableValue( "ui_ai_padawan" );
+	if ( n < 0 || n >= count ) {
+		n = aiPadawanCurrent >= 0 && aiPadawanCurrent < count ? aiPadawanCurrent : 0;
+	}
+	if ( n != aiPadawanCurrent ) {				// another was chosen: the one before keeps what the settings hold
+		AIPadawan_Save();
+		AIPadawan_Use( n );
+		AIPadawan_Status( "" );
+		return qtrue;
+	}
+	AIPadawan_Save();
+	return qtrue;
+}
+
+// the chosen AI Padawan's line as the server takes it, and its name
+static qboolean AIPadawan_ForServer( char *out, int size, char *name, int nameSize, char *id, int idSize ) {
+	static const char	*keys[] = { "n", "m", "c1", "c2", "s", "id", "b" };
+	char	line[AI_PADAWAN_SIZE];
+	int		i;
+
+	if ( !aiPadawanSession || aiPadawanCurrent < 0 || aiPadawanCurrent >= AIPadawan_Count() ) {
+		return qfalse;
+	}
+	AIPadawan_Save();
+	AIPadawan_Get( aiPadawanCurrent, line, sizeof( line ) );
+	out[0] = 0;
+	for ( i = 0; i < (int)ARRAY_LEN( keys ); i++ ) {
+		const char *value = Info_ValueForKey( line, keys[i] );
+
+		if ( value[0] ) {
+			Q_strcat( out, size, va( "\\%s\\%s", keys[i], value ) );
+		}
+	}
+	Q_strncpyz( name, Info_ValueForKey( line, "n" ), nameSize );
+	Q_strncpyz( id, Info_ValueForKey( line, "id" ), idSize );
+	return (qboolean)( id[0] != 0 );
+}
+
+static qboolean AIPadawan_InGame( void ) {
+	uiClientState_t	state;
+
+	trap_GetClientState( &state );
+	if ( state.connState == CA_ACTIVE ) {
+		return qtrue;
+	}
+	AIPadawan_Status( "Start or join a game first, then open this list in it." );
+	return qfalse;
+}
+
+void UI_AIPadawans_Script( const char **args ) {
+	const char	*what = "";
+	char		line[AI_PADAWAN_SIZE], name[64], id[AI_PADAWAN_ID];
+	int			n, count;
+
+	if ( !String_Parse( args, &what ) ) {
+		return;
+	}
+	AIPadawan_Register();
+	count = AIPadawan_Count();
+	if ( !Q_stricmp( what, "begin" ) ) {
+		AIPadawan_Status( "" );
+		if ( !count ) {
+			trap_Cvar_Set( "ui_cc_custom", "0" );	// (the list's Customize button is the chosen AI Padawan's)
+			return;
+		}
+		if ( !UI_AIPadawans_Editing() ) {
+			UI_Profiles_Sync();				// the player's own looks are with their profile from here on
+		}
+		n = (int)trap_Cvar_VariableValue( "ui_ai_padawan" );
+		AIPadawan_Use( n >= 0 && n < count ? n : 0 );
+	} else if ( !Q_stricmp( what, "end" ) ) {
+		AIPadawan_End( qtrue );
+	} else if ( !Q_stricmp( what, "new" ) ) {
+		if ( count >= AI_PADAWAN_MAX ) {
+			AIPadawan_Status( va( "There is room for %i AI Padawans.", AI_PADAWAN_MAX ) );
+			return;
+		}
+		if ( UI_AIPadawans_Editing() ) {
+			AIPadawan_Save();
+		} else {
+			UI_Profiles_Sync();
+		}
+		// it starts as what the settings hold: the AI Padawan shown, or the player's own looks for the first
+		aiPadawanSession = qtrue;
+		aiPadawanCurrent = -1;
+		trap_Cvar_Set( "cl_holdUserinfo", "1" );
+		trap_Cvar_Set( "ui_ai_padawanEdit", va( "%i", count + 1 ) );
+		AIPadawan_NewName( name, sizeof( name ) );
+		trap_Cvar_Set( "name", name );
+		trap_Cvar_Set( "ui_Name", name );
+		AIPadawan_NewId( id, sizeof( id ) );
+		AIPadawan_Line( id, line, sizeof( line ) );
+		trap_Cvar_Set( va( "ui_ai_padawan%i", count ), line );
+		AIPadawan_Use( count );
+		AIPadawan_Count();
+		AIPadawan_Status( "" );
+		trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players blend new\n" );	// a style of its own, at once
+		Menus_OpenByName( "edit_name" );	// (an AI Padawan is told from the others by its name: the new one's, at once)
+	} else if ( !Q_stricmp( what, "askDelete" ) ) {
+		if ( count && aiPadawanSession && aiPadawanCurrent >= 0 && aiPadawanCurrent < count ) {
+			trap_Cvar_VariableStringBuffer( "name", name, sizeof( name ) );
+			trap_Cvar_Set( "ui_ai_padawanName", name );
+			Menus_OpenByName( "ai_padawan_delete" );
+		}
+	} else if ( !Q_stricmp( what, "delete" ) ) {
+		if ( !count || !aiPadawanSession || aiPadawanCurrent < 0 || aiPadawanCurrent >= count ) {
+			return;
+		}
+		for ( n = aiPadawanCurrent; n < count - 1; n++ ) {
+			AIPadawan_Get( n + 1, line, sizeof( line ) );
+			trap_Cvar_Set( va( "ui_ai_padawan%i", n ), line );
+		}
+		trap_Cvar_Set( va( "ui_ai_padawan%i", count - 1 ), "" );
+		count = AIPadawan_Count();
+		if ( !count ) {
+			trap_Cvar_Set( "ui_ai_padawan", "0" );
+			trap_Cvar_Set( "ui_cc_custom", "0" );
+			AIPadawan_End( qfalse );
+		} else {
+			AIPadawan_Use( aiPadawanCurrent > 0 ? aiPadawanCurrent - 1 : 0 );
+		}
+		AIPadawan_Status( "" );
+	} else if ( !Q_stricmp( what, "style" ) ) {
+		if ( count && aiPadawanSession ) {			// another blend for the one shown (the engine draws it)
+			trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players blend new\n" );
+			AIPadawan_Save();
+		}
+	} else if ( !Q_stricmp( what, "spawn" ) ) {
+		if ( !AIPadawan_ForServer( line, sizeof( line ), name, sizeof( name ), id, sizeof( id ) ) || !AIPadawan_InGame() ) {
+			return;
+		}
+		trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan spawn \"%s\"\n", line ) );
+		AIPadawan_Status( va( "%s" S_COLOR_WHITE " was asked into the game.", name ) );
+	} else if ( !Q_stricmp( what, "remove" ) ) {
+		if ( !AIPadawan_ForServer( line, sizeof( line ), name, sizeof( name ), id, sizeof( id ) ) || !AIPadawan_InGame() ) {
+			return;
+		}
+		trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan remove %s\n", id ) );
+		AIPadawan_Status( va( "%s" S_COLOR_WHITE " was asked to leave.", name ) );
+	}
+}

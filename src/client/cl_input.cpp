@@ -789,6 +789,7 @@ void CL_CreateNewCommands( void ) {
 	cmdNum = cl.cmdNumber & CMD_MASK;
 	cl.cmds[cmdNum] = CL_CreateCmd ();
 	cmd = &cl.cmds[cmdNum];
+	CL_AIPadawan_Command( cmd );		// how this computer's player plays
 }
 
 /*

@@ -2352,6 +2352,8 @@ void ClientDisconnect( int clientNum ) {
 	}
 
 	G_ClearClientLog(clientNum);
+
+	G_AIPadawan_OwnerLeft( clientNum );	// the characters they brought leave with them
 }
 
 #define MAX_CLIENT_CENTERPRINT_LINELENGTH 50

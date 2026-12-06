@@ -895,6 +895,15 @@ void G_RemoveQueuedBotBegin( int clientNum );
 qboolean G_BotConnect( int clientNum, qboolean restart );
 void Svcmd_AddBot_f( void );
 void Svcmd_BotList_f( void );
+int G_AddBotFromInfo( const char *botinfo, float skill, const char *team, int delay, const char *altname, const char *extra );
+
+//
+// g_ai_padawan.c
+//
+void Cmd_AIPadawan_f( gentity_t *ent );
+void Svcmd_AIPadawanAdd_f( void );
+void G_AIPadawan_OwnerLeft( int clientNum );
+qboolean AIPadawan_NetDriven( int clientNum );
 void BotInterbreedEndMatch( void );
 qboolean G_DoesMapSupportGametype(const char *mapname, int gametype);
 const char *G_RefreshNextMap(int gametype, qboolean forced);
@@ -1081,6 +1090,8 @@ extern	vmCvar_t	g_mv_blockspeedhack;
 extern	vmCvar_t	g_mv_fixturretcrash;
 extern	vmCvar_t	g_connectionlimit;
 extern	vmCvar_t	g_connectinglimit;
+extern	vmCvar_t	g_ai_padawans;
+extern	vmCvar_t	g_ai_padawansPerPlayer;
 extern	vmCvar_t	g_mv_forcePowerDisableMode;
 
 extern	vmCvar_t	g_submodelWorkaround;

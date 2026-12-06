@@ -1285,6 +1285,7 @@ float		UI_CC_CursorY( void );
 qboolean	UI_CC_OnTop( void );
 float		UI_CC_RawCursorX( void );
 float		UI_CC_RawCursorY( void );
+qboolean	UI_CC_RawMouseDown( void );			// the button whatever is on top: a press is when it goes down
 void		UI_CC_Idle( qboolean secondSkeleton, int *first, int *count, float *fps );
 const char	*UI_CC_SkeletonName( void );
 // ui_main.c: the head list the grid draws
@@ -1341,6 +1342,15 @@ void		UI_NameEdit_Script( const char **args );
 // ui_profiles.c: player profiles
 void		UI_Profiles_Frame( void );
 void		UI_Profiles_Script( const char **args );
+void		UI_Profiles_Line( char *out, int size );
+void		UI_Profiles_ApplyLine( const char *line );
+void		UI_Profiles_Sync( void );
+void		UI_Profiles_Restore( void );
+
+// ui_ai_padawans.c: the player's AI Padawans
+qboolean	UI_AIPadawans_Editing( void );
+qboolean	UI_AIPadawans_Frame( void );
+void		UI_AIPadawans_Script( const char **args );
 
 // ui_killtracker.c: the kill tracker's records in the menus
 void		UI_KillTracker_Draw( float x, float y, float w, float h );

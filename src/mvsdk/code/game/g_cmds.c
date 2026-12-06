@@ -2841,6 +2841,10 @@ void ClientCommand( int clientNum ) {
 	}
 #endif
 
+	else if (Q_stricmp(cmd, "ai_padawan") == 0)
+	{ // a character of the player's own joins or leaves (g_ai_padawan.c)
+		Cmd_AIPadawan_f( ent );
+	}
 	else
 	{
 		if (Q_stricmp(cmd, "addbot") == 0)

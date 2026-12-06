@@ -714,16 +714,7 @@ G_AddBot
 ===============
 */
 static void G_AddBot( const char *name, float skill, const char *team, int delay, char *altname) {
-	int				clientNum;
 	char			*botinfo;
-	gentity_t		*bot;
-	char			*key;
-	char			*s;
-	char			*botname;
-	char			*model;
-//	char			*headmodel;
-	char			userinfo[MAX_INFO_STRING];
-	team_t			preTeam;
 
 	// get the botinfo from bots.txt
 	botinfo = G_GetBotInfoByName( name );
@@ -731,9 +722,34 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 		G_Printf( S_COLOR_RED "Error: Bot '%s' not defined\n", name );
 		return;
 	}
+	G_AddBotFromInfo( botinfo, skill, team, delay, altname, NULL );
+}
+
+/*
+===============
+G_AddBotFromInfo
+
+A bot from a description as bots.txt has them (name or funname, model, color1, color2, gender,
+personality), wherever it is from. extra: more keys for its userinfo. Returns its client number,
+or -1 where it could not join.
+===============
+*/
+int G_AddBotFromInfo( const char *botinfo, float skill, const char *team, int delay, const char *altname, const char *extra ) {
+	int				clientNum;
+	gentity_t		*bot;
+	char			*key;
+	char			*s;
+	const char		*botname;
+	char			*model;
+//	char			*headmodel;
+	char			userinfo[MAX_INFO_STRING];
+	team_t			preTeam;
 
 	// create the bot's userinfo
 	userinfo[0] = '\0';
+	if ( extra && extra[0] == '\\' && strlen( extra ) < MAX_INFO_STRING / 4 ) {
+		Q_strncpyz( userinfo, extra, sizeof( userinfo ) );
+	}
 
 	botname = Info_ValueForKey( botinfo, "funname" );
 	if( !botname[0] ) {
@@ -813,7 +829,7 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 //		G_Printf( S_COLOR_RED "Unable to add bot.  All player slots are in use.\n" );
 //		G_Printf( S_COLOR_RED "Start server with more 'open' slots.\n" );
 		trap_SendServerCommand( -1, va("print \"%s\n\"", G_GetStripEdString("SVINGAME", "UNABLE_TO_ADD_BOT")));
-		return;
+		return -1;
 	}
 
 	// initialize the bot settings
@@ -861,7 +877,7 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 
 	// have it connect to the game as a normal client
 	if ( ClientConnect( clientNum, qtrue, qtrue ) ) {
-		return;
+		return -1;
 	}
 
 	if (bot->client->sess.sessionTeam != preTeam)
@@ -894,10 +910,11 @@ static void G_AddBot( const char *name, float skill, const char *team, int delay
 
 	if( delay == 0 ) {
 		ClientBegin( clientNum, qfalse );
-		return;
+		return clientNum;
 	}
 
 	AddBotToSpawnQueue( clientNum, delay );
+	return clientNum;
 }
 
 

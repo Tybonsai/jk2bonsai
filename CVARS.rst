@@ -400,6 +400,17 @@ Client-Side
 
 ..
 
+:Name: cl_holdUserinfo
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: Changes to your name, character and colours are not sent to the
+   server yet. The menus set it while the AI Padawans list is open,
+   where those settings are an AI Padawan's for the time being, and
+   clear it when it closes. Not saved.
+
+..
+
 :Name: cl_killTrackerBots
 :Values: "0", "1"
 :Default: "0"
@@ -1092,6 +1103,63 @@ Client-Side
 
 ..
 
+:Name: ui_ai_padawan
+:Values: "0" - "15"
+:Default: "0"
+:Description:
+   The AI Padawan chosen in the AI Padawans list (``ai_padawans``),
+   one of ``ui_ai_padawan0`` to ``ui_ai_padawan15``. Saved in the
+   global config.
+
+..
+
+:Name: ui_ai_padawan0 ... ui_ai_padawan15
+:Values: An AI Padawan, as keys and values
+:Default: "" (Not set)
+:Description:
+   The player's AI Padawans, in a row from 0: characters of their own
+   that join a game as bots (``g_ai_padawans``). Each is a line of keys
+   and values: what a profile keeps (``n``, ``m``, ``c1``, ``c2``,
+   ``ca``), ``s`` the skill from 1 to 5, ``id``, which tells the AI
+   Padawan from the others whatever it is renamed to, and ``b`` its
+   blend (``ui_ai_padawanBlend``). While the AI
+   Padawans list is open, the name, character and colour settings are
+   the chosen AI Padawan's (``ui_ai_padawanEdit``: its number plus one,
+   0 while they are the player's own) and the server is told nothing of
+   them (``cl_holdUserinfo``); the profile in use gives the player's
+   own back when the list closes. Saved in the global config.
+
+..
+
+:Name: ui_ai_padawanBlend
+:Values: Players and weights, "me:55,s3:30,-:15"
+:Default: "" (Not set)
+:Description:
+   The blend of the AI Padawan shown in the AI Padawans list: whose
+   style it plays in where a network of styles plays it
+   (``sv_ai_padawanNet``). Players by the ids of Players Seen
+   (``ai_padawan_players list``), ``me`` your own play, ``-`` no
+   player's (how people play in general), each with a weight. A new AI
+   Padawan gets one at random, and NEW STYLE draws another: one to four
+   players, those seen longer likelier, nobody else above a third, your
+   own play up to all of it. ``ui_ai_padawanBlendText`` says it in
+   words. Kept in the AI Padawan's line (``b``), not saved itself.
+
+..
+
+:Name: cl_ai_padawanRecord
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   1: Your own play, on any server, is kept for AI Padawans to learn
+   from: what you saw and pressed in every 50 ms, as a network is given
+   it, goes to ``ai_padawan/me/<date>_<time>_<map>.obs`` in the home
+   folder (a game of less than 10 seconds is not kept), and Players
+   Seen counts it as your play. It stays on this computer. Setup,
+   JK2BONSAI, Record My Play.
+
+..
+
 :Name: ui_killTrackerSort
 :Values: "1" to "5", "-1" to "-5"
 :Default: "2"
@@ -1304,6 +1372,80 @@ Server-Side
 
 ..
 
+:Name: sv_ai_padawanNet
+:Values: A network's name
+:Default: ""
+:Description:
+   The network that plays AI Padawans (``g_ai_padawans``): the file
+   ``ai_padawan/<name>.jkpn``. It presses the bot's keys in place of
+   the bot code, from what the bot sees. A network with styles plays
+   each AI Padawan in the style of its blend (its userinfo's
+   ``ai_padawan_blend``, ``ui_ai_padawanBlend``). Empty, or a file that
+   cannot be used: the bot code plays them, as it plays the other bots.
+   ``ai_padawan_net`` says what is loaded.
+
+..
+
+:Name: sv_ai_padawanNetLoaded
+:Values: "0", "1"
+:Default: "0" (read only)
+:Description:
+   1: A network plays the AI Padawans (``sv_ai_padawanNet``).
+
+..
+
+:Name: sv_ai_padawanObs
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: While a game is recorded (``sv_gameRecord``), what each player
+   saw and pressed in every 50 ms of it, as a network is given it,
+   goes to ``recordings/<name>.live.obs``. ``gamereplay <name>
+   observe`` makes the same file from a recording later. Not saved.
+
+..
+
+:Name: sv_ai_padawanTemp
+:Values: Decimal >= "0"
+:Default: "1"
+:Description:
+   How freely a network that plays AI Padawans chooses
+   (``sv_ai_padawanNet``). 1: by the chances it learned. Towards 0:
+   always what it thinks most likely.
+
+..
+
+:Name: sv_gameRecord
+:Values: "0", "1", "2"
+:Default: "0"
+:Description:
+   Records the games this computer runs as a server, each level to a
+   file of its own in the home folder:
+   ``recordings/<map>_<date>_<time>.svrec``.
+
+   | 0: Off
+   | 1: What the game was given: every player's input, their commands
+     and chat, their names and characters, and the settings the game
+     read
+   | 2: The same, and every player's and entity's state after each
+     frame
+
+   ``gamereplay`` runs a recording again to the same result. A
+   recording holds what everybody in the game did and wrote; it stays
+   on this computer. A player's password and address are not written.
+   Takes effect when the next level starts. In the menus: Setup,
+   JK2BONSAI, Record Games.
+
+..
+
+:Name: sv_gameRecordFile
+:Values: A file's name
+:Default: "" (read only)
+:Description:
+   The file the level under way is recorded to (``sv_gameRecord``).
+
+..
+
 :Name: sv_hibernateTime
 :Values: Integer >= 0
 :Default: "0"
@@ -1377,6 +1519,17 @@ Server-Side
 
 ..
 
+:Name: sv_turbo
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: A dedicated server runs a frame of the game each time round
+   without waiting for the clock: games between bots and replays of
+   recorded games (``gamereplay``) pass many times as fast as they are
+   played. Not for a server people play on. Not saved.
+
+..
+
 :Name: sv_dynamicSnapshots
 :Values: "0", "1"
 :Default: "1"
@@ -1386,6 +1539,32 @@ Server-Side
    ``CL_ParseServerMessage: read past end of server message`` when maps or mods
    cause a lot of commands to be sent to a client in a short interval on a busy
    server.
+
+..
+
+:Name: g_ai_padawans
+:Values: "0", "1", "2"
+:Default: "1"
+:Description:
+   Who may bring AI Padawans of their own into the game
+   (``ai_padawan spawn``, the menus' AI Padawans list).
+
+   | 0: Nobody
+   | 1: The player whose computer runs the game
+   | 2: Every player
+
+   An AI Padawan is a bot with the name, character and lightsaber
+   colour its owner gave it. It takes a player's place and leaves when
+   its owner does. ``ai_padawan_add`` in the server's console adds one
+   whatever the value.
+
+..
+
+:Name: g_ai_padawansPerPlayer
+:Values: Number >= 0
+:Default: "4"
+:Description:
+   How many AI Padawans of one player can be in the game at once.
 
 ..
 
@@ -1401,6 +1580,21 @@ Server-Side
 New Commands
 ============
 
+* ``ai_padawans``: the AI Padawans list, your own characters that join a game as bots; in a game it
+  opens over the in-game menu (a key can be bound to it)
+* ``ai_padawan spawn "<padawan>" [team]``, ``ai_padawan remove [id]``: what the AI Padawans list's
+  Spawn and Remove send the server (``g_ai_padawans``)
+* ``ai_padawan_add "<padawan>" [team]``: in the server's console, an AI Padawan joins as a bot.
+  ``<padawan>`` is a line of keys and values:
+  ``\n\<name>\m\<model>\c1\<color1>\c2\<color2>\s\<skill 1-5>\id\<id>[\b\<blend>]``
+* ``ai_padawan_players``: Players Seen, the players AI Padawans learn from: your own play and the
+  players of the games you host and record. A name seen again may be someone else: it asks whether
+  it is the same player (SAME, NOT THE SAME, NOT SURE, ALWAYS, and UNDO). Also
+  ``ai_padawan_players show | answer <same|notsame|unsure|always> | undo | list | blend [new]``.
+  It keeps ``ai_padawan/profiles.txt`` in the home folder, on this computer only
+* ``ai_padawan_net``: what plays the AI Padawans (``sv_ai_padawanNet``).
+  ``ai_padawan_net random <name> [seed] [H E heads G]`` writes a network of random weights to
+  ``ai_padawan/<name>.jkpn``, for tests
 * ``bloominfo [reset]``: the state of the HDR bloom, and its timings (``r_bloomProfile``)
 * ``changelog``: What's New, the changes in every version of jk2bonsai (``cl_whatsNew``)
 * ``charCreator menu``: opens the character creator. The menu drives it
@@ -1416,6 +1610,13 @@ New Commands
 * ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text>``:
   queues mouse and key input and typed characters as if they came from the devices,
   for test scripts
+* ``gamereplay <name> [states] [observe] [quit]``: on a dedicated server, the recorded game
+  ``recordings/<name>.svrec`` (``sv_gameRecord``) again, frame for frame, as fast as the computer
+  allows with ``sv_turbo``. It says how many frames came out other than recorded (none, when the
+  game data is the same). ``states``: every player's and entity's state after each frame goes to
+  ``recordings/<name>.states.svrec``. ``observe``: what each player saw and pressed, as a network
+  that plays AI Padawans is given it, goes to ``recordings/<name>.obs``. ``quit``: the server quits
+  when the recording ends
 
 ==================
 Undocumented Cvars
@@ -1443,4 +1644,7 @@ Other Changes
 =============
 
 * cl_avidemo replaced by cl_aviFrameRate
+* A game you host from the menus places the players' skeletons (where a lightsaber is) exactly as a
+  dedicated server does. The smoothing that is meant for the picture used to be applied to the
+  game's own skeletons too, on such a server only
 * cl_conspeed renamed to con_speed

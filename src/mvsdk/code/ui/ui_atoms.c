@@ -341,6 +341,26 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiAIPadawansPopup" ) == 0 )
+	{ // the console command ai_padawans (src/client/cl_main.cpp); in game the engine opened the menus first
+		if ( Menus_FindByName( "ai_padawans" ) )
+		{
+			trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+			Menus_ActivateByName( "ai_padawans" );
+		}
+		return qtrue;
+	}
+
+	if ( Q_stricmp (cmd, "bonsaiPlayersPopup" ) == 0 )
+	{ // the console command ai_padawan_players (src/client/cl_ai_padawan_players.cpp); in game the engine opened the menus first
+		if ( Menus_FindByName( "ai_padawan_players" ) )
+		{
+			trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+			Menus_ActivateByName( "ai_padawan_players" );
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "bonsaiUpdatePopup" ) == 0 )
 	{ // the engine offers a newer jk2bonsai on the main menu (src/client/cl_update.cpp)
 		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_update" ) )

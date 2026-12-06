@@ -19,6 +19,7 @@
 
 extern cvar_t	*r_Ghoul2AnimSmooth;
 extern cvar_t	*r_Ghoul2UnSqashAfterSmooth;
+extern bool	RicksCrazyOnServer;		// G2_API.cpp: the skeleton being worked on is the game code's
 
 // I hate doing this, but this is the simplest way to get this into the routines it needs to be
 mdxaBone_t		worldMatrix;
@@ -2080,8 +2081,11 @@ void G2_ConstructGhoulSkeleton( CGhoul2Info_v &ghoul2, const int frameNum, const
 				}
 			}
 
+			// Smoothing is for the picture. The game code's skeletons get none, as on a server that draws
+			// nothing (where these settings do not exist): a server that also draws runs the same game.
+			const bool forPicture = !RicksCrazyOnServer;
 			mdxaBone_v oldBones;
-			if (r_Ghoul2AnimSmooth&&r_Ghoul2AnimSmooth->value>0.005f&&r_Ghoul2AnimSmooth->value<0.995f)
+			if (forPicture&&r_Ghoul2AnimSmooth&&r_Ghoul2AnimSmooth->value>0.005f&&r_Ghoul2AnimSmooth->value<0.995f)
 			{
 				oldBones=ghoul2[i].mTempBoneList;
 			}
@@ -2110,7 +2114,7 @@ void G2_ConstructGhoulSkeleton( CGhoul2Info_v &ghoul2, const int frameNum, const
 				}
 			}
 
-			if (r_Ghoul2UnSqashAfterSmooth&&r_Ghoul2UnSqashAfterSmooth->value>0.5f)
+			if (forPicture&&r_Ghoul2UnSqashAfterSmooth&&r_Ghoul2UnSqashAfterSmooth->value>0.5f)
 			{
 				mdxaSkelOffsets_t *offsets = (mdxaSkelOffsets_t *)((byte *)aHeader + sizeof(mdxaHeader_t));
 				int b;

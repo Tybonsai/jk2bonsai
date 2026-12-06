@@ -2785,6 +2785,10 @@ Com_ModifyMsec
 int Com_ModifyMsec( int msec ) {
 	int		clampTime;
 
+	if ( com_dedicated->integer && SV_Turbo() ) {
+		return SV_Turbo();		// a frame of the game each time round, whatever the clock says
+	}
+
 	//
 	// modify time for debugging values
 	//
@@ -2885,7 +2889,7 @@ void Com_Frame( void ) {
 	// Figure out how much time we have
 	if (!com_timedemo->integer) {
 		if (com_dedicated->integer)
-			minMsec = SV_FrameMsec();
+			minMsec = SV_Turbo() ? 0 : SV_FrameMsec();
 		else {
 			if (com_minimized->integer && com_maxfpsMinimized->integer > 0)
 				minMsec = 1000 / com_maxfpsMinimized->integer;

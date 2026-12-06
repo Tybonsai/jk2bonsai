@@ -1388,6 +1388,8 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	UI_ParseMenu("ui/jk2mv/edit_name.menu");			// the name editor (ui_nameedit.c)
 	UI_ParseMenu("ui/jk2mv/profiles.menu");				// asks before a profile or the custom character is forgotten (ui_profiles.c)
 	UI_ParseMenu("ui/jk2mv/sabercolor.menu");			// the lightsaber's colour (ui_colour.c)
+	UI_ParseMenu("ui/jk2mv/ai_padawans.menu");				// the player's AI Padawans (ui_ai_padawans.c)
+	UI_ParseMenu("ui/jk2mv/ai_padawan_players.menu");		// the players they learn from (src/client/cl_ai_padawan_players.cpp)
 	if ( theme && UI_FileExists( "ui/mvtheme/dialog.menu" ) ) {
 		UI_ParseMenu("ui/mvtheme/dialog.menu");			// the theme's look for them: menu dialogStyle
 	}
@@ -5071,6 +5073,10 @@ static void UI_RunMenuScript(const char **args)
 		else if (Q_stricmp(name, "profile") == 0)
 		{	// player profiles (ui_profiles.c)
 			UI_Profiles_Script( args );
+		}
+		else if (Q_stricmp(name, "ai_padawan") == 0)
+		{	// the player's AI Padawans (ui_ai_padawans.c)
+			UI_AIPadawans_Script( args );
 		}
 		else if (Q_stricmp(name, "killTracker") == 0)
 		{	// the kill tracker's pop-up: reset

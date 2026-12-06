@@ -366,6 +366,32 @@ int	SV_NumForGentity( sharedEntity_t *ent );
 sharedEntity_t *SV_GentityNum( int num );
 mvsharedEntity_t *MV_EntityNum( int num );
 playerState_t *SV_GameClientNum( int num );
+
+//
+// sv_record.cpp: the calls into the game code, recorded (sv_gameRecord) and made again (gamereplay)
+//
+intptr_t SV_GameCall( int callnum, int a0 = 0, int a1 = 0, int a2 = 0, int a3 = 0, int a4 = 0, int a5 = 0, int a6 = 0,
+	int a7 = 0, int a8 = 0, int a9 = 0, int a10 = 0, int a11 = 0 );
+void SV_Record_Init( void );
+void SV_Record_CvarRead( const char *name );		// the game code read this setting
+void SV_Record_SlotFreed( int clientNum );
+qboolean SV_Replay_Active( void );
+qboolean SV_Replay_Following( void );				// the game code's calls are a recording's
+qboolean SV_Replay_Frame( int msec );
+void SV_Record_BotCommand( int clientNum, const usercmd_t *cmd );
+
+//
+// sv_ai_padawan.cpp
+//
+void SV_AIPadawan_Init( void );
+void SV_AIPadawan_BeforeCall( int callnum, int time );	// round every call into the game code
+void SV_AIPadawan_AfterCall( int callnum, int time );
+void SV_AIPadawan_Input( int clientNum, const usercmd_t *cmd );
+void SV_AIPadawan_BotCommand( int clientNum, usercmd_t *cmd );
+void SV_AIPadawan_ReplayCommand( int clientNum, const usercmd_t *cmd );
+void SV_AIPadawan_ObserveTo( const char *name );			// NULL: no further
+void SV_AIPadawan_RecordingBegins( void );				// who played in a recorded game (<name>.players)
+void SV_AIPadawan_RecordingEnds( const char *recording );
 svEntity_t	*SV_SvEntityForGentity( sharedEntity_t *gEnt );
 sharedEntity_t *SV_GEntityForSvEntity( svEntity_t *svEnt );
 void		SV_InitGameProgs ( void );

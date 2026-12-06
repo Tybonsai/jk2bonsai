@@ -51,6 +51,8 @@ static float		selYaw = 160.0f;
 static qboolean		selDragging;
 static float		selDragX;
 static qboolean		selMouseWasDown;
+static int			selDrawn;
+static qboolean		selWasOnTop;
 
 static qboolean Sel_IsCustom( const char *model ) {
 	return (qboolean)( model && !Q_stricmpn( model, "cc_", 3 ) );
@@ -163,7 +165,7 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 	float		tileH, tileW, gapX, mx, my, barX, barY, footY;
 	int			usedRows, forced;
 	int			count, rows, cols, totalCols, maxScroll, tile, row, col, selected, over;
-	qboolean	down, clicked, custom;
+	qboolean	down, clicked, custom, raw, wasOnTop;
 	const char	*model;
 
 	model = UI_CC_CurrentModel();
@@ -199,6 +201,16 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 	if ( gridScroll < 0 ) {
 		gridScroll = 0;
 	}
+	// a press is the button going down while the grid is in front, and was in front when last drawn.
+	// A click that closes a pop-up over the grid (YES of a question) closes it as it goes down, before
+	// the frame is drawn: the grid is in front again with the button just down, which is not a press
+	// of the grid. The button is followed while a menu covers the grid, and after a time the grid was
+	// not drawn at all (the page just opened) a button already down is not a press either.
+	raw = UI_CC_RawMouseDown();
+	wasOnTop = gridOnTop;
+	if ( uiInfo.uiDC.realTime - gridDrawn > 200 ) {
+		gridMouseWasDown = raw;
+	}
 	gridRect = *rect;
 	gridDrawn = uiInfo.uiDC.realTime;
 	gridOnTop = UI_CC_OnTop();
@@ -213,8 +225,8 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 	mx = UI_CC_CursorX() - rect->x;
 	my = UI_CC_CursorY() - rect->y;
 	down = UI_CC_MouseDown();
-	clicked = (qboolean)( down && !gridMouseWasDown );
-	gridMouseWasDown = down;
+	clicked = (qboolean)( gridOnTop && wasOnTop && raw && !gridMouseWasDown );
+	gridMouseWasDown = raw;
 
 	// under the last row that has a tile: the slider (the settings pages' own bar and knob, while
 	// there are columns out of sight) and the name
@@ -442,14 +454,21 @@ void UI_CC_DrawSelected( rectDef_t *rect ) {
 	vec3_t		angles;
 	float		mx = UI_CC_CursorX() - rect->x, my = UI_CC_CursorY() - rect->y;
 	qboolean	down = UI_CC_MouseDown();
+	qboolean	raw = UI_CC_RawMouseDown();	// a press, as the grid's: the button going down while in front,
+	qboolean	onTop = UI_CC_OnTop();			// and in front when last drawn
 	const char	*model = UI_CC_CurrentModel();
 
 	trap_Cvar_Set( "ui_cc_custom", Sel_IsCustom( model ) ? "1" : "0" );
-	if ( down && !selMouseWasDown && mx >= 0 && my >= 0 && mx < rect->w && my < rect->h ) {
+	if ( uiInfo.uiDC.realTime - selDrawn > 200 ) {
+		selMouseWasDown = raw;
+	}
+	selDrawn = uiInfo.uiDC.realTime;
+	if ( down && selWasOnTop && !selMouseWasDown && mx >= 0 && my >= 0 && mx < rect->w && my < rect->h ) {
 		selDragging = qtrue;
 		selDragX = UI_CC_CursorX();
 	}
-	selMouseWasDown = down;
+	selMouseWasDown = raw;
+	selWasOnTop = onTop;
 	if ( selDragging ) {
 		if ( !down ) {
 			selDragging = qfalse;

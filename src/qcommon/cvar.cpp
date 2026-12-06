@@ -1134,6 +1134,14 @@ void	Cvar_Update( vmCvar_t *vmCvar ) {
 }
 
 
+// the name of the cvar a VM's copy (vmCvar_t) is of
+const char *Cvar_HandleName( int handle ) {
+	if ( (unsigned)handle >= (unsigned)cvar_numIndexes ) {
+		return "";
+	}
+	return cvar_indexes[handle].name ? cvar_indexes[handle].name : "";
+}
+
 /*
 ==================
 Cvar_CompleteCvarName

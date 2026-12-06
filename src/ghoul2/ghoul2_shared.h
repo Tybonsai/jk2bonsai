@@ -82,6 +82,7 @@ boneInfo_t():
 		matrix.matrix[0][0] = matrix.matrix[0][1] = matrix.matrix[0][2] = matrix.matrix[0][3] =
 		matrix.matrix[1][0] = matrix.matrix[1][1] = matrix.matrix[1][2] = matrix.matrix[1][3] =
 		matrix.matrix[2][0] = matrix.matrix[2][1] = matrix.matrix[2][2] = matrix.matrix[2][3] = 0.0f;
+		newMatrix = matrix;
 	}
 
 };
@@ -97,7 +98,12 @@ struct boltInfo_t{
 	surfaceNumber(-1),
 	surfaceType(0),
 	boltUsed(0)
-	{}
+	{
+		// a bolt can be asked for before its skeleton was ever built (the lookups that do not rebuild):
+		// it then reads as no rotation at the model's origin, where it used to be whatever the memory held
+		memset( &position, 0, sizeof( position ) );
+		position.matrix[0][0] = position.matrix[1][1] = position.matrix[2][2] = 1.0f;
+	}
 };
 
 #define MAX_GHOUL_COUNT_BITS 8 // bits required to send across the MAX_G2_MODELS inside of the networking - this is the only restriction on ghoul models possible per entity

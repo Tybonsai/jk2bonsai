@@ -834,7 +834,7 @@ void SV_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 			curraddr.ip.v4[3] = from.ip[3];
 			curraddr.port = from.port;
 
-			VM_Call(gvm, GAME_MVAPI_RECV_CONNECTIONLESSPACKET);
+			SV_GameCall( GAME_MVAPI_RECV_CONNECTIONLESSPACKET);
 
 			currmessage[0] = 0;
 		}
@@ -1001,6 +1001,7 @@ void SV_CheckTimeouts( void ) {
 		&& cl->lastPacketTime < zombiepoint) {
 			Com_DPrintf( "Going from CS_ZOMBIE to CS_FREE for %s\n", cl->name );
 			cl->state = CS_FREE;	// can now be reused
+			SV_Record_SlotFreed( i );
 			continue;
 		}
 		if ( cl->state >= CS_CONNECTED && cl->lastPacketTime < droppoint) {
@@ -1009,6 +1010,7 @@ void SV_CheckTimeouts( void ) {
 			if ( ++cl->timeoutCount > 5 ) {
 				SV_DropClient (cl, "timed out");
 				cl->state = CS_FREE;	// don't bother with zombie state
+				SV_Record_SlotFreed( i );
 			}
 		} else {
 			cl->timeoutCount = 0;
@@ -1121,7 +1123,7 @@ int SV_FrameMsec() {
 		return 1;
 }
 
-static void MV_FixSaberStealing( void )
+void MV_FixSaberStealing( void )
 {
 	if ( mv_fixsaberstealing->integer && !(sv.fixes & MVFIX_SABERSTEALING) ) {
 		playerState_t	*ps;
@@ -1157,6 +1159,11 @@ void SV_Frame( int msec ) {
 	}
 
 	if ( !com_sv_running->integer ) {
+		return;
+	}
+
+	// a recorded game being replayed: its frames are the server's
+	if ( SV_Replay_Frame( msec ) ) {
 		return;
 	}
 
@@ -1246,7 +1253,7 @@ void SV_Frame( int msec ) {
 		svs.time += frameMsec;
 
 		// let everything in the world think and move
-		VM_Call( gvm, GAME_RUN_FRAME, sv.time );
+		SV_GameCall( GAME_RUN_FRAME, sv.time );
 		MV_FixSaberStealing();
 	}
 

@@ -91,6 +91,7 @@ if (BuildMVMP OR BuildMVDED)
 	set(MVMPDEDServerFiles
 		"server/server.h"
 
+		"server/sv_ai_padawan.cpp"
 		"server/sv_bot.cpp"
 		"server/sv_ccmds.cpp"
 		"server/sv_client.cpp"
@@ -98,6 +99,7 @@ if (BuildMVMP OR BuildMVDED)
 		"server/sv_init.cpp"
 		"server/sv_main.cpp"
 		"server/sv_net_chan.cpp"
+		"server/sv_record.cpp"
 		"server/sv_snapshot.cpp"
 		"server/sv_world.cpp"
 	)
@@ -125,6 +127,7 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/RoffSystem.h"
 		"qcommon/chash.h"
 		"qcommon/cm_local.h"
+		"qcommon/ai_padawan_obs.h"
 		"qcommon/cm_patch.h"
 		"qcommon/cm_polylib.h"
 		"qcommon/cm_public.h"
@@ -139,6 +142,7 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/CNetProfile.cpp"
 		"qcommon/GenericParser2.cpp"
 		"qcommon/RoffSystem.cpp"
+		"qcommon/ai_padawan_obs.cpp"
 		"qcommon/cm_load.cpp"
 		"qcommon/cm_patch.cpp"
 		"qcommon/cm_polylib.cpp"
@@ -345,6 +349,8 @@ if (BuildMVMP)
 		"client/FxSystem.cpp"
 		"client/FxTemplate.cpp"
 		"client/FxUtil.cpp"
+		"client/cl_ai_padawan.cpp"
+		"client/cl_ai_padawan_players.cpp"
 		"client/cl_avi.cpp"
 		"client/cl_cgame.cpp"
 		"client/cl_cin.cpp"
@@ -573,6 +579,7 @@ if (BuildMVMP)
 		"mvsdk/code/ui/ui_killtracker.c"
 		"mvsdk/code/ui/ui_colour.c"
 		"mvsdk/code/ui/ui_nameedit.c"
+		"mvsdk/code/ui/ui_ai_padawans.c"
 		"mvsdk/code/ui/ui_profiles.c"
 
 		"mvsdk/code/game/bg_misc.c"

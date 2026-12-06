@@ -737,7 +737,7 @@ void SV_SendClientMessages( void ) {
 			continue;
 		}
 
-		if ( sv.vmPlayerSnapshots && !VM_Call(gvm, GAME_MVAPI_PLAYERSNAPSHOT, i) ) {
+		if ( sv.vmPlayerSnapshots && !SV_GameCall( GAME_MVAPI_PLAYERSNAPSHOT, i) ) {
 			continue;
 		}
 
@@ -746,7 +746,7 @@ void SV_SendClientMessages( void ) {
 	}
 
 	if ( sv.vmPlayerSnapshots ) {
-		VM_Call( gvm, GAME_MVAPI_PLAYERSNAPSHOT, -1 );
+		SV_GameCall( GAME_MVAPI_PLAYERSNAPSHOT, -1 );
 	}
 }
 

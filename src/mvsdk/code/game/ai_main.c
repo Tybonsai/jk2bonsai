@@ -710,6 +710,11 @@ int BotAI(int client, float thinktime) {
 		else if (!Q_stricmp(buf, "clientLevelShot"))
 			{ /*ignore*/ }
 	}
+	if ( AIPadawan_NetDriven( client ) ) {
+		// the server gives this one's input itself, from a network (g_ai_padawan.c): the bot code
+		// decides nothing for it, and what it hands over below is replaced
+		return qtrue;
+	}
 	//add the delta angles to the bot's current view angles
 	for (j = 0; j < 3; j++) {
 		bs->viewangles[j] = AngleMod(bs->viewangles[j] + SHORT2ANGLE(bs->cur_ps.delta_angles[j]));

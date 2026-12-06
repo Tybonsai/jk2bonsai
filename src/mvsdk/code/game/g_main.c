@@ -138,6 +138,8 @@ vmCvar_t	g_mv_blockspeedhack;
 vmCvar_t	g_mv_fixturretcrash;
 vmCvar_t	g_connectionlimit;
 vmCvar_t	g_connectinglimit;
+vmCvar_t	g_ai_padawans;
+vmCvar_t	g_ai_padawansPerPlayer;
 vmCvar_t	g_mv_forcePowerDisableMode;
 
 // New cvars
@@ -298,6 +300,10 @@ static cvarTable_t		gameCvarTable[] = {
 	{ &g_mv_blockspeedhack, "mv_blockspeedhack", "1", CVAR_ARCHIVE, 0, qfalse },
 	{ &g_mv_fixturretcrash, "mv_fixturretcrash", "1", CVAR_ARCHIVE, 0, qfalse },
 	{ &g_connectinglimit, "g_connectinglimit", "3", CVAR_ARCHIVE, 0, qfalse },
+
+	// characters players bring (g_ai_padawan.c): 0 nobody, 1 the player who hosts the game, 2 every player
+	{ &g_ai_padawans, "g_ai_padawans", "1", CVAR_ARCHIVE, 0, qfalse },
+	{ &g_ai_padawansPerPlayer, "g_ai_padawansPerPlayer", "4", CVAR_ARCHIVE, 0, qfalse },
 	{ &g_connectionlimit, "g_connectionlimit", "0", CVAR_ARCHIVE, 0, qfalse },
 
 	// The 1.02 client doesn't show the force selection menu if ANY force power is disabled. And the basejk 1.02 server sets saber attack to level 3,

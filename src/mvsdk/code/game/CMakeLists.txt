@@ -68,6 +68,7 @@ set(MVGAMESOURCES
 	"${SRCDir}/game/g_mem.c"
 	"${SRCDir}/game/g_misc.c"
 	"${SRCDir}/game/g_missile.c"
+	"${SRCDir}/game/g_ai_padawan.c"
 	"${SRCDir}/game/g_mover.c"
 	"${SRCDir}/game/g_object.c"
 	"${SRCDir}/game/g_saga.c"

@@ -1904,7 +1904,12 @@ static void Menu_ApplyDialogStyle( menuDef_t *menu, const menuDef_t *style ) {
 			break;
 		case DIALOG_BUTTON:
 			if ( buttonFrame && n < MAX_MENUITEMS - 1 ) {
-				items[n++] = DialogStyle_Copy( buttonFrame, menu, &it->window.rectClient );
+				itemDef_t *frame = DialogStyle_Copy( buttonFrame, menu, &it->window.rectClient );
+
+				frame->cvarTest = it->cvarTest;					// shown when its button is (showCvar, hideCvar)
+				frame->enableCvar = it->enableCvar;
+				frame->cvarFlags = it->cvarFlags & ( CVAR_SHOW | CVAR_HIDE );
+				items[n++] = frame;
 			}
 			if ( button ) {
 				DialogStyle_Button( it, button );
@@ -9301,8 +9306,48 @@ int Menu_Count() {
 	return menuCount;
 }
 
+/*
+=================
+Menus_Raised
+
+Menus paint in the order they were defined, so a menu opened from a pop-up whose file is read later
+was drawn behind that pop-up while it had the mouse and the keys. A menu opened from a pop-up, and
+a pop-up opened from any menu, belongs over what it was opened from: from the first such menu on,
+the open menus (those that wait for the one above them to close, then the one in focus) are
+painted after all the others, in the order they were opened. Returns how many.
+=================
+*/
+static int Menus_Raised( menuDef_t **raised ) {
+	menuDef_t	*chain[MAX_OPEN_MENUS + 1];
+	menuDef_t	*focus = Menu_GetFocused();
+	int			i, j, n = 0, count = 0;
+
+	for ( i = 0; i < openMenuCount; i++ ) {
+		if ( menuStack[i] && menuStack[i] != focus && ( menuStack[i]->window.flags & WINDOW_VISIBLE ) ) {
+			for ( j = 0; j < n && chain[j] != menuStack[i]; j++ ) {
+			}
+			if ( j == n ) {
+				chain[n++] = menuStack[i];
+			}
+		}
+	}
+	if ( focus ) {
+		chain[n++] = focus;
+	}
+	for ( i = 1; i < n; i++ ) {
+		if ( ( chain[i]->window.flags | chain[i - 1]->window.flags ) & WINDOW_POPUP ) {
+			break;
+		}
+	}
+	for ( ; i < n; i++ ) {
+		raised[count++] = chain[i];
+	}
+	return count;
+}
+
 void Menu_PaintAll() {
-	int i;
+	int i, j, raisedCount;
+	menuDef_t *raised[MAX_OPEN_MENUS + 1];
 	char motd[MAX_STRING_CHARS];
 	vec4_t v = { 1, 1, 1, 1 };
 
@@ -9310,8 +9355,16 @@ void Menu_PaintAll() {
 		captureFunc(captureData);
 	}
 
+	raisedCount = Menus_Raised( raised );
 	for (i = 0; i < Menu_Count(); i++) {
-		Menu_Paint(&Menus[i], qfalse);
+		for ( j = 0; j < raisedCount && raised[j] != &Menus[i]; j++ ) {
+		}
+		if ( j == raisedCount ) {
+			Menu_Paint(&Menus[i], qfalse);
+		}
+	}
+	for ( j = 0; j < raisedCount; j++ ) {
+		Menu_Paint( raised[j], qfalse );
 	}
 	if ( DC->paintOverlay ) {
 		DC->paintOverlay();		// the music player's bar

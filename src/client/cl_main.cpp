@@ -25,6 +25,7 @@ cvar_t	*cl_debugMove;
 
 cvar_t	*cl_noprint;
 cvar_t	*cl_motd;
+cvar_t	*cl_holdUserinfo;
 
 cvar_t	*rcon_client_password;
 cvar_t	*rconAddress;
@@ -849,6 +850,8 @@ void CL_Disconnect( qboolean showMainMenu ) {
 		CL_StopRecord_f ();
 	}
 
+	CL_AIPadawan_Stop();			// the end of the match it recorded
+
 	com_demoplaying = qfalse;
 
 	CL_KillDownload();
@@ -1395,6 +1398,20 @@ static void CL_InputInject_f( void ) {
 	} else {
 		Com_Printf( "usage: input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text>\n" );
 	}
+}
+
+/*
+==================
+CL_AIPadawans_f
+
+ai_padawans: the player's AI Padawans (the menus' list of them, ui_ai_padawans.c), in a game over the in-game menu.
+==================
+*/
+static void CL_AIPadawans_f( void ) {
+	if ( cls.state == CA_ACTIVE && uivm ) {
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
+	}
+	Cbuf_ExecuteText( EXEC_NOW, "bonsaiAIPadawansPopup\n" );
 }
 
 void CL_Configstrings_f( void ) {
@@ -2434,6 +2451,11 @@ void CL_CheckUserinfo( void ) {
 	if ( cl_paused->integer ) {
 		return;
 	}
+	// the menus are editing an AI Padawan with the player's own settings (ui_ai_padawans.c): the server hears of
+	// name, character and colours again once they are the player's own
+	if ( cl_holdUserinfo->integer ) {
+		return;
+	}
 	// send a reliable userinfo update if needed
 	if ( cvar_modifiedFlags & CVAR_USERINFO ) {
 		cvar_modifiedFlags &= ~CVAR_USERINFO;
@@ -2877,6 +2899,8 @@ void CL_Init( void ) {
 	//
 	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 );
 	cl_motd = Cvar_Get ("cl_motd", "1", CVAR_ARCHIVE);	// 0: no release check (cl_update.cpp)
+	cl_holdUserinfo = Cvar_Get( "cl_holdUserinfo", "0", CVAR_TEMP );	// 1: changed userinfo waits (the menus set it: ui_ai_padawans.c)
+	Cvar_Set( "cl_holdUserinfo", "0" );
 
 	cl_timeout = Cvar_Get ("cl_timeout", "200", 0);
 
@@ -2992,6 +3016,7 @@ void CL_Init( void ) {
 	//
 	Cmd_AddCommand ("cmd", CL_ForwardToServer_f);
 	Cmd_AddCommand ("configstrings", CL_Configstrings_f);
+	Cmd_AddCommand ("ai_padawans", CL_AIPadawans_f);
 	Cmd_AddCommand ("input_inject", CL_InputInject_f);		// mouse input for test scripts
 	Cmd_AddCommand ("clientinfo", CL_Clientinfo_f);
 	Cmd_AddCommand ("snd_restart", CL_Snd_Restart_f);
@@ -3042,6 +3067,7 @@ void CL_Init( void ) {
 	CL_UpdateCheck_Start();
 	CL_Report_Init();				// crash, error and bug reports (and the last run's logs)
 	CL_KillTracker_Init();
+	CL_AIPadawan_Init();
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
@@ -3067,6 +3093,8 @@ void CL_Shutdown( void ) {
 	CL_UpdateCheck_Shutdown();
 	CL_Report_Shutdown();
 	CL_KillTracker_Shutdown();
+	CL_AIPadawan_Stop();
+	CL_AIPadawanPlayers_Shutdown();
 
 #ifdef G2_COLLISION_ENABLED
 	if (G2VertSpaceClient)
@@ -3087,6 +3115,7 @@ void CL_Shutdown( void ) {
 	//CL_ShutdownUI();
 
 	Cmd_RemoveCommand ("cmd");
+	Cmd_RemoveCommand ("ai_padawans");
 	Cmd_RemoveCommand ("configstrings");
 	Cmd_RemoveCommand ("clientinfo");
 	Cmd_RemoveCommand ("snd_restart");

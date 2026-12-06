@@ -1,0 +1,916 @@
+//----------------------------------------------------------------------------------------------
+//
+//  The player's AI Padawans (ui_ai_padawans.c): characters of the player's own that join a game as bots. The list
+//  is opened by the JK2BONSAI settings' AI Padawans (ui/jk2mv/settings.txt) or the console command ai_padawans.
+//  An AI Padawan's looks are set with the player page's own controls: the name editor (a click on the name),
+//  the lightsaber's colour (sabercolor), the character grid (ownerdraw 303) with the chosen one
+//  standing beside it (304), and the custom character. They work on the player's settings, which are
+//  the chosen AI Padawan's while this is open (uiScript ai_padawan begin, end). The second menu asks before an AI Padawan
+//  is deleted.
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"ai_padawans"
+		visible				0
+		fullscreen			0
+		rect				40 30 560 420
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			uiScript		ai_padawan begin ;
+			setFocus		closeText
+		}
+
+		onClose
+		{
+			uiScript		ai_padawan end ;
+		}
+
+		onESC
+		{
+			close			ai_padawans
+		}
+
+		itemDef
+		{
+			name			back
+			dialogPart		frame
+			style			WINDOW_STYLE_FILLED
+			rect			0 0 560 420
+			backcolor		.02 .03 .10 .97
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			dialogPart		frame
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 560 420
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			dialogPart		title
+			text			"AI Padawans"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 540 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		270
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		// which one, and another or one less
+		itemDef
+		{
+			name			ai_padawan_field
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Padawan:"
+			cvar			"ui_ai_padawan"
+			dropCvars		"ui_ai_padawan" 16 "n"
+			rect			20 36 260 18
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			newButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			300 32 80 24
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			newText
+			dialogPart		button
+			text			"NEW"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			300 32 80 24
+			textalignx		40
+			textaligny		3
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	ai_padawan new
+			}
+
+			mouseEnter
+			{
+				show		newButton
+			}
+
+			mouseExit
+			{
+				hide		newButton
+			}
+		}
+
+		itemDef
+		{
+			name			deleteButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			390 32 80 24
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			deleteText
+			dialogPart		button
+			text			"DELETE"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			390 32 80 24
+			textalignx		40
+			textaligny		3
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	ai_padawan askDelete
+			}
+
+			mouseEnter
+			{
+				show		deleteButton
+			}
+
+			mouseExit
+			{
+				hide		deleteButton
+			}
+		}
+
+		// none yet
+		itemDef
+		{
+			name			none1
+			dialogPart		text
+			text			"You have no AI Padawans yet."
+			rect			10 150 540 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		270
+			textaligny		0
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			showCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			none2
+			dialogPart		text
+			text			"NEW makes one. It starts with your own name, character and lightsaber, for you to change."
+			rect			10 170 540 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		270
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			showCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			none3
+			dialogPart		text
+			text			"In a game you host, SPAWN has it join as a bot that looks as you made it."
+			rect			10 190 540 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		270
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			showCvar		{ "0" }
+		}
+
+		// its name (a click opens the name editor), how well it fights, its lightsaber
+		itemDef
+		{
+			name			namefield
+			dialogPart		text
+			type			ITEM_TYPE_EDITFIELD
+			text			@MENUS0_NAME
+			cvar			"ui_Name"
+			maxChars		26
+			maxPaintChars	30
+			rect			20 62 320 18
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			skillfield
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Skill:"
+			cvar			"ui_ai_padawanSkill"
+			cvarFloatList
+			{
+				@INGAMETEXT_SKILL1	1
+				@INGAMETEXT_SKILL2	2
+				@INGAMETEXT_SKILL3	3
+				@INGAMETEXT_SKILL4	4
+				@INGAMETEXT_SKILL5	5
+			}
+			rect			20 84 320 18
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			saberButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 107 150 22
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			saberText
+			dialogPart		button
+			text			@MENUS2_LIGHTSABER_COLOR
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			20 107 150 22
+			textalignx		75
+			textaligny		3
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				open		sabercolor
+			}
+
+			mouseEnter
+			{
+				show		saberButton
+			}
+
+			mouseExit
+			{
+				hide		saberButton
+			}
+		}
+
+		itemDef
+		{
+			name			swatchBack
+			dialogPart		well
+			style			WINDOW_STYLE_FILLED
+			rect			180 109 160 18
+			border			1
+			bordersize		1
+			bordercolor		.5 .5 .5 .5
+			backcolor		0 0 0 .5
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			swatch
+			type			ITEM_TYPE_OWNERDRAW
+			ownerdraw		305
+			rect			182 111 156 14
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+		}
+
+		// its character: the grid (the first tile the custom character), and the one chosen, standing
+		itemDef
+		{
+			name			headlist
+			type			ITEM_TYPE_OWNERDRAW
+			ownerdraw		303
+			rect			20 138 330 168
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+		}
+
+		// whose style it plays in (its blend: client/cl_ai_padawan_players.cpp), and another drawn at random
+		itemDef
+		{
+			name			blendLine
+			dialogPart		text
+			cvar			"ui_ai_padawanBlendText"
+			rect			20 311 244 28
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		0
+			forecolor		1 1 1 0.85
+			autowrapped
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			styleButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			268 312 82 20
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			styleText
+			dialogPart		button
+			text			"NEW STYLE"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.5
+			rect			268 312 82 20
+			textalignx		41
+			textaligny		3
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	ai_padawan style
+			}
+
+			mouseEnter
+			{
+				show		styleButton
+			}
+
+			mouseExit
+			{
+				hide		styleButton
+			}
+		}
+
+		itemDef
+		{
+			name			standBack
+			dialogPart		well
+			style			WINDOW_STYLE_FILLED
+			rect			362 62 178 272
+			border			1
+			bordersize		1
+			bordercolor		.5 .5 .5 .5
+			backcolor		0 0 0 .5
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			stand
+			type			ITEM_TYPE_OWNERDRAW
+			ownerdraw		304
+			rect			364 64 174 246
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+		}
+
+		itemDef
+		{
+			name			customizeButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			391 311 120 20
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			customizeText
+			dialogPart		button
+			text			"CUSTOMIZE"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			391 311 120 20
+			textalignx		60
+			textaligny		3
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_cc_custom"
+			showCvar		{ "1" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				open		cc_creator
+			}
+
+			mouseEnter
+			{
+				show		customizeButton
+			}
+
+			mouseExit
+			{
+				hide		customizeButton
+			}
+		}
+
+		// what was asked of the server last
+		itemDef
+		{
+			name			status
+			dialogPart		text
+			cvar			"ui_ai_padawanStatus"
+			rect			10 344 540 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		270
+			textaligny		0
+			forecolor		1 1 1 0.8
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			spawnButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			40 376 140 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			spawnText
+			dialogPart		button
+			text			"SPAWN"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.7
+			rect			40 376 140 30
+			textalignx		70
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	ai_padawan spawn
+			}
+
+			mouseEnter
+			{
+				show		spawnButton
+			}
+
+			mouseExit
+			{
+				hide		spawnButton
+			}
+		}
+
+		itemDef
+		{
+			name			removeButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			210 376 140 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			removeText
+			dialogPart		button
+			text			"REMOVE"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.7
+			rect			210 376 140 30
+			textalignx		70
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanCount"
+			hideCvar		{ "0" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	ai_padawan remove
+			}
+
+			mouseEnter
+			{
+				show		removeButton
+			}
+
+			mouseExit
+			{
+				hide		removeButton
+			}
+		}
+
+		itemDef
+		{
+			name			closeButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			380 376 140 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			closeText
+			dialogPart		button
+			text			"CLOSE"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.7
+			rect			380 376 140 30
+			textalignx		70
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		ai_padawans
+			}
+
+			mouseEnter
+			{
+				show		closeButton
+			}
+
+			mouseExit
+			{
+				hide		closeButton
+			}
+		}
+	}
+
+	menuDef
+	{
+		name				"ai_padawan_delete"
+		visible				0
+		fullscreen			0
+		rect				160 170 320 138
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+
+		onOpen
+		{
+			setFocus		noText
+		}
+
+		onESC
+		{
+			close			ai_padawan_delete
+		}
+
+		itemDef
+		{
+			name			back
+			dialogPart		frame
+			style			WINDOW_STYLE_FILLED
+			rect			0 0 320 138
+			backcolor		.02 .03 .10 .97
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			dialogPart		frame
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 320 138
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			dialogPart		title
+			text			"Delete AI Padawan"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 300 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			ask
+			dialogPart		text
+			text			"Delete this AI Padawan?"
+			rect			10 36 300 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		0
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			which
+			dialogPart		text
+			cvar			"ui_ai_padawanName"
+			rect			10 54 300 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		0
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			ask2
+			dialogPart		text
+			text			"This cannot be undone."
+			rect			10 72 300 16
+			font			2
+			textscale		0.6
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		150
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			yesButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			25 96 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			yesText
+			dialogPart		button
+			text			@MENUS0_YES
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.7
+			rect			25 96 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript	ai_padawan delete
+				close		ai_padawan_delete
+			}
+
+			mouseEnter
+			{
+				show		yesButton
+			}
+
+			mouseExit
+			{
+				hide		yesButton
+			}
+		}
+
+		itemDef
+		{
+			name			noButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			185 96 110 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			noText
+			dialogPart		button
+			text			@MENUS0_NO
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.7
+			rect			185 96 110 30
+			textalignx		55
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				close		ai_padawan_delete
+			}
+
+			mouseEnter
+			{
+				show		noButton
+			}
+
+			mouseExit
+			{
+				hide		noButton
+			}
+		}
+	}
+}

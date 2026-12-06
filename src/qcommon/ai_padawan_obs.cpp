@@ -1,0 +1,692 @@
+/*
+What a player sees and does, as AI Padawans learn it.
+
+What it sees (an observation) is made every 50 ms of the game (a step), measured from the player
+itself: its own state, the players and things around it that it could see, a few traces for walls
+and drops. What it does (an action) is the fields of usercmd_t: which way it moves, how far it
+turns, which buttons it holds.
+
+It is made only from what a client is sent in a snapshot: its own player state, the entity states
+of what is near, the areas it can see into, and the configstrings. So the server makes it for bots
+and for the players of the games it hosts, and a client makes it for its own player on any server,
+and both are the same numbers: a network learns from exactly what it will be given in a game.
+Walls and sight are traced against the map only (the collision map, which both have), never other
+entities.
+
+An observations file holds a step for each player: what it saw, and what it pressed in that step.
+*/
+
+#include "qcommon.h"
+#include "cm_public.h"
+#include "../game/bg_public.h"
+#include "ai_padawan_obs.h"
+
+#include <cmath>
+#include <vector>
+#include <algorithm>
+#include <zlib.h>
+
+#define OBS_MAGIC		"JKPO"
+
+// ---------------------------------------------------------------------------------------------
+// what an observation and an action are made of
+
+// a number that names something (a weapon, an animation) is looked up in a table of the network's
+const padTable_t padTables[T_COUNT] = {
+	{ "weapon", 32 }, { "weaponstate", 8 }, { "sabermove", 256 }, { "saberblocked", 32 }, { "anim", 2048 },
+	{ "stance", 8 }, { "forcepower", 32 }, { "handextend", 16 }, { "pmtype", 8 }, { "gametype", 16 },
+	{ "team", 4 }, { "forceside", 4 }, { "movedir", 8 }, { "etype", 32 }, { "item", 128 }
+};
+
+const padCat_t padSelfCats[SC_COUNT] = {
+	{ "weapon", T_WEAPON }, { "weaponstate", T_WEAPONSTATE }, { "sabermove", T_SABERMOVE },
+	{ "saberblocked", T_SABERBLOCKED }, { "torsoanim", T_ANIM }, { "legsanim", T_ANIM }, { "stance", T_STANCE },
+	{ "forcesel", T_FORCEPOWER }, { "handextend", T_HANDEXTEND }, { "pmtype", T_PMTYPE }, { "gametype", T_GAMETYPE },
+	{ "team", T_TEAM }, { "forceside", T_FORCESIDE }, { "movedir", T_MOVEDIR }
+};
+
+const padCat_t padEntCats[EC_COUNT] = {
+	{ "etype", T_ETYPE }, { "weapon", T_WEAPON }, { "sabermove", T_SABERMOVE }, { "torsoanim", T_ANIM },
+	{ "legsanim", T_ANIM }, { "stance", T_STANCE }, { "item", T_ITEM }, { "weaponstate", T_WEAPONSTATE }
+};
+
+// how far it turns in a step, in degrees: the choices
+const float padYaw[PAD_YAWS] = { -80, -54, -36, -24, -15, -9, -5, -2.5f, -1, -0.3f, 0, 0.3f, 1, 2.5f, 5, 9, 15, 24, 36, 54, 80 };
+const float padPitch[PAD_PITCHES] = { -40, -20, -10, -5, -2.5f, -1, -0.3f, 0, 0.3f, 1, 2.5f, 5, 10, 20, 40 };
+
+const padHead_t padHeads[AH_COUNT] = {
+	{ "forward", 3, NULL }, { "right", 3, NULL }, { "up", 3, NULL }, { "yaw", PAD_YAWS, padYaw },
+	{ "pitch", PAD_PITCHES, padPitch }, { "gencmd", 32, NULL }, { "weapon", 32, NULL }, { "forcesel", 32, NULL }
+};
+
+const padButton_t padButtons[PAD_BUTTONS] = {
+	{ "attack", BUTTON_ATTACK }, { "altattack", BUTTON_ALT_ATTACK }, { "use", BUTTON_USE }, { "walking", BUTTON_WALKING },
+	{ "forcepower", BUTTON_FORCEPOWER }, { "grip", BUTTON_FORCEGRIP }, { "lightning", BUTTON_FORCE_LIGHTNING },
+	{ "drain", BUTTON_FORCE_DRAIN }
+};
+
+static std::string	specText;
+static unsigned		specHash;
+
+static void Spec_Line( const char *fmt, ... ) {
+	va_list	args;
+	char	line[512];
+
+	va_start( args, fmt );
+	Q_vsnprintf( line, sizeof( line ), fmt, args );
+	va_end( args );
+	specText += line;
+	specText += "\n";
+}
+
+static void Spec_Floats( const char *kind, const char *name, int n ) {
+	int i;
+
+	for ( i = 0; i < n; i++ ) {
+		Spec_Line( "%s %s%i", kind, name, i );
+	}
+}
+
+static void Spec_Make( void ) {
+	static const char *self[] = { "health", "armor", "force", "velforward", "velright", "velup", "pitch", "onground",
+		"ducked", "weapontime", "torsotimer", "legstimer", "holstered", "saberinflight", "saberlock", "chain", "duel",
+		"dead", "speed", "ragerecovery", "electrified", "fallingtodeath", "gravity", "zoomed", "jumplevel", "seelevel" };
+	static const char *ent[] = { "seen", "age", "forward", "right", "up", "distance", "near", "bearingsin", "bearingcos",
+		"pitchoff", "velforward", "velright", "velup", "facingsin", "facingcos", "itspitch", "player", "sameteam",
+		"duelpartner", "dead", "holstered", "saberinflight", "onground", "saberlocked", "induel", "electrified" };
+	int			i, j;
+	const char	*p;
+
+	static_assert( ARRAY_LEN( self ) == SF_POWERSACTIVE, "a name for each of its own numbers" );
+	static_assert( ARRAY_LEN( ent ) == EF_POWERSACTIVE, "a name for each number of a thing" );
+	specText.clear();
+	Spec_Line( "obs %i", PAD_OBS_VERSION );
+	Spec_Line( "step %i", PAD_STEP_MSEC );
+	Spec_Line( "slots %i", PAD_SLOTS );
+	for ( i = 0; i < T_COUNT; i++ ) {
+		Spec_Line( "table %s %i", padTables[i].name, padTables[i].size );
+	}
+	for ( i = 0; i < (int)ARRAY_LEN( self ); i++ ) {
+		Spec_Line( "selffloat %s", self[i] );
+	}
+	Spec_Floats( "selffloat", "poweractive", NUM_FORCE_POWERS );
+	Spec_Floats( "selffloat", "powerknown", NUM_FORCE_POWERS );
+	Spec_Floats( "selffloat", "ammo", 10 );
+	Spec_Floats( "selffloat", "hasweapon", 16 );
+	Spec_Floats( "selffloat", "wall", 8 );
+	Spec_Floats( "selffloat", "drop", 8 );
+	Spec_Line( "selffloat floor" );
+	Spec_Line( "selffloat ceiling" );
+	for ( i = 0; i < SC_COUNT; i++ ) {
+		Spec_Line( "selfcat %s %s", padSelfCats[i].name, padTables[padSelfCats[i].table].name );
+	}
+	for ( i = 0; i < (int)ARRAY_LEN( ent ); i++ ) {
+		Spec_Line( "entfloat %s", ent[i] );
+	}
+	Spec_Floats( "entfloat", "poweractive", NUM_FORCE_POWERS );
+	for ( i = 0; i < EC_COUNT; i++ ) {
+		Spec_Line( "entcat %s %s", padEntCats[i].name, padTables[padEntCats[i].table].name );
+	}
+	for ( i = 0; i < AH_COUNT; i++ ) {
+		std::string values;
+
+		for ( j = 0; padHeads[i].values && j < padHeads[i].size; j++ ) {
+			values += va( " %g", padHeads[i].values[j] );
+		}
+		Spec_Line( "choice %s %i%s", padHeads[i].name, padHeads[i].size, values.c_str() );
+	}
+	for ( i = 0; i < PAD_BUTTONS; i++ ) {
+		Spec_Line( "button %s %i", padButtons[i].name, padButtons[i].bit );
+	}
+	specHash = 2166136261u;
+	for ( p = specText.c_str(); *p; p++ ) {
+		specHash = ( specHash ^ (byte)*p ) * 16777619u;
+	}
+}
+
+const std::string &PadSpec_Text( void ) {
+	if ( specText.empty() ) {
+		Spec_Make();
+	}
+	return specText;
+}
+
+unsigned PadSpec_Hash( void ) {
+	PadSpec_Text();
+	return specHash;
+}
+
+// ---------------------------------------------------------------------------------------------
+// what it sees
+
+static float Clampf( float v, float lo, float hi ) {
+	return v < lo ? lo : ( v > hi ? hi : v );
+}
+
+static int Clampi( int v, int size ) {
+	return v < 0 ? 0 : ( v >= size ? size - 1 : v );
+}
+
+// how far a line goes through the map (0 to 1)
+static float Obs_Trace( const vec3_t from, const vec3_t to, int mask ) {
+	trace_t tr;
+
+	CM_BoxTrace( &tr, from, to, vec3_origin, vec3_origin, 0, mask, qfalse );
+	return tr.startsolid ? 0.0f : tr.fraction;
+}
+
+typedef struct {
+	const byte	*pvs;
+	const byte	*areaBits;
+	vec3_t		eye;
+} padSight_t;
+
+// could it see that point: in its potentially visible set, in an area it sees into, and no wall between
+static qboolean Obs_Sees( const padSight_t &s, const vec3_t point ) {
+	int leaf = CM_PointLeafnum( point ), cluster = CM_LeafCluster( leaf ), area = CM_LeafArea( leaf );
+
+	if ( cluster < 0 ) {
+		return qfalse;
+	}
+	if ( s.pvs && !( s.pvs[cluster >> 3] & ( 1 << ( cluster & 7 ) ) ) ) {
+		return qfalse;
+	}
+	if ( area >= 0 && s.areaBits && !( s.areaBits[area >> 3] & ( 1 << ( area & 7 ) ) ) ) {
+		return qfalse;
+	}
+	return (qboolean)( Obs_Trace( s.eye, point, CONTENTS_SOLID ) >= 1.0f );
+}
+
+// where a thing is at a time, and how it moves (as the game's own trajectories go)
+static void Obs_Evaluate( const trajectory_t *tr, int time, vec3_t origin, vec3_t velocity ) {
+	float t = ( time - tr->trTime ) * 0.001f;
+
+	VectorCopy( tr->trBase, origin );
+	VectorClear( velocity );
+	switch ( tr->trType ) {
+	case TR_LINEAR:
+		VectorMA( tr->trBase, t, tr->trDelta, origin );
+		VectorCopy( tr->trDelta, velocity );
+		break;
+	case TR_LINEAR_STOP:
+		if ( time > tr->trTime + tr->trDuration ) {
+			t = tr->trDuration * 0.001f;
+		} else {
+			VectorCopy( tr->trDelta, velocity );
+		}
+		VectorMA( tr->trBase, t < 0 ? 0 : t, tr->trDelta, origin );
+		break;
+	case TR_GRAVITY:
+		VectorMA( tr->trBase, t, tr->trDelta, origin );
+		origin[2] -= 0.5f * DEFAULT_GRAVITY * t * t;
+		VectorCopy( tr->trDelta, velocity );
+		velocity[2] -= DEFAULT_GRAVITY * t;
+		break;
+	case TR_INTERPOLATE:
+		VectorCopy( tr->trDelta, velocity );			// (a player's: its velocity)
+		break;
+	default:
+		break;
+	}
+}
+
+// is the observer in that player's mind trick (it does not see them)?
+static qboolean Obs_Tricked( int num, const entityState_t *other ) {
+	int bits;
+
+	if ( !( other->forcePowersActive & ( 1 << FP_TELEPATHY ) ) ) {
+		return qfalse;
+	}
+	bits = num < 16 ? other->trickedentindex : num < 32 ? other->trickedentindex2
+		: num < 48 ? other->trickedentindex3 : other->trickedentindex4;
+	return (qboolean)( ( bits >> ( num & 15 ) ) & 1 );
+}
+
+typedef struct {
+	int						num;
+	float					dist;
+	qboolean				player, seen;
+	vec3_t					origin, velocity;
+	const entityState_t		*ent;
+} padThing_t;
+
+// where a thing is and how it moves, as the player has it: in front, to its right, above
+static void Obs_Place( float *f, const vec3_t eye, const float *angles, const vec3_t forward, const vec3_t right,
+	const vec3_t ownVel, const vec3_t origin, const vec3_t velocity ) {
+	vec3_t	d, v;
+	float	flat, dist, yawTo, pitchTo;
+
+	VectorSubtract( origin, eye, d );
+	flat = sqrtf( d[0] * d[0] + d[1] * d[1] );
+	dist = VectorLength( d );
+	f[EF_FORWARD] = Clampf( DotProduct( d, forward ) / 1024.0f, -4, 4 );
+	f[EF_RIGHT] = Clampf( DotProduct( d, right ) / 1024.0f, -4, 4 );
+	f[EF_UP] = Clampf( d[2] / 512.0f, -4, 4 );
+	f[EF_DISTANCE] = Clampf( dist / 1024.0f, 0, 4 );
+	f[EF_NEAR] = Clampf( dist / 256.0f, 0, 1 );
+	yawTo = flat > 0.01f ? RAD2DEG( atan2f( d[1], d[0] ) ) : angles[YAW];
+	pitchTo = dist > 0.01f ? -RAD2DEG( atan2f( d[2], flat ) ) : 0;
+	f[EF_BEARING_SIN] = sinf( DEG2RAD( AngleSubtract( yawTo, angles[YAW] ) ) );
+	f[EF_BEARING_COS] = cosf( DEG2RAD( AngleSubtract( yawTo, angles[YAW] ) ) );
+	f[EF_PITCH_OFF] = Clampf( AngleSubtract( pitchTo, angles[PITCH] ) / 90.0f, -2, 2 );
+	VectorSubtract( velocity, ownVel, v );
+	f[EF_VEL_FORWARD] = Clampf( DotProduct( v, forward ) / 300.0f, -4, 4 );
+	f[EF_VEL_RIGHT] = Clampf( DotProduct( v, right ) / 300.0f, -4, 4 );
+	f[EF_VEL_UP] = Clampf( v[2] / 300.0f, -4, 4 );
+}
+
+static bool Obs_Nearer( const padThing_t &a, const padThing_t &b ) {
+	return a.dist != b.dist ? a.dist < b.dist : a.num < b.num;
+}
+
+int PadObs_Team( const char *cs ) {
+	if ( !cs || !cs[0] ) {
+		return -1;
+	}
+	return Clampi( atoi( Info_ValueForKey( cs, "t" ) ), 4 );
+}
+
+/*
+What a player sees now. Everything is measured from itself, so that it means the same on every
+map: in front and to the right of where it looks, not north and east.
+*/
+void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o ) {
+	const playerState_t			*ps = v.ps;
+	const int					now = v.time, self = ps->clientNum;
+	const int					team = ps->persistant[PERS_TEAM];
+	const entityState_t			*players[MAX_CLIENTS] = { NULL };
+	vec3_t						forward, right, flatAngles, p, q;
+	float						*f = o.selfF, yaw;
+	int							i, n = 0;
+	padSight_t					sight;
+	std::vector<padThing_t>		things, rest;
+
+	memset( &o, 0, sizeof( o ) );
+	VectorCopy( ps->origin, sight.eye );
+	sight.eye[2] += ps->viewheight;
+	sight.pvs = CM_ClusterPVS( CM_LeafCluster( CM_PointLeafnum( sight.eye ) ) );
+	sight.areaBits = v.areaBits;
+	yaw = ps->viewangles[YAW];
+	VectorSet( flatAngles, 0, yaw, 0 );
+	AngleVectors( flatAngles, forward, right, NULL );
+
+	f[SF_HEALTH] = Clampf( ps->stats[STAT_HEALTH] / 100.0f, 0, 3 );
+	f[SF_ARMOR] = Clampf( ps->stats[STAT_ARMOR] / 100.0f, 0, 3 );
+	f[SF_FORCE] = Clampf( ps->fd.forcePower / 100.0f, 0, 3 );
+	f[SF_VEL_FORWARD] = Clampf( DotProduct( ps->velocity, forward ) / 300.0f, -4, 4 );
+	f[SF_VEL_RIGHT] = Clampf( DotProduct( ps->velocity, right ) / 300.0f, -4, 4 );
+	f[SF_VEL_UP] = Clampf( ps->velocity[2] / 300.0f, -4, 4 );
+	f[SF_PITCH] = Clampf( AngleNormalize180( ps->viewangles[PITCH] ) / 90.0f, -1, 1 );
+	f[SF_ONGROUND] = ps->groundEntityNum != ENTITYNUM_NONE;
+	f[SF_DUCKED] = ( ps->pm_flags & PMF_DUCKED ) != 0;
+	f[SF_WEAPONTIME] = Clampf( ps->weaponTime / 1000.0f, 0, 2 );
+	f[SF_TORSOTIMER] = Clampf( ps->torsoTimer / 1000.0f, 0, 2 );
+	f[SF_LEGSTIMER] = Clampf( ps->legsTimer / 1000.0f, 0, 2 );
+	f[SF_HOLSTERED] = ps->saberHolstered != 0;
+	f[SF_SABERINFLIGHT] = ps->saberInFlight != 0;
+	f[SF_SABERLOCK] = ps->saberLockTime > now;
+	f[SF_CHAIN] = Clampf( ps->saberAttackChainCount / 5.0f, 0, 2 );
+	f[SF_DUEL] = ps->duelInProgress != 0;
+	f[SF_DEAD] = ps->pm_type == PM_DEAD || ps->stats[STAT_HEALTH] <= 0;
+	f[SF_SPEED] = Clampf( ps->speed / 250.0f, 0, 4 );
+	f[SF_RAGERECOVERY] = ps->fd.forceRageRecoveryTime > now;
+	f[SF_ELECTRIFIED] = ps->electrifyTime > now;
+	f[SF_FALLINGTODEATH] = ps->fallingToDeath != 0;
+	f[SF_GRAVITY] = Clampf( ps->gravity / 800.0f, 0, 2 );
+	f[SF_ZOOMED] = ps->zoomMode != 0;
+	f[SF_JUMPLEVEL] = Clampf( ps->fd.forcePowerLevel[FP_LEVITATION] / 3.0f, 0, 1 );
+	f[SF_SEELEVEL] = Clampf( ps->fd.forcePowerLevel[FP_SEE] / 3.0f, 0, 1 );
+	for ( i = 0; i < NUM_FORCE_POWERS; i++ ) {
+		f[SF_POWERSACTIVE + i] = ( ps->fd.forcePowersActive >> i ) & 1;
+		f[SF_POWERSKNOWN + i] = ( ps->fd.forcePowersKnown >> i ) & 1;
+	}
+	for ( i = 0; i < 10; i++ ) {
+		f[SF_AMMO + i] = Clampf( ps->ammo[i] / 300.0f, 0, 2 );
+	}
+	for ( i = 0; i < 16; i++ ) {
+		f[SF_WEAPONS + i] = ( ps->stats[STAT_WEAPONS] >> i ) & 1;
+	}
+	// walls eight ways round, and whether the floor goes on a step that way
+	for ( i = 0; i < 8; i++ ) {
+		vec3_t	dir, a;
+		float	wall;
+
+		VectorSet( a, 0, yaw + i * 45.0f, 0 );
+		AngleVectors( a, dir, NULL, NULL );
+		VectorMA( ps->origin, 512.0f, dir, p );
+		wall = Obs_Trace( ps->origin, p, CONTENTS_SOLID | CONTENTS_PLAYERCLIP );
+		f[SF_WALLS + i] = wall;
+		VectorMA( ps->origin, wall * 512.0f > 65.0f ? 64.0f : wall * 512.0f * 0.9f, dir, p );
+		VectorCopy( p, q );
+		q[2] -= 256.0f;
+		f[SF_DROPS + i] = Obs_Trace( p, q, CONTENTS_SOLID | CONTENTS_PLAYERCLIP );
+	}
+	VectorCopy( ps->origin, p );
+	p[2] -= 512.0f;
+	f[SF_FLOOR] = Obs_Trace( ps->origin, p, CONTENTS_SOLID | CONTENTS_PLAYERCLIP );
+	VectorCopy( ps->origin, p );
+	p[2] += 256.0f;
+	f[SF_CEILING] = Obs_Trace( ps->origin, p, CONTENTS_SOLID | CONTENTS_PLAYERCLIP );
+
+	o.selfC[SC_WEAPON] = Clampi( ps->weapon, 32 );
+	o.selfC[SC_WEAPONSTATE] = Clampi( ps->weaponstate, 8 );
+	o.selfC[SC_SABERMOVE] = Clampi( ps->saberMove, 256 );
+	o.selfC[SC_SABERBLOCKED] = Clampi( ps->saberBlocked, 32 );
+	o.selfC[SC_TORSOANIM] = Clampi( ps->torsoAnim & ~ANIM_TOGGLEBIT, 2048 );
+	o.selfC[SC_LEGSANIM] = Clampi( ps->legsAnim & ~ANIM_TOGGLEBIT, 2048 );
+	o.selfC[SC_STANCE] = Clampi( ps->fd.saberAnimLevel, 8 );
+	o.selfC[SC_FORCESEL] = Clampi( ps->fd.forcePowerSelected, 32 );
+	o.selfC[SC_HANDEXTEND] = Clampi( ps->forceHandExtend, 16 );
+	o.selfC[SC_PMTYPE] = Clampi( ps->pm_type, 8 );
+	o.selfC[SC_GAMETYPE] = Clampi( v.gametype, 16 );
+	o.selfC[SC_TEAM] = Clampi( team, 4 );
+	o.selfC[SC_FORCESIDE] = Clampi( ps->fd.forceSide, 4 );
+	o.selfC[SC_MOVEDIR] = Clampi( ps->movementDir, 8 );
+
+	// the other players: those it sees, and those it saw a moment ago where it saw them
+	for ( i = 0; i < v.numEnts; i++ ) {
+		const entityState_t *ent = v.ents[i];
+
+		if ( ent->number >= 0 && ent->number < MAX_CLIENTS && ent->number != self && ent->eType == ET_PLAYER ) {
+			players[ent->number] = ent;
+		}
+	}
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
+		const entityState_t	*ent = players[i];
+		padThing_t			t;
+
+		if ( i == self || v.team[i] < 0 || v.team[i] == TEAM_SPECTATOR ) {
+			m.seen[i].time = 0;
+			continue;
+		}
+		memset( &t, 0, sizeof( t ) );
+		t.num = i;
+		t.player = qtrue;
+		if ( ent && !Obs_Tricked( self, ent ) ) {
+			vec3_t head;
+
+			Obs_Evaluate( &ent->pos, now, t.origin, t.velocity );
+			VectorCopy( t.origin, head );
+			head[2] += DEFAULT_VIEWHEIGHT;
+			t.seen = (qboolean)( Obs_Sees( sight, head ) || Obs_Sees( sight, t.origin ) );
+		}
+		if ( t.seen ) {
+			t.ent = ent;
+			m.seen[i].time = now ? now : 1;
+			VectorCopy( t.origin, m.seen[i].origin );
+		} else if ( !m.seen[i].time || now - m.seen[i].time > PAD_REMEMBER ) {
+			continue;
+		} else {
+			VectorCopy( m.seen[i].origin, t.origin );
+			VectorCopy( ps->velocity, t.velocity );			// (where it was: no movement of its own)
+		}
+		t.dist = Distance( sight.eye, t.origin );
+		things.push_back( t );
+	}
+	std::sort( things.begin(), things.end(), Obs_Nearer );
+	if ( things.size() > PAD_PLAYERS ) {
+		things.resize( PAD_PLAYERS );
+	}
+	// what else is near: shots in the air, things to pick up
+	for ( i = 0; i < v.numEnts; i++ ) {
+		const entityState_t	*ent = v.ents[i];
+		padThing_t			t;
+
+		if ( ent->number < MAX_CLIENTS || ( ent->eFlags & EF_NODRAW ) ) {
+			continue;
+		}
+		if ( ent->eType != ET_ITEM && ent->eType != ET_MISSILE && ent->eType != ET_SPECIAL
+			&& ent->eType != ET_HOLOCRON && ent->eType != ET_TEAM ) {
+			continue;
+		}
+		memset( &t, 0, sizeof( t ) );
+		t.num = ent->number;
+		t.seen = qtrue;
+		t.ent = ent;
+		Obs_Evaluate( &ent->pos, now, t.origin, t.velocity );
+		t.dist = Distance( sight.eye, t.origin );
+		if ( t.dist <= PAD_FAR ) {
+			rest.push_back( t );
+		}
+	}
+	std::sort( rest.begin(), rest.end(), Obs_Nearer );
+	for ( const padThing_t &t : rest ) {
+		if ( things.size() >= PAD_SLOTS ) {
+			break;
+		}
+		if ( Obs_Sees( sight, t.origin ) ) {
+			things.push_back( t );
+		}
+	}
+
+	for ( const padThing_t &t : things ) {
+		const entityState_t	*ent = t.ent;
+		float				*e = o.entF[n];
+		int					*c = o.entC[n];
+
+		o.there[n++] = 1;
+		e[EF_SEEN] = t.seen;
+		Obs_Place( e, sight.eye, ps->viewangles, forward, right, ps->velocity, t.origin, t.velocity );
+		if ( t.player ) {
+			e[EF_PLAYER] = 1;
+			c[EC_ETYPE] = ET_PLAYER;
+			e[EF_SAMETEAM] = v.gametype >= GT_TEAM && v.team[t.num] == team;
+			e[EF_DUELPARTNER] = ps->duelInProgress && ps->duelIndex == t.num;
+			if ( !t.seen ) {
+				e[EF_AGE] = Clampf( ( now - m.seen[t.num].time ) / (float)PAD_REMEMBER, 0, 1 );
+				continue;
+			}
+			{
+				// which way it looks: 1 in facingcos is straight at the player
+				vec3_t	back;
+				float	yawBack, itsYaw = ent->apos.trBase[YAW];
+
+				VectorSubtract( ps->origin, t.origin, back );
+				yawBack = ( back[0] || back[1] ) ? RAD2DEG( atan2f( back[1], back[0] ) ) : itsYaw;
+				e[EF_FACING_SIN] = sinf( DEG2RAD( AngleSubtract( itsYaw, yawBack ) ) );
+				e[EF_FACING_COS] = cosf( DEG2RAD( AngleSubtract( itsYaw, yawBack ) ) );
+			}
+			e[EF_ITS_PITCH] = Clampf( AngleNormalize180( ent->apos.trBase[PITCH] ) / 90.0f, -1, 1 );
+			e[EF_ISDEAD] = ( ent->eFlags & EF_DEAD ) != 0;
+			e[EF_HOLSTERED] = ent->shouldtarget != 0;
+			e[EF_SABERINFLIGHT] = ent->saberInFlight != 0;
+			e[EF_ONGROUND] = ent->groundEntityNum != ENTITYNUM_NONE;
+			e[EF_SABERLOCKED] = ps->saberLockTime > now && ps->saberLockEnemy == t.num;
+			e[EF_INDUEL] = ent->bolt1 != 0;
+			e[EF_ELECTRIFIED] = ent->emplacedOwner > now;
+			for ( i = 0; i < NUM_FORCE_POWERS; i++ ) {
+				e[EF_POWERSACTIVE + i] = ( ent->forcePowersActive >> i ) & 1;
+			}
+			c[EC_WEAPON] = Clampi( ent->weapon, 32 );
+			c[EC_SABERMOVE] = Clampi( ent->saberMove, 256 );
+			c[EC_TORSOANIM] = Clampi( ent->torsoAnim & ~ANIM_TOGGLEBIT, 2048 );
+			c[EC_LEGSANIM] = Clampi( ent->legsAnim & ~ANIM_TOGGLEBIT, 2048 );
+			c[EC_STANCE] = Clampi( ent->fireflag, 8 );
+			c[EC_WEAPONSTATE] = Clampi( ent->modelindex2, 8 );
+		} else {
+			c[EC_ETYPE] = Clampi( ent->eType, 32 );
+			c[EC_WEAPON] = Clampi( ent->weapon, 32 );
+			c[EC_ITEM] = ent->eType == ET_ITEM ? Clampi( ent->modelindex, 128 ) : 0;
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// what it pressed
+
+void PadInput_Begin( padInput_t &in ) {
+	in.cmds = in.buttons = in.gencmd = in.yawSum = in.pitchSum = 0;
+}
+
+// every input, in order; those of a step that is under way are counted in it
+void PadInput_Add( padInput_t &in, const usercmd_t *cmd, qboolean counting ) {
+	if ( counting ) {
+		if ( in.haveLast ) {
+			in.yawSum += (short)( cmd->angles[YAW] - in.last.angles[YAW] );
+			in.pitchSum += (short)( cmd->angles[PITCH] - in.last.angles[PITCH] );
+		}
+		in.buttons |= cmd->buttons;
+		if ( !in.gencmd ) {
+			in.gencmd = cmd->generic_cmd;
+		}
+		in.cmds++;
+	}
+	in.last = *cmd;
+	in.haveLast = qtrue;
+}
+
+static int Pad_Nearest( const float *values, int n, float v ) {
+	int i, best = 0;
+
+	for ( i = 1; i < n; i++ ) {
+		if ( fabsf( values[i] - v ) < fabsf( values[best] - v ) ) {
+			best = i;
+		}
+	}
+	return best;
+}
+
+static int Pad_Sign( int v ) {
+	return v > 0 ? 2 : ( v < 0 ? 0 : 1 );
+}
+
+// what was pressed in the step that ends now, as an action
+void PadInput_Pressed( const padInput_t &in, int stepMsec, padAct_t &a ) {
+	int		i;
+	float	scale = stepMsec > 0 ? (float)PAD_STEP_MSEC / stepMsec : 1.0f;
+
+	memset( &a, 0, sizeof( a ) );
+	a.choice[AH_FORWARD] = Pad_Sign( in.last.forwardmove );
+	a.choice[AH_RIGHT] = Pad_Sign( in.last.rightmove );
+	a.choice[AH_UP] = Pad_Sign( in.last.upmove );
+	a.yaw = in.yawSum * ( 360.0f / 65536.0f ) * scale;
+	a.pitch = in.pitchSum * ( 360.0f / 65536.0f ) * scale;
+	a.choice[AH_YAW] = Pad_Nearest( padYaw, PAD_YAWS, a.yaw );
+	a.choice[AH_PITCH] = Pad_Nearest( padPitch, PAD_PITCHES, a.pitch );
+	a.choice[AH_GENCMD] = Clampi( in.gencmd, 32 );
+	a.choice[AH_WEAPON] = Clampi( in.last.weapon, 32 );
+	a.choice[AH_FORCESEL] = Clampi( in.last.forcesel, 32 );
+	for ( i = 0; i < PAD_BUTTONS; i++ ) {
+		a.button[i] = ( in.buttons & padButtons[i].bit ) != 0;
+	}
+}
+
+// ---------------------------------------------------------------------------------------------
+// the observations file: a header of text (what an observation is made of), then a record for each
+// player and step, every number four bytes, all records in one zlib stream (flushed now and then,
+// so a game that ends badly leaves all but the last few seconds readable)
+
+#define FILE_FLUSH_EVERY	400
+
+struct padFile_s {
+	fileHandle_t		f;
+	z_stream			z;
+	int					steps, sinceFlush;
+	char				name[MAX_OSPATH];
+	std::vector<byte>	record;
+};
+
+static void File_Deflate( padFile_t *pf, const void *data, int len, int flush ) {
+	byte out[32768];
+
+	pf->z.next_in = (Bytef *)data;
+	pf->z.avail_in = (uInt)len;
+	do {
+		pf->z.next_out = out;
+		pf->z.avail_out = sizeof( out );
+		deflate( &pf->z, flush );
+		if ( sizeof( out ) - pf->z.avail_out ) {
+			FS_Write( out, (int)( sizeof( out ) - pf->z.avail_out ), pf->f );
+		}
+	} while ( pf->z.avail_out == 0 );
+}
+
+padFile_t *PadFile_Open( fileHandle_t f, const char *name, const char *extraHeader ) {
+	std::string	header;
+	unsigned	version = PAD_OBS_VERSION, len;
+	padFile_t	*pf;
+
+	if ( !f ) {
+		return NULL;
+	}
+	pf = new padFile_t();
+	pf->f = f;
+	Q_strncpyz( pf->name, name, sizeof( pf->name ) );
+	if ( deflateInit( &pf->z, 6 ) != Z_OK ) {
+		FS_FCloseFile( f );
+		delete pf;
+		return NULL;
+	}
+	header = PadSpec_Text();
+	header += va( "spec %u\n", PadSpec_Hash() );
+	header += va( "record time:i client:i flags:i msec:i selffloat:f%i selfcat:i%i entfloat:f%i entcat:i%i there:i%i "
+		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i\n", SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT,
+		PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS );
+	header += "body zlib\n";
+	if ( extraHeader && extraHeader[0] ) {
+		header += extraHeader;
+		if ( header.back() != '\n' ) {
+			header += "\n";
+		}
+	}
+	len = (unsigned)header.size();
+	FS_Write( OBS_MAGIC, 4, f );
+	FS_Write( &version, 4, f );
+	FS_Write( &len, 4, f );
+	FS_Write( header.data(), (int)len, f );
+	return pf;
+}
+
+template<typename T> static void Record_Put( std::vector<byte> &r, const T *data, size_t size ) {
+	r.insert( r.end(), (const byte *)data, (const byte *)data + size );
+}
+
+void PadFile_Step( padFile_t *pf, int time, int client, int flags, int msec, const padObs_t &o, const padAct_t &a,
+	const float *logits ) {
+	static const float	none[PAD_LOGITS] = { 0 };
+	int					head[4] = { time, client, flags, msec };
+	int					has = logits != NULL;
+	float				turn[2] = { a.yaw, a.pitch };
+
+	if ( !pf ) {
+		return;
+	}
+	std::vector<byte> &r = pf->record;
+	r.clear();
+	Record_Put( r, head, sizeof( head ) );
+	Record_Put( r, o.selfF, sizeof( o.selfF ) );
+	Record_Put( r, o.selfC, sizeof( o.selfC ) );
+	Record_Put( r, o.entF, sizeof( o.entF ) );
+	Record_Put( r, o.entC, sizeof( o.entC ) );
+	Record_Put( r, o.there, sizeof( o.there ) );
+	Record_Put( r, a.choice, sizeof( a.choice ) );
+	Record_Put( r, a.button, sizeof( a.button ) );
+	Record_Put( r, turn, sizeof( turn ) );
+	Record_Put( r, &has, sizeof( has ) );
+	Record_Put( r, logits ? logits : none, sizeof( none ) );
+	pf->steps++;
+	if ( ++pf->sinceFlush >= FILE_FLUSH_EVERY ) {
+		pf->sinceFlush = 0;
+		File_Deflate( pf, r.data(), (int)r.size(), Z_SYNC_FLUSH );
+	} else {
+		File_Deflate( pf, r.data(), (int)r.size(), Z_NO_FLUSH );
+	}
+}
+
+int PadFile_Close( padFile_t *pf ) {
+	int steps;
+
+	if ( !pf ) {
+		return 0;
+	}
+	File_Deflate( pf, NULL, 0, Z_FINISH );
+	deflateEnd( &pf->z );
+	FS_FCloseFile( pf->f );
+	steps = pf->steps;
+	delete pf;
+	return steps;
+}
+
+const char *PadFile_Name( const padFile_t *pf ) {
+	return pf ? pf->name : "";
+}
