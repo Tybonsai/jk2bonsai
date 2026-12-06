@@ -4,6 +4,14 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.5.1
+
+- PRACTICE again carries on where the last practice ended, instead of starting over: the game's
+  bots stay as strong as your AI Padawans had made them face, the extra help toward opponents a
+  first practice gives is not given again, and they stay as close to the style they copied from
+  players as one long practice would keep them. The new network's report counts all the practice
+  it has had.
+
 ## 0.5.0
 
 - PRACTICE in Players Seen: your AI Padawans play games of their own, against the game's own bots,

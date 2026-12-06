@@ -27,6 +27,12 @@ At the end the network of the round that did best at the highest skill of stock 
 the networks folder (practice_<date>_<time>.jkpn) with its report (.json). It sees version 3 of what a bot sees
 (its place on the map, hearing); it starts from the network given (a copy made for version 2 is widened, the new
 numbers weighed zero). Exit codes as train.py's.
+
+Practising a network practice made carries on where that practice ended (carry_on): the stock bots at the skill
+it was kept at, no help toward opponents, held to the copy its first practice began from (so runs one after
+another stay in its players' style), its practised self the first older version it plays; its report counts the
+practices, rounds and hours of play so far. Each run's first round learns what to expect before it changes the
+network (--warmup).
 """
 import json
 import math
@@ -291,6 +297,32 @@ def rewards(rows, spec, shaping):
 # ---------------------------------------------------------------------------------------------------------------
 # the run
 
+def carry_on(start, nets, args):
+    """Where a run from this network starts. A network practice made carries on where its practice ended: the
+    stock bots at the skill it was kept at, no help toward opponents (it learned that), held to the same copy
+    its practice began from (its players' style, not drifting further each run), its practice so far counted
+    on. A copy starts afresh: skill 2, the help, held to itself. --skill and --shaping given win."""
+    prev = None
+    try:
+        report = json.loads(start.with_suffix(".json").read_text(encoding="utf-8"))
+        prev = report if report.get("kind") == "practice" else None
+    except (OSError, ValueError):
+        pass
+    teacher = start
+    if prev:
+        root = prev.get("teacher") or prev.get("from") or ""
+        if root and (nets / root).exists():
+            teacher = nets / root
+        else:
+            log(f"  the copy its practice began from ({root or '?'}) is not in networks/: it is held to {start.name} instead")
+    return {"prev": prev, "teacher": teacher,
+            "skill": args.skill if args.skill is not None else int(prev.get("kept_skill", 2)) if prev else 2,
+            "shaping": args.shaping if args.shaping is not None else 0.0 if prev else 1.0,
+            "runs": int(prev.get("runs", 1)) if prev else 0,
+            "rounds": int(prev.get("total_rounds", len(prev.get("rounds", [])))) if prev else 0,
+            "steps": int(prev.get("total_steps", prev.get("steps", 0))) if prev else 0}
+
+
 def practice(args, status):
     """train.py --kind practice."""
     torch.manual_seed(args.seed)
@@ -309,6 +341,7 @@ def practice(args, status):
         if not have:
             raise train.NothingToLearn("there is no network to practise yet: TRAIN makes one from your play first")
         start = have[-1]
+    was = carry_on(start, nets, args)
     work = data / "training" / "practice"
     shutil.rmtree(work, ignore_errors=True)
     (work / "networks").mkdir(parents=True)
@@ -328,6 +361,9 @@ def practice(args, status):
 
     log(f"practice: from {start.name}, {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
         f"learning on {device}")
+    if was["prev"]:
+        log(f"  carrying on: {was['runs']} practice{'' if was['runs'] == 1 else 's'} before, {was['rounds']} rounds; "
+            f"the stock bots at skill {was['skill']}; held to {was['teacher'].name}")
     status.set(state="training", kind="practice", device=device, message=f"practising {start.stem}")
 
     # round 0 plays the network as it is (a copy made for version 2 plays as it was made); its files give the
@@ -338,8 +374,11 @@ def practice(args, status):
     blends_own = own_blends(args.basepath)
     model = teacher = critic = opt = spec = None
     human = []
-    skill, perf = args.skill, None
+    skill, perf = was["skill"], None
     league, league_score = [], {}
+    if was["prev"]:                                         # (its practised self: the first older version it plays)
+        shutil.copy2(start, work / "networks" / "league_0.jkpn")
+        league.append("league_0")
     best, report_rounds = None, []
     began, paused_for, rnd, steps_total = time.time(), 0.0, 0, 0
 
@@ -403,7 +442,7 @@ def practice(args, status):
         if model is None:
             spec = seqs[0]["spec"]
             model = train.A1.from_network(start, spec).to(device)
-            teacher = train.A1.from_network(start, spec).to(device).eval()
+            teacher = train.A1.from_network(was["teacher"], spec).to(device).eval()
             for p in teacher.parameters():
                 p.requires_grad_(False)
             if model.D:
@@ -422,8 +461,9 @@ def practice(args, status):
                 f"{'2 (widened to 3)' if teacher is not None and int(train.network.Network(start).header['spec']) != spec.hash else spec.version}; "
                 f"{len(human)} stretches of the players' own play to copy alongside")
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
-        shaping = args.shaping * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
-        stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args)
+        shaping = was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
+        stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
+                      warm=args.warmup if rnd == 0 else 0)
         steps_total += stats["steps"]
         rnd += 1
 
@@ -476,20 +516,27 @@ def practice(args, status):
         log(f"kept the network of round {best['round']}: the best at skill {best['skill']} of the stock bots")
     out = Path(args.out)
     net = model.to_file(spec.hash)
-    net.header["practised"] = f"{rnd}"
+    total_steps = was["steps"] + steps_total
+    net.header["practised"] = f"{was['rounds'] + rnd}"
     net.save(out)
-    report = {"kind": "practice", "from": start.name, "rounds": report_rounds, "steps": steps_total, "skill": skill,
+    report = {"kind": "practice", "from": start.name, "teacher": was["teacher"].name, "rounds": report_rounds,
+              "steps": steps_total, "start_skill": was["skill"], "shaping": was["shaping"], "skill": skill,
               "kept_round": best["round"] if best else rnd, "kept_skill": best["skill"] if best else skill,
               "kept_score": round(best["avg"], 3) if best else None, "device": device, "styles": model.styles,
-              "servers": count, "maps": maps, "minutes": round(elapsed() / 60, 1)}
+              "servers": count, "maps": maps, "minutes": round(elapsed() / 60, 1),
+              "runs": was["runs"] + 1, "total_rounds": was["rounds"] + rnd, "total_steps": total_steps,
+              "total_hours": round(total_steps * spec.step / 3600000, 1)}
     out.with_suffix(".json").write_text(json.dumps(report, indent=1))
-    log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play")
+    log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play"
+        + (f" ({report['total_rounds']} rounds, {report['total_hours']:g} hours in {report['runs']} practices)" if was["prev"] else ""))
     shutil.rmtree(work, ignore_errors=True)                 # (its servers, games and older versions: done with)
     status.set(state="done", out=out.name, message=f"practised {rnd} rounds, up to skill {report['kept_skill']} of the stock bots")
 
 
-def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args):
-    """One round's learning (PPO) from the network's own steps; returns what happened, for the report."""
+def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args, warm=0):
+    """One round's learning (PPO) from the network's own steps; returns what happened, for the report. warm: passes
+    first that learn only what to expect (a run's first round: the critic starts knowing nothing, and its guesses
+    would push the network about at random)."""
     t0 = time.time()
     W = args.window
     data, per_seq = [], []
@@ -531,7 +578,8 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
 
     stats = {"kl": 0.0, "entropy": 0.0, "value_loss": 0.0, "n": 0}
     model.train()
-    for epoch in range(args.epochs):
+    for epoch in range(warm + args.epochs):
+        value_only = epoch < warm
         # what it remembers and expects, by the network as it is now
         for d in data:
             d["h"], _l, v = run_full(model, d, True)
@@ -595,12 +643,16 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
                                                                                  device=device).unsqueeze(1)).float()
             v_loss = (((value - ret) ** 2) * vmask).sum() / vmask.sum().clamp(min=1)
             loss = pg + 0.5 * v_loss - args.entropy * ent_m + args.kl * kl_m
-            if human and args.copy > 0:
+            if value_only:
+                loss = 0.5 * v_loss                     # (the critic only: it reads the network's features detached)
+            elif human and args.copy > 0:
                 loss = loss + args.copy * copy_loss(model, human, spec, device, rng, args)
             opt.zero_grad()
             loss.backward()
             nn.utils.clip_grad_norm_(list(model.parameters()) + list(critic.parameters()), 1.0)
             opt.step()
+            if value_only:
+                continue
             stats["kl"] += kl_m.item()
             stats["entropy"] += ent_m.item()
             stats["value_loss"] += v_loss.item()

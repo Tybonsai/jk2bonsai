@@ -1785,7 +1785,8 @@ New Commands
   processor or an NVIDIA card, then train), ``cancel``, ``stop`` (nothing is written: the network in use stays)
   and ``status``. ``ai_padawan_train practice`` (Players Seen, PRACTICE) has the network in use play games
   of its own on servers nobody sees, against the stock bots, older versions of itself and its own blends,
-  and learn from how they went (``cl_ai_padawanPracticeMinutes``). The game starts ``jk2bonsaitrainer.exe``
+  and learn from how they went (``cl_ai_padawanPracticeMinutes``); a network practice made carries on
+  where its practice ended (the stock bots' skill it reached, its practice so far counted on). The game starts ``jk2bonsaitrainer.exe``
   beside it, which can also be run itself: ``jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>]
   [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
 * ``ai_padawan_nets``: the networks training made (Players Seen, NETWORKS), newest first, with how often

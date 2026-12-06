@@ -331,7 +331,8 @@ def main():
     pr.add_argument("--game-minutes", type=float, default=2.0, help="minutes of each game")
     pr.add_argument("--learners", type=int, default=3, help="AI Padawans of the network being learned in each game")
     pr.add_argument("--stock", type=int, default=2, help="stock bots in each game")
-    pr.add_argument("--skill", type=int, default=2, help="the stock bots' skill to start at (1 to 5)")
+    pr.add_argument("--skill", type=int, help="the stock bots' skill to start at (1 to 5; default 2, or the skill a network "
+                    "practised already was kept at)")
     pr.add_argument("--promote", type=float, default=0.3, help="kills less deaths a minute that raise the stock bots' skill")
     pr.add_argument("--league-every", type=int, default=10, help="rounds between the older versions kept to play against")
     pr.add_argument("--lr", type=float, default=1e-4)
@@ -340,7 +341,9 @@ def main():
     pr.add_argument("--entropy", type=float, default=0.001)
     pr.add_argument("--kl", type=float, default=0.02, help="the pull toward the copy it started from")
     pr.add_argument("--copy", type=float, default=0.05, help="the weight of copying the players' own play alongside")
-    pr.add_argument("--shaping", type=float, default=1.0, help="the help toward opponents at the start (fades by half the run)")
+    pr.add_argument("--shaping", type=float, help="the help toward opponents at the start (fades by half the run; default 1, "
+                    "none for a network practised already)")
+    pr.add_argument("--warmup", type=int, default=3, help="passes over the first round that learn only what to expect")
     ap.add_argument("--patience", type=float, default=3.0,
                     help="stop when the play kept back has not been done better for this many minutes (0: never)")
     ap.add_argument("--window", type=int, default=64, help="steps of a stretch learned at once (64: 3.2 s)")
