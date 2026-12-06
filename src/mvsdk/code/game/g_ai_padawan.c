@@ -10,6 +10,8 @@ line of keys and values, and the bot is made from it as one of bots.txt is.
   s   skill, 1 to 5   id  what its owner's list calls it (letters and digits)
   b   its blend: the players whose style it plays in, with weights ("me:60,s3:25,s9:15"; the
       engine's sv_ai_padawan.cpp), kept in its userinfo as ai_padawan_blend
+  net the network that plays it, of the server's (its networks folder; letters, digits, _ and -),
+      kept in its userinfo as ai_padawan_net; none: the server's sv_ai_padawanNet
 
   ai_padawan spawn "<line>" [team]   a player's command: that character joins
   ai_padawan remove [id]             their characters leave (one of them, or all)
@@ -32,6 +34,7 @@ the map. When its owner leaves, it leaves too.
 #define AI_PADAWAN_ID			16
 #define AI_PADAWAN_PERSONALITY	"botfiles/default.jkb"
 #define AI_PADAWAN_BLEND		160
+#define AI_PADAWAN_NET			64
 
 // one of the line's values, at most that long
 static void AIPadawan_Value( const char *line, const char *key, char *out, int size ) {
@@ -39,6 +42,19 @@ static void AIPadawan_Value( const char *line, const char *key, char *out, int s
 }
 
 // letters and digits only: an id is part of a userinfo and of console commands
+// a network's name: letters, digits, '_' and '-' (a file of the server's networks folder)
+static void AIPadawan_CleanNet( char *net ) {
+	char	*out = net;
+	char	*in;
+
+	for ( in = net; *in; in++ ) {
+		if ( ( *in >= 'a' && *in <= 'z' ) || ( *in >= 'A' && *in <= 'Z' ) || ( *in >= '0' && *in <= '9' ) || *in == '_' || *in == '-' ) {
+			*out++ = *in;
+		}
+	}
+	*out = 0;
+}
+
 static void AIPadawan_CleanId( char *id ) {
 	char	*out = id;
 	char	*in;
@@ -114,7 +130,8 @@ The character of a line joins. owner: the player it is for, NULL for the server'
 */
 static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *team ) {
 	char	name[MAX_NETNAME * 2], model[MAX_QPATH * 2], c1[32], c2[32], id[AI_PADAWAN_ID], other[AI_PADAWAN_ID];
-	char	botinfo[MAX_INFO_STRING], extra[96 + AI_PADAWAN_BLEND], blend[AI_PADAWAN_BLEND];
+	char	botinfo[MAX_INFO_STRING], extra[128 + AI_PADAWAN_BLEND + AI_PADAWAN_NET], blend[AI_PADAWAN_BLEND];
+	char	net[AI_PADAWAN_NET];
 	int		ownerNum = owner ? (int)( owner - g_entities ) : -1;
 	int		i, who, count = 0;
 	float	skill;
@@ -135,6 +152,8 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	AIPadawan_CleanId( id );
 	AIPadawan_Value( line, "b", blend, sizeof( blend ) );
 	AIPadawan_CleanBlend( blend );
+	AIPadawan_Value( line, "net", net, sizeof( net ) );
+	AIPadawan_CleanNet( net );
 	skill = atof( Info_ValueForKey( line, "s" ) );
 	if ( skill < 1 || skill > 5 ) {
 		skill = 4;
@@ -163,8 +182,8 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	Info_SetValueForKey( botinfo, "color1", c1[0] ? c1 : "4" );
 	Info_SetValueForKey( botinfo, "color2", c2[0] ? c2 : "4" );
 	Info_SetValueForKey( botinfo, "personality", AI_PADAWAN_PERSONALITY );
-	Com_sprintf( extra, sizeof( extra ), "\\ai_padawan\\%s\\ai_padawan_owner\\%i%s%s", id, ownerNum,
-		blend[0] ? "\\ai_padawan_blend\\" : "", blend );
+	Com_sprintf( extra, sizeof( extra ), "\\ai_padawan\\%s\\ai_padawan_owner\\%i%s%s%s%s", id, ownerNum,
+		blend[0] ? "\\ai_padawan_blend\\" : "", blend, net[0] ? "\\ai_padawan_net\\" : "", net );
 	if ( G_AddBotFromInfo( botinfo, skill, team, 0, NULL, extra ) < 0 ) {
 		return;
 	}

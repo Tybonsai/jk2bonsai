@@ -58,7 +58,7 @@ import network  # noqa: E402
 import observations  # noqa: E402
 
 DIMS = {"weapon": 8, "weaponstate": 4, "sabermove": 16, "saberblocked": 8, "anim": 16, "stance": 4, "forcepower": 8,
-        "handextend": 4, "pmtype": 4, "gametype": 4, "team": 2, "forceside": 2, "movedir": 4, "etype": 8, "item": 8}
+        "handextend": 4, "pmtype": 4, "gametype": 4, "team": 2, "forceside": 2, "movedir": 4, "etype": 8, "item": 8, "map": 8}
 
 
 class Status:
@@ -122,7 +122,58 @@ class A1(nn.Module):
 
     def forward(self, sf, sc, ef, ec, there, hidden=None, style=None):
         """sf (B,T,selffloats), sc (B,T,selfcats), ef (B,T,S,entfloats), ec (B,T,S,entcats), there (B,T,S);
-        style (B,D) for kind A2 (None: zeros)."""
+        style (B,D) for kind A2 (None: zeros). The logits (B,T,choices) and what it remembers (1,B,G)."""
+        z, hidden = self.features(sf, sc, ef, ec, there, hidden, style)
+        return self.head1(torch.relu(self.head0(z))), hidden
+
+    @classmethod
+    def from_network(cls, path, spec):
+        """A network file as a model for this spec. A file made for an older version of what a bot sees (version 2,
+        before its place and hearing) gets the numbers that version lacked with weights of zero: it answers as it
+        did, whatever they are, until it learns to use them."""
+        net = network.Network(path)
+        made_for = int(net.header["spec"])
+        old = spec if made_for == spec.hash else spec.older(2)
+        if old.hash != made_for:
+            raise ValueError(f"{Path(path).name} was made for another version of what a bot sees")
+        s = net.sizes
+        styles = net.styles if net.header.get("arch") == "A2" else []
+        model = cls(spec, s["H"], s["E"], s["heads"], s["G"], styles, int(net.header.get("D", 16)))
+        t = {k: torch.as_tensor(v) for k, v in net.tensors.items()}
+
+        def columns(sp, floats, cats):
+            return list(floats) + [f"{name}:{k}" for name, table in cats for k in range(DIMS[table])]
+
+        def widen(layer, name, new_cols, old_cols):
+            at = {c: i for i, c in enumerate(old_cols)}
+            w = torch.zeros(layer.weight.shape)
+            for j, c in enumerate(new_cols):
+                if c in at:
+                    w[:, j] = t[name + ".w"][:, at[c]]
+            layer.weight.data.copy_(w)
+            layer.bias.data.copy_(t[name + ".b"])
+
+        with torch.no_grad():
+            for table in spec.tables:
+                if "emb." + table in t:
+                    model.emb[table].weight.copy_(t["emb." + table])
+            widen(model.self0, "self.0", columns(spec, spec.self_floats, spec.self_cats), columns(old, old.self_floats, old.self_cats))
+            widen(model.ent0, "ent.0", columns(spec, spec.ent_floats, spec.ent_cats), columns(old, old.ent_floats, old.ent_cats))
+            for name, layer in (("self.1", model.self1), ("ent.1", model.ent1), ("query", model.query), ("trunk", model.trunk),
+                                ("head.0", model.head0), ("head.1", model.head1)):
+                layer.weight.copy_(t[name + ".w"])
+                layer.bias.copy_(t[name + ".b"])
+            model.gru.weight_ih_l0.copy_(t["gru.wih"])
+            model.gru.weight_hh_l0.copy_(t["gru.whh"])
+            model.gru.bias_ih_l0.copy_(t["gru.bih"])
+            model.gru.bias_hh_l0.copy_(t["gru.bhh"])
+            if model.D:
+                model.style.weight.copy_(t["style"])
+        return model
+
+    def features(self, sf, sc, ef, ec, there, hidden=None, style=None):
+        """What the two last layers make the choices of: what it remembers and the layer that joined it all
+        (B,T,G+H); and what it remembers after the last step."""
         relu = torch.relu
         own = torch.cat([sf] + [self.emb[t](sc[..., i]) for i, t in enumerate(self.self_tables)], -1)
         hs = relu(self.self1(relu(self.self0(own))))
@@ -142,7 +193,7 @@ class A1(nn.Module):
             joined.append(s.unsqueeze(1).expand(-1, sf.shape[1], -1))
         x = relu(self.trunk(torch.cat(joined, -1)))
         memory, hidden = self.gru(x, hidden)
-        return self.head1(relu(self.head0(torch.cat([memory, x], -1)))), hidden
+        return torch.cat([memory, x], -1), hidden
 
     def to_file(self, spec_hash):
         """The network as the engine's file (network.Network)."""
@@ -194,26 +245,26 @@ def from_data(data, spec):
 
 
 def runs(paths, from_bots):
-    """The players' unbroken stretches of play: (spec, [record arrays]), from every file."""
-    spec, out, who = None, [], {}
+    """The players' unbroken stretches of play: (spec, [record arrays]), from every file, read as the newest
+    version among them (an older file's numbers by their names, corpus.sessions_rows)."""
+    out, who = [], {}
     files = []
     for p in paths:
         p = Path(p)
         files += sorted(p.glob("*.obs")) if p.is_dir() else [p]
-    for path in files:
-        obs = observations.Observations(path)
-        if spec is None:
-            spec = obs.spec
-        elif obs.spec.hash != spec.hash:
-            print(f"  {path.name}: made by another version of what a bot sees: left out")
+    files = [observations.Observations(path) for path in files]
+    spec = corpus.newest(obs.spec for obs in files)
+    for obs in files:
+        if not corpus.fits(obs.spec, spec):
+            print(f"  {obs.path.name}: made by another version of what a bot sees: left out")
             continue
         for client, rows in obs.by_client().items():
             flags = int(rows["flags"][0])
             if flags & observations.FLAG_NETWORK or bool(flags & observations.FLAG_BOT) != from_bots:
                 continue
-            rows = np.array(rows)
+            rows = np.array(observations.conform(rows, obs.spec, spec))
             out += stretches(rows, spec)
-            who[f"{path.name}:{client}"] = len(rows)
+            who[f"{obs.path.name}:{client}"] = len(rows)
     return spec, out, who
 
 
@@ -268,7 +319,28 @@ def main():
     ap.add_argument("--stop-file", help="when this file is there, stop and write nothing (exit code 3)")
     ap.add_argument("--pause-file", help="while this file is there and was renewed in the last 30 s, wait")
     ap.add_argument("--from-bots", action="store_true", help="learn from the stock bots (to prove the tools only)")
-    ap.add_argument("--minutes", type=float, default=5.0, help="how long to train at most")
+    ap.add_argument("--minutes", type=float, help="how long to train at most (copy: 5, practice: 60)")
+    ap.add_argument("--kind", choices=("copy", "practice"), default="copy",
+                    help="copy: learn from the players' play (the default); practice: learn from rewards in games (practice.py)")
+    pr = ap.add_argument_group("practice (--kind practice, practice.py)")
+    pr.add_argument("--engine", help="the game's program (jk2bonsai.exe), which runs the practice games")
+    pr.add_argument("--basepath", help="the game's folder (its base folder has the maps)")
+    pr.add_argument("--from", dest="from_net", help="the network to practise (a name in networks/ or a file; default the newest)")
+    pr.add_argument("--maps", help="the maps to practise on, by commas (default ffa_bespin)")
+    pr.add_argument("--servers", type=int, default=0, help="games at once (default: by the processor's cores, at most 6)")
+    pr.add_argument("--game-minutes", type=float, default=2.0, help="minutes of each game")
+    pr.add_argument("--learners", type=int, default=3, help="AI Padawans of the network being learned in each game")
+    pr.add_argument("--stock", type=int, default=2, help="stock bots in each game")
+    pr.add_argument("--skill", type=int, default=2, help="the stock bots' skill to start at (1 to 5)")
+    pr.add_argument("--promote", type=float, default=0.3, help="kills less deaths a minute that raise the stock bots' skill")
+    pr.add_argument("--league-every", type=int, default=10, help="rounds between the older versions kept to play against")
+    pr.add_argument("--lr", type=float, default=1e-4)
+    pr.add_argument("--epochs", type=int, default=3)
+    pr.add_argument("--clip", type=float, default=0.2)
+    pr.add_argument("--entropy", type=float, default=0.001)
+    pr.add_argument("--kl", type=float, default=0.02, help="the pull toward the copy it started from")
+    pr.add_argument("--copy", type=float, default=0.05, help="the weight of copying the players' own play alongside")
+    pr.add_argument("--shaping", type=float, default=1.0, help="the help toward opponents at the start (fades by half the run)")
     ap.add_argument("--patience", type=float, default=3.0,
                     help="stop when the play kept back has not been done better for this many minutes (0: never)")
     ap.add_argument("--window", type=int, default=64, help="steps of a stretch learned at once (64: 3.2 s)")
@@ -278,13 +350,22 @@ def main():
     args = ap.parse_args()
     if not args.out and not args.out_dir:
         sys.exit("give --out or --out-dir")
+    if args.minutes is None:
+        args.minutes = 60.0 if args.kind == "practice" else 5.0
     if not args.out:
-        args.out = str(Path(args.out_dir) / time.strftime("padawan_%Y%m%d_%H%M%S.jkpn"))
+        args.out = str(Path(args.out_dir) / time.strftime(("practice" if args.kind == "practice" else "padawan") + "_%Y%m%d_%H%M%S.jkpn"))
     status = Status(args.status, args.minutes)
+    status.v["kind"] = args.kind
     if args.stop_file:
         Path(args.stop_file).unlink(missing_ok=True)       # (one left by an earlier run)
     try:
-        train(args, status)
+        if args.kind == "practice":
+            import practice
+            if not args.data:
+                sys.exit("practice needs --data, the game's AI Padawans' folder")
+            practice.practice(args, status)
+        else:
+            train(args, status)
     except NothingToLearn as e:
         print(e)
         status.set(state="nothing", message=str(e))

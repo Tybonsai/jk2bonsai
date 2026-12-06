@@ -6,7 +6,9 @@ menu ai_padawan_networks), to pick the one that plays them, delete one, or prune
 Every network the trainer made is in the AI Padawans' folder, networks/<name>.jkpn, with its report
 <name>.json (trainer/train.py): how often its likeliest choice was the player's on play it did not
 learn from (held_right), the same for always choosing the commonest (always_most_common), and the
-steps of play it learned from (50 ms each). One network plays every AI Padawan: sv_ai_padawanNet,
+steps of play it learned from (50 ms each). A network PRACTICE made (trainer/practice.py) has no
+choices to be right about: its report says "kind": "practice" and the stock bots' skill it was kept at
+(kept_skill); the list says it was practised. One network plays every AI Padawan: sv_ai_padawanNet,
 from the next map. Deleting moves a network and its report to the Recycle Bin (Windows); the network
 in use is never deleted.
 
@@ -54,6 +56,7 @@ typedef struct {
 	int			right;			// percent of its choices right on play kept back, -1: no report
 	int			guess;			// the same for always choosing the commonest, -1: no report
 	int			minutes;		// of play it learned from, -1: no report
+	int			practised;		// practice made it: the stock bots' skill it was kept at; -1: copied from play
 } net_t;
 
 static struct {
@@ -100,7 +103,7 @@ static void Net_Report( net_t &n ) {
 	double		right = 0, guess = 0, steps;
 	int			count = 0;
 
-	n.right = n.guess = n.minutes = -1;
+	n.right = n.guess = n.minutes = n.practised = -1;
 	if ( len <= 0 ) {
 		return;
 	}
@@ -110,6 +113,10 @@ static void Net_Report( net_t &n ) {
 	steps = Net_Number( text, 0, text.size(), "steps" );
 	if ( steps >= 0 ) {
 		n.minutes = (int)( steps * 0.05 / 60.0 + 0.5 );
+	}
+	if ( text.find( "\"kind\": \"practice\"" ) != std::string::npos ) {
+		n.practised = MAX( 0, (int)Net_Number( text, 0, text.size(), "kept_skill" ) );
+		return;
 	}
 	if ( !Net_Block( text, "held_right", rf, rt ) || !Net_Block( text, "always_most_common", bf, bt ) ) {
 		return;
@@ -150,7 +157,8 @@ static void Net_Scan( bool toPicked = false ) {
 		n.name = stem;
 		n.bytes = FS_AIPadawanSize( va( "networks/%s", files[i] ) );
 		memset( &t, 0, sizeof( t ) );
-		if ( sscanf( stem, "padawan_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6 ) {
+		if ( sscanf( stem, "padawan_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6
+			|| sscanf( stem, "practice_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6 ) {
 			t.tm_year -= 1900;
 			t.tm_mon -= 1;
 			t.tm_isdst = -1;
@@ -255,7 +263,7 @@ static void Net_Show( void ) {
 		Cvar_Set( va( "ui_ai_padawanNet%iMins", r ), n ? ( n->minutes >= 0 ? va( "%i min", n->minutes ) : "-" ) : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iSize", r ), n ? Net_Bytes( n->bytes ).c_str() : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iNote", r ), !n ? "" : !Q_stricmp( n->name.c_str(), inUse ) ? "IN USE"
-			: Net_Poor( *n ) ? "no better than guessing" : "" );
+			: n->practised >= 0 ? "practised" : Net_Poor( *n ) ? "no better than guessing" : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iThere", r ), n ? "1" : "0" );
 	}
 	Cvar_Set( "ui_ai_padawanNetPick", va( "%i", nl.picked >= nl.top && nl.picked < nl.top + NET_ROWS ? nl.picked - nl.top : -1 ) );
@@ -322,6 +330,12 @@ static void CL_AIPadawanNets_f( void ) {
 	if ( !arg[0] || !Q_stricmp( arg, "show" ) ) {
 		nl.said = "DELETE moves a network to the Recycle Bin; the one in use stays.";
 		for ( const net_t &each : nl.nets ) {
+			if ( each.practised >= 0 ) {
+				Com_Printf( "%s  %s  practised, kept at skill %i of the stock bots, %s of play, %s%s\n", each.name.c_str(),
+					Net_When( each ).c_str(), each.practised, each.minutes >= 0 ? va( "%i min", each.minutes ) : "-",
+					Net_Bytes( each.bytes ).c_str(), !Q_stricmp( each.name.c_str(), Net_InUse() ) ? "  IN USE" : "" );
+				continue;
+			}
 			Com_Printf( "%s  %s  %s right (%s guessing), %s of play, %s%s\n", each.name.c_str(), Net_When( each ).c_str(),
 				each.right >= 0 ? va( "%i%%", each.right ) : "-", each.guess >= 0 ? va( "%i%%", each.guess ) : "-",
 				each.minutes >= 0 ? va( "%i min", each.minutes ) : "-", Net_Bytes( each.bytes ).c_str(),

@@ -53,6 +53,28 @@ New and Modified Cvars
 
 ..
 
+:Name: fs_aiPadawanMigrate
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   0: Nothing of earlier versions is moved into the AI Padawans' folder
+   at start (``fs_aiPadawanPath``). The trainer's practice servers run
+   with a folder of their own and set it, so the player's own folder is
+   left alone. Set it only on the command line.
+
+..
+
+:Name: com_consoleWindow
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   0: A dedicated server opens no console window, and an error ends it
+   without a message box (the error log is still written). The
+   trainer's practice servers, which nobody watches, run so. Set it only
+   on the command line.
+
+..
+
 :Name: fs_forcegame
 :Values: Foldername
 :Default: "" (Not set)
@@ -1217,6 +1239,17 @@ Client-Side
 
 ..
 
+:Name: cl_ai_padawanPracticeMinutes
+:Values: a number of minutes
+:Default: "60"
+:Description:
+   How long PRACTICE plays at most (``ai_padawan_train practice``): the
+   network in use plays games of its own against the stock bots, older
+   versions of itself and its own blends, on servers nobody sees, and
+   learns from how they went. Setup, JK2BONSAI, Practice Time.
+
+..
+
 :Name: cl_ai_padawanTrainGpu
 :Values: "", "cpu", "cuda"
 :Default: ""
@@ -1506,7 +1539,11 @@ Server-Side
    each AI Padawan in the style of its blend (its userinfo's
    ``ai_padawan_blend``, ``ui_ai_padawanBlend``). Empty, or a file that
    cannot be used: the bot code plays them, as it plays the other bots.
-   ``ai_padawan_net`` says what is loaded.
+   An AI Padawan whose userinfo names another network
+   (``ai_padawan_net``: an ``ai_padawan_add`` line's ``net``) is played
+   by that one; the trainer's practice uses it for older versions of
+   the network. Networks made for the earlier version of what a bot
+   sees still play. ``ai_padawan_net`` says what is loaded.
 
 ..
 
@@ -1525,7 +1562,20 @@ Server-Side
    1: While a game is recorded (``sv_gameRecord``), what each player
    saw and pressed in every 50 ms of it, as a network is given it,
    goes to ``hosted/<name>.live.obs`` (``fs_aiPadawanPath``). ``gamereplay <name>
-   observe`` makes the same file from a recording later. Not saved.
+   observe`` makes the same file from a recording later. 2: only the
+   AI Padawans ``sv_ai_padawanNet`` plays (the trainer's practice). With
+   ``sv_ai_padawanObsFile`` set, each level's goes to that file instead,
+   recorded or not. Not saved.
+
+..
+
+:Name: sv_ai_padawanObsFile
+:Values: A file name in the AI Padawans' folder
+:Default: ""
+:Description:
+   With ``sv_ai_padawanObs``: the file each level's observations go
+   to (``fs_aiPadawanPath``), and beside it ``<name>.clients``, who
+   each client was. The trainer's practice servers set it. Not saved.
 
 ..
 
@@ -1733,8 +1783,11 @@ New Commands
   that folder. When a run is done, its network plays the AI Padawans from the next map
   (``sv_ai_padawanNet``). Also ``ai_padawan_train cpu | cuda`` (the answer: download for the
   processor or an NVIDIA card, then train), ``cancel``, ``stop`` (nothing is written: the network in use stays)
-  and ``status``. The game starts ``jk2bonsaitrainer.exe`` beside it, which can also be run itself:
-  ``jk2bonsaitrainer.exe train [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
+  and ``status``. ``ai_padawan_train practice`` (Players Seen, PRACTICE) has the network in use play games
+  of its own on servers nobody sees, against the stock bots, older versions of itself and its own blends,
+  and learn from how they went (``cl_ai_padawanPracticeMinutes``). The game starts ``jk2bonsaitrainer.exe``
+  beside it, which can also be run itself: ``jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>]
+  [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
 * ``ai_padawan_nets``: the networks training made (Players Seen, NETWORKS), newest first, with how often
   each was right on play it did not learn from (and always guessing the commonest), the play it learned
   from and its size. ``select <row>``, ``up``, ``down``, ``use`` (the picked one plays the AI Padawans

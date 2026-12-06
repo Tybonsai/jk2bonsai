@@ -3,8 +3,14 @@ jk2bonsaitrainer.exe: trains the network that plays AI Padawans, in the backgrou
 the taskbar's notification area. The game starts it (Players Seen, TRAIN; ai_padawan_train) and it
 keeps going when the game quits.
 
-  jk2bonsaitrainer.exe train [--gpu cpu|cuda] [--minutes <m>] [--python <python.exe>]
-                             [--manifest <runtime.txt>] [--data <folder>] [--trainer <folder>] [--get-only] [--no-icon]
+  jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>] [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>]
+                             [--python <python.exe>] [--manifest <runtime.txt>] [--data <folder>] [--trainer <folder>]
+                             [--get-only] [--no-icon]
+
+Two kinds of run (--kind): copy (TRAIN, 5 minutes by default) learns from the players' play; practice
+(PRACTICE, 60 minutes by default) has the network --from (a name in networks/) play games on servers
+without a window, this program's jk2bonsai.exe with the game's folder (--basepath, by default this
+program's), and learn from how they went.
 
 1. One at a time: a second start while one runs ends at once.
 2. The trainer is Python with PyTorch. The first time, what trainer/runtime.txt lists is downloaded
@@ -13,7 +19,8 @@ keeps going when the game quits.
    checked against its size and SHA-256 in the list before it is unpacked; addresses are https only
    (http only to this computer, for tests). --python uses another Python instead (no download).
 3. It runs trainer/train.py on everything the game knows (--data ai_padawan), at low priority, its
-   output to training/train.log. train.py writes training/status.txt, which the game and this icon
+   output to training/train.log; train.py and the practice servers it starts are in a job that ends
+   with this program. train.py writes training/status.txt, which the game and this icon
    show; this program writes it while it downloads, and when something fails before train.py runs.
 4. The icon says how far it is (hovering); its menu stops training (training/stop: nothing is
    written, the network in use stays) or opens the folder. At the end a Windows notice says what came of it.
@@ -50,7 +57,8 @@ writing, done (out: the new network's file in networks/), nothing (nothing to le
 #define TIMER_QUIT			2
 
 static std::wstring			installDir, dataDir, trainerDir, pythonExe, manifestPath, gpu = L"cpu";
-static double				minutes = 5;
+static double				minutes;				// --minutes; 0: the kind's own
+static std::wstring			kind = L"copy", fromNet, gameBase;	// --basepath: the game's folder (its base folder); by default this one
 static bool					getOnly;			// --get-only: the runtime, no training (tests)
 static bool					noIcon;				// --no-icon: no icon and no notice (tests)
 static std::atomic<bool>	cancelDownload( false );
@@ -195,7 +203,7 @@ static void Status( const char *state, const std::string &message, long long don
 	std::map<std::string, std::string> v;
 
 	v["state"] = state;
-	v["kind"] = "copy";
+	v["kind"] = kind == L"practice" ? "practice" : "copy";
 	v["message"] = message;
 	v["pid"] = std::to_string( GetCurrentProcessId() );
 	if ( total ) {
@@ -514,7 +522,15 @@ static void Work( void ) {
 	std::wstring cmd = Quote( python ) + L" -I -u " + Quote( trainerDir + L"\\train.py" ) + L" --data " + Quote( dataDir )
 		+ L" --out-dir " + Quote( dataDir + L"\\networks" ) + L" --status " + Quote( training + L"\\status.txt" )
 		+ L" --stop-file " + Quote( training + L"\\stop" ) + L" --pause-file " + Quote( training + L"\\pause" )
-		+ L" --minutes " + std::to_wstring( minutes );
+		+ L" --minutes " + std::to_wstring( minutes ) + L" --kind " + kind;
+	if ( kind == L"practice" ) {
+		// the practice servers: this program's engine, with the game's own folder for the maps
+		cmd += L" --engine " + Quote( installDir + L"\\jk2bonsai.exe" ) + L" --basepath "
+			+ Quote( gameBase.empty() ? installDir : gameBase );
+		if ( !fromNet.empty() ) {
+			cmd += L" --from " + Quote( fromNet );
+		}
+	}
 	MakeFolders( dataDir + L"\\networks" );
 	out = CreateFileW( log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
 	memset( &si, 0, sizeof( si ) );
@@ -524,8 +540,8 @@ static void Work( void ) {
 	si.hStdInput = GetStdHandle( STD_INPUT_HANDLE );
 	SetEnvironmentVariableW( L"PYTHONNOUSERSITE", L"1" );
 	SetEnvironmentVariableW( L"PYTHONIOENCODING", L"utf-8" );
-	if ( !CreateProcessW( NULL, &cmd[0], NULL, NULL, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, NULL,
-			trainerDir.c_str(), &si, &pi ) ) {
+	if ( !CreateProcessW( NULL, &cmd[0], NULL, NULL, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS | CREATE_SUSPENDED,
+			NULL, trainerDir.c_str(), &si, &pi ) ) {
 		CloseHandle( out );
 		why = "the trainer's Python could not be started";
 		Status( "failed", why );
@@ -534,6 +550,17 @@ static void Work( void ) {
 		PostMessageW( window, WM_FINISHED, 0, 0 );
 		return;
 	}
+	// in a job that ends when this program does: train.py, and the practice servers it starts (which would
+	// otherwise go on playing nobody's games)
+	if ( HANDLE job = CreateJobObjectW( NULL, NULL ) ) {
+		JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim;
+
+		memset( &lim, 0, sizeof( lim ) );
+		lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+		SetInformationJobObject( job, JobObjectExtendedLimitInformation, &lim, sizeof( lim ) );
+		AssignProcessToJobObject( job, pi.hProcess );		// (the handle is left open: closed when this program ends)
+	}
+	ResumeThread( pi.hThread );
 	CloseHandle( pi.hThread );
 	WaitForSingleObject( pi.hProcess, INFINITE );
 	GetExitCodeProcess( pi.hProcess, &code );
@@ -542,20 +569,20 @@ static void Work( void ) {
 
 	st = ReadStatus();
 	if ( code == 0 && st["state"] == "done" ) {
-		endTitle = L"AI Padawans: a new network is ready";
+		endTitle = kind == L"practice" ? L"AI Padawans: practice is over, a new network is ready" : L"AI Padawans: a new network is ready";
 		endText = L"Your AI Padawans play with it from the next map (" + Wide( st["out"] ) + L").";
 	} else if ( code == 2 ) {
 		endTitle = L"AI Padawans: nothing to train from yet";
 		endText = Wide( st["message"] );
 	} else if ( code == 3 ) {
-		endTitle = L"AI Padawans: training stopped";
+		endTitle = kind == L"practice" ? L"AI Padawans: practice stopped" : L"AI Padawans: training stopped";
 		endText = L"Your AI Padawans keep the network they had.";
 	} else {
 		if ( st["state"] != "failed" ) {
 			Status( "failed", LastLine( log ) );
 			st = ReadStatus();
 		}
-		endTitle = L"AI Padawans: training failed";
+		endTitle = kind == L"practice" ? L"AI Padawans: practice failed" : L"AI Padawans: training failed";
 		endText = Wide( st["message"] ) + L" (ai_padawan\\training\\train.log)";
 	}
 	PostMessageW( window, WM_FINISHED, 0, 0 );
@@ -577,9 +604,14 @@ static std::wstring Tooltip( void ) {
 		int		el = atoi( v["elapsed"].c_str() );
 		double	most = atof( v["minutes"].c_str() );
 
-		swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: training AI Padawans%s, %d of %g min%s%s%s", s == "paused" ? L" (paused)" : L"",
-			el / 60, most, v["right"].empty() ? L"" : L", ", v["right"].empty() ? L"" : std::to_wstring( (int)( atof( v["right"].c_str() ) * 100 + 0.5 ) ).c_str(),
-			v["right"].empty() ? L"" : L"% right" );
+		if ( kind == L"practice" ) {
+			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans practising%s, %d of %g min%s%s", s == "paused" ? L" (paused)" : L"",
+				el / 60, most, v["rounds"].empty() ? L"" : L", games: ", v["rounds"].empty() ? L"" : Wide( v["rounds"] ).c_str() );
+		} else {
+			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: training AI Padawans%s, %d of %g min%s%s%s", s == "paused" ? L" (paused)" : L"",
+				el / 60, most, v["right"].empty() ? L"" : L", ", v["right"].empty() ? L"" : std::to_wstring( (int)( atof( v["right"].c_str() ) * 100 + 0.5 ) ).c_str(),
+				v["right"].empty() ? L"" : L"% right" );
+		}
 	} else if ( s == "writing" ) {
 		swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: writing the new network" );
 	} else {
@@ -694,6 +726,15 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 		} else if ( a == L"--minutes" && !next.empty() ) {
 			minutes = _wtof( next.c_str() ) > 0 ? _wtof( next.c_str() ) : minutes;
 			i++;
+		} else if ( a == L"--kind" && !next.empty() ) {
+			kind = next == L"practice" ? L"practice" : L"copy";
+			i++;
+		} else if ( a == L"--basepath" && !next.empty() ) {
+			gameBase = next;
+			i++;
+		} else if ( a == L"--from" && !next.empty() ) {
+			fromNet = next;
+			i++;
 		} else if ( a == L"--python" && !next.empty() ) {
 			pythonExe = next;
 			i++;
@@ -713,6 +754,9 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 		}
 	}
 	LocalFree( argv );
+	if ( minutes <= 0 ) {
+		minutes = kind == L"practice" ? 60 : 5;
+	}
 	if ( manifestPath.empty() ) {
 		manifestPath = trainerDir + L"\\runtime.txt";
 	}

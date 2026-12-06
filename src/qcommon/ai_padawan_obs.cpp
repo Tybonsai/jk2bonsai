@@ -27,6 +27,7 @@ An observations file holds a step for each player: what it saw, and what it pres
 #include <zlib.h>
 
 #define OBS_MAGIC		"JKPO"
+#define OBS_FILE_VERSION	2			// of the file: 2, its records in one zlib stream (what they hold: the spec's "obs" line)
 
 // ---------------------------------------------------------------------------------------------
 // what an observation and an action are made of
@@ -35,14 +36,14 @@ An observations file holds a step for each player: what it saw, and what it pres
 const padTable_t padTables[T_COUNT] = {
 	{ "weapon", 32 }, { "weaponstate", 8 }, { "sabermove", 256 }, { "saberblocked", 32 }, { "anim", 2048 },
 	{ "stance", 8 }, { "forcepower", 32 }, { "handextend", 16 }, { "pmtype", 8 }, { "gametype", 16 },
-	{ "team", 4 }, { "forceside", 4 }, { "movedir", 8 }, { "etype", 32 }, { "item", 128 }
+	{ "team", 4 }, { "forceside", 4 }, { "movedir", 8 }, { "etype", 32 }, { "item", 128 }, { "map", 64 }
 };
 
 const padCat_t padSelfCats[SC_COUNT] = {
 	{ "weapon", T_WEAPON }, { "weaponstate", T_WEAPONSTATE }, { "sabermove", T_SABERMOVE },
 	{ "saberblocked", T_SABERBLOCKED }, { "torsoanim", T_ANIM }, { "legsanim", T_ANIM }, { "stance", T_STANCE },
 	{ "forcesel", T_FORCEPOWER }, { "handextend", T_HANDEXTEND }, { "pmtype", T_PMTYPE }, { "gametype", T_GAMETYPE },
-	{ "team", T_TEAM }, { "forceside", T_FORCESIDE }, { "movedir", T_MOVEDIR }
+	{ "team", T_TEAM }, { "forceside", T_FORCESIDE }, { "movedir", T_MOVEDIR }, { "map", T_MAP }
 };
 
 const padCat_t padEntCats[EC_COUNT] = {
@@ -65,67 +66,83 @@ const padButton_t padButtons[PAD_BUTTONS] = {
 	{ "drain", BUTTON_FORCE_DRAIN }
 };
 
-static std::string	specText;
-static unsigned		specHash;
+/*
+The text that says what an observation and an action are made of, for each version this engine makes.
+Version 3 adds numbers at the end of each part of version 2 (its own numbers, its names, a thing's
+numbers) and a table: so a network made for version 2 is given the first numbers of each part.
+*/
+static std::string	specText[PAD_OBS_VERSION + 1];
+static unsigned		specHash[PAD_OBS_VERSION + 1];
 
-static void Spec_Line( const char *fmt, ... ) {
+static void Spec_Line( std::string &text, const char *fmt, ... ) {
 	va_list	args;
 	char	line[512];
 
 	va_start( args, fmt );
 	Q_vsnprintf( line, sizeof( line ), fmt, args );
 	va_end( args );
-	specText += line;
-	specText += "\n";
+	text += line;
+	text += "\n";
 }
 
-static void Spec_Floats( const char *kind, const char *name, int n ) {
+static void Spec_Floats( std::string &text, const char *kind, const char *name, int n ) {
 	int i;
 
 	for ( i = 0; i < n; i++ ) {
-		Spec_Line( "%s %s%i", kind, name, i );
+		Spec_Line( text, "%s %s%i", kind, name, i );
 	}
 }
 
-static void Spec_Make( void ) {
+static void Spec_Make( int version ) {
 	static const char *self[] = { "health", "armor", "force", "velforward", "velright", "velup", "pitch", "onground",
 		"ducked", "weapontime", "torsotimer", "legstimer", "holstered", "saberinflight", "saberlock", "chain", "duel",
 		"dead", "speed", "ragerecovery", "electrified", "fallingtodeath", "gravity", "zoomed", "jumplevel", "seelevel" };
+	static const char *place[] = { "placed", "posx", "posy", "posz", "mapyawsin", "mapyawcos" };
 	static const char *ent[] = { "seen", "age", "forward", "right", "up", "distance", "near", "bearingsin", "bearingcos",
 		"pitchoff", "velforward", "velright", "velup", "facingsin", "facingcos", "itspitch", "player", "sameteam",
 		"duelpartner", "dead", "holstered", "saberinflight", "onground", "saberlocked", "induel", "electrified" };
+	const int	tables = version >= 3 ? T_COUNT : T_MAP;
+	const int	selfCats = version >= 3 ? SC_COUNT : SC_COUNT_V2;
+	std::string	&text = specText[version];
 	int			i, j;
 	const char	*p;
 
 	static_assert( ARRAY_LEN( self ) == SF_POWERSACTIVE, "a name for each of its own numbers" );
+	static_assert( ARRAY_LEN( place ) == SF_COUNT - SF_PLACED, "a name for each number of its place" );
 	static_assert( ARRAY_LEN( ent ) == EF_POWERSACTIVE, "a name for each number of a thing" );
-	specText.clear();
-	Spec_Line( "obs %i", PAD_OBS_VERSION );
-	Spec_Line( "step %i", PAD_STEP_MSEC );
-	Spec_Line( "slots %i", PAD_SLOTS );
-	for ( i = 0; i < T_COUNT; i++ ) {
-		Spec_Line( "table %s %i", padTables[i].name, padTables[i].size );
+	text.clear();
+	Spec_Line( text, "obs %i", version );
+	Spec_Line( text, "step %i", PAD_STEP_MSEC );
+	Spec_Line( text, "slots %i", PAD_SLOTS );
+	for ( i = 0; i < tables; i++ ) {
+		Spec_Line( text, "table %s %i", padTables[i].name, padTables[i].size );
 	}
 	for ( i = 0; i < (int)ARRAY_LEN( self ); i++ ) {
-		Spec_Line( "selffloat %s", self[i] );
+		Spec_Line( text, "selffloat %s", self[i] );
 	}
-	Spec_Floats( "selffloat", "poweractive", NUM_FORCE_POWERS );
-	Spec_Floats( "selffloat", "powerknown", NUM_FORCE_POWERS );
-	Spec_Floats( "selffloat", "ammo", 10 );
-	Spec_Floats( "selffloat", "hasweapon", 16 );
-	Spec_Floats( "selffloat", "wall", 8 );
-	Spec_Floats( "selffloat", "drop", 8 );
-	Spec_Line( "selffloat floor" );
-	Spec_Line( "selffloat ceiling" );
-	for ( i = 0; i < SC_COUNT; i++ ) {
-		Spec_Line( "selfcat %s %s", padSelfCats[i].name, padTables[padSelfCats[i].table].name );
+	Spec_Floats( text, "selffloat", "poweractive", NUM_FORCE_POWERS );
+	Spec_Floats( text, "selffloat", "powerknown", NUM_FORCE_POWERS );
+	Spec_Floats( text, "selffloat", "ammo", 10 );
+	Spec_Floats( text, "selffloat", "hasweapon", 16 );
+	Spec_Floats( text, "selffloat", "wall", 8 );
+	Spec_Floats( text, "selffloat", "drop", 8 );
+	Spec_Line( text, "selffloat floor" );
+	Spec_Line( text, "selffloat ceiling" );
+	for ( i = 0; version >= 3 && i < (int)ARRAY_LEN( place ); i++ ) {
+		Spec_Line( text, "selffloat %s", place[i] );
+	}
+	for ( i = 0; i < selfCats; i++ ) {
+		Spec_Line( text, "selfcat %s %s", padSelfCats[i].name, padTables[padSelfCats[i].table].name );
 	}
 	for ( i = 0; i < (int)ARRAY_LEN( ent ); i++ ) {
-		Spec_Line( "entfloat %s", ent[i] );
+		Spec_Line( text, "entfloat %s", ent[i] );
 	}
-	Spec_Floats( "entfloat", "poweractive", NUM_FORCE_POWERS );
+	Spec_Floats( text, "entfloat", "poweractive", NUM_FORCE_POWERS );
+	if ( version >= 3 ) {
+		Spec_Line( text, "entfloat heard" );
+	}
 	for ( i = 0; i < EC_COUNT; i++ ) {
-		Spec_Line( "entcat %s %s", padEntCats[i].name, padTables[padEntCats[i].table].name );
+		Spec_Line( text, "entcat %s %s", padEntCats[i].name, padTables[padEntCats[i].table].name );
 	}
 	for ( i = 0; i < AH_COUNT; i++ ) {
 		std::string values;
@@ -133,27 +150,44 @@ static void Spec_Make( void ) {
 		for ( j = 0; padHeads[i].values && j < padHeads[i].size; j++ ) {
 			values += va( " %g", padHeads[i].values[j] );
 		}
-		Spec_Line( "choice %s %i%s", padHeads[i].name, padHeads[i].size, values.c_str() );
+		Spec_Line( text, "choice %s %i%s", padHeads[i].name, padHeads[i].size, values.c_str() );
 	}
 	for ( i = 0; i < PAD_BUTTONS; i++ ) {
-		Spec_Line( "button %s %i", padButtons[i].name, padButtons[i].bit );
+		Spec_Line( text, "button %s %i", padButtons[i].name, padButtons[i].bit );
 	}
-	specHash = 2166136261u;
-	for ( p = specText.c_str(); *p; p++ ) {
-		specHash = ( specHash ^ (byte)*p ) * 16777619u;
+	specHash[version] = 2166136261u;
+	for ( p = text.c_str(); *p; p++ ) {
+		specHash[version] = ( specHash[version] ^ (byte)*p ) * 16777619u;
 	}
 }
 
-const std::string &PadSpec_Text( void ) {
-	if ( specText.empty() ) {
-		Spec_Make();
+const std::string &PadSpec_Text( int version ) {
+	if ( version < PAD_OBS_OLDEST || version > PAD_OBS_VERSION ) {
+		version = PAD_OBS_VERSION;
 	}
-	return specText;
+	if ( specText[version].empty() ) {
+		Spec_Make( version );
+	}
+	return specText[version];
 }
 
-unsigned PadSpec_Hash( void ) {
-	PadSpec_Text();
-	return specHash;
+unsigned PadSpec_Hash( int version ) {
+	if ( version < PAD_OBS_OLDEST || version > PAD_OBS_VERSION ) {
+		version = PAD_OBS_VERSION;
+	}
+	PadSpec_Text( version );
+	return specHash[version];
+}
+
+int PadSpec_Version( unsigned hash ) {
+	int version;
+
+	for ( version = PAD_OBS_VERSION; version >= PAD_OBS_OLDEST; version-- ) {
+		if ( PadSpec_Hash( version ) == hash ) {
+			return version;
+		}
+	}
+	return 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -245,7 +279,7 @@ static qboolean Obs_Tricked( int num, const entityState_t *other ) {
 typedef struct {
 	int						num;
 	float					dist;
-	qboolean				player, seen;
+	qboolean				player, seen, heard;
 	vec3_t					origin, velocity;
 	const entityState_t		*ent;
 } padThing_t;
@@ -275,6 +309,58 @@ static void Obs_Place( float *f, const vec3_t eye, const float *angles, const ve
 	f[EF_VEL_UP] = Clampf( v[2] / 300.0f, -4, 4 );
 }
 
+/*
+How far off a player's sounds are heard (0: it makes none a player would hear): a shot or a force power
+being used carries furthest (about where the game's sounds fade out), then whatever the game plays an
+event for (a footstep, a jump, a hit, a swing), a lightsaber swinging, running, and last the hum of a
+lightsaber that is on. Only from what an entity state holds, so the client hears as the server does.
+*/
+static float Obs_Loudness( const entityState_t *ent, const vec3_t velocity ) {
+	float far = 0;
+
+	if ( ( ent->eFlags & EF_FIRING ) || ent->forcePowersActive ) {
+		far = PAD_HEAR;
+	}
+	if ( ent->event & ~EV_EVENT_BITS ) {
+		far = MAX( far, 1000.0f );
+	}
+	if ( ent->weapon == WP_SABER && !ent->shouldtarget ) {
+		far = MAX( far, ent->saberMove > LS_READY ? 1000.0f : 300.0f );
+	}
+	if ( ent->groundEntityNum != ENTITYNUM_NONE && velocity[0] * velocity[0] + velocity[1] * velocity[1] > 200.0f * 200.0f ) {
+		far = MAX( far, 600.0f );
+	}
+	return far;
+}
+
+// could it hear a sound there: in its potentially visible set and an area it sees into (what its snapshot
+// would hold), through walls, and near enough
+static qboolean Obs_Hears( const padSight_t &s, const vec3_t point, float far ) {
+	int leaf = CM_PointLeafnum( point ), cluster = CM_LeafCluster( leaf ), area = CM_LeafArea( leaf );
+
+	if ( far <= 0 || cluster < 0 || Distance( s.eye, point ) > far ) {
+		return qfalse;
+	}
+	if ( s.pvs && !( s.pvs[cluster >> 3] & ( 1 << ( cluster & 7 ) ) ) ) {
+		return qfalse;
+	}
+	return (qboolean)!( area >= 0 && s.areaBits && !( s.areaBits[area >> 3] & ( 1 << ( area & 7 ) ) ) );
+}
+
+// a map's name as a row of the map table: 1 to 63 (0: not known)
+static int Obs_MapRow( const char *map ) {
+	unsigned	h = 2166136261u;
+	const char	*c;
+
+	if ( !map || !map[0] ) {
+		return 0;
+	}
+	for ( c = map; *c; c++ ) {
+		h = ( h ^ (byte)tolower( *c ) ) * 16777619u;
+	}
+	return 1 + (int)( h % (unsigned)( padTables[T_MAP].size - 1 ) );
+}
+
 static bool Obs_Nearer( const padThing_t &a, const padThing_t &b ) {
 	return a.dist != b.dist ? a.dist < b.dist : a.num < b.num;
 }
@@ -288,9 +374,10 @@ int PadObs_Team( const char *cs ) {
 
 /*
 What a player sees now. Everything is measured from itself, so that it means the same on every
-map: in front and to the right of where it looks, not north and east.
+map: in front and to the right of where it looks, not north and east. Version 3 adds where it is on
+the map (so a network can learn a map's ways, as a player does) and the players it hears.
 */
-void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o ) {
+void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version ) {
 	const playerState_t			*ps = v.ps;
 	const int					now = v.time, self = ps->clientNum;
 	const int					team = ps->persistant[PERS_TEAM];
@@ -367,6 +454,18 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o ) {
 	VectorCopy( ps->origin, p );
 	p[2] += 256.0f;
 	f[SF_CEILING] = Obs_Trace( ps->origin, p, CONTENTS_SOLID | CONTENTS_PLAYERCLIP );
+	// where it is on the map, and which way it faces there
+	f[SF_PLACED] = 1;
+	f[SF_POS_X] = Clampf( ps->origin[0] / 4096.0f, -4, 4 );
+	f[SF_POS_Y] = Clampf( ps->origin[1] / 4096.0f, -4, 4 );
+	f[SF_POS_Z] = Clampf( ps->origin[2] / 4096.0f, -4, 4 );
+	f[SF_MAPYAW_SIN] = sinf( DEG2RAD( yaw ) );
+	f[SF_MAPYAW_COS] = cosf( DEG2RAD( yaw ) );
+	o.selfC[SC_MAP] = Obs_MapRow( v.map );
+	o.tally[PT_SCORE] = ps->persistant[PERS_SCORE];
+	o.tally[PT_KILLED] = ps->persistant[PERS_KILLED];
+	o.tally[PT_HITS] = ps->persistant[PERS_HITS];
+	o.tally[PT_DEALT] = -1;
 
 	o.selfC[SC_WEAPON] = Clampi( ps->weapon, 32 );
 	o.selfC[SC_WEAPONSTATE] = Clampi( ps->weaponstate, 8 );
@@ -409,11 +508,17 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o ) {
 			VectorCopy( t.origin, head );
 			head[2] += DEFAULT_VIEWHEIGHT;
 			t.seen = (qboolean)( Obs_Sees( sight, head ) || Obs_Sees( sight, t.origin ) );
+			t.heard = (qboolean)( !t.seen && version >= 3 && Obs_Hears( sight, t.origin, Obs_Loudness( ent, t.velocity ) ) );
 		}
 		if ( t.seen ) {
 			t.ent = ent;
 			m.seen[i].time = now ? now : 1;
 			VectorCopy( t.origin, m.seen[i].origin );
+		} else if ( t.heard ) {
+			// where the sound comes from, nothing else of them; and it is "last seen there" from now on
+			m.seen[i].time = now ? now : 1;
+			VectorCopy( t.origin, m.seen[i].origin );
+			VectorCopy( ps->velocity, t.velocity );
 		} else if ( !m.seen[i].time || now - m.seen[i].time > PAD_REMEMBER ) {
 			continue;
 		} else {
@@ -474,6 +579,7 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o ) {
 			e[EF_DUELPARTNER] = ps->duelInProgress && ps->duelIndex == t.num;
 			if ( !t.seen ) {
 				e[EF_AGE] = Clampf( ( now - m.seen[t.num].time ) / (float)PAD_REMEMBER, 0, 1 );
+				e[EF_HEARD] = t.heard;
 				continue;
 			}
 			{
@@ -603,7 +709,7 @@ static void File_Deflate( padFile_t *pf, const void *data, int len, int flush ) 
 
 padFile_t *PadFile_Open( fileHandle_t f, const char *name, const char *extraHeader ) {
 	std::string	header;
-	unsigned	version = PAD_OBS_VERSION, len;
+	unsigned	version = OBS_FILE_VERSION, len;
 	padFile_t	*pf;
 
 	if ( !f ) {
@@ -620,8 +726,9 @@ padFile_t *PadFile_Open( fileHandle_t f, const char *name, const char *extraHead
 	header = PadSpec_Text();
 	header += va( "spec %u\n", PadSpec_Hash() );
 	header += va( "record time:i client:i flags:i msec:i selffloat:f%i selfcat:i%i entfloat:f%i entcat:i%i there:i%i "
-		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i\n", SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT,
-		PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS );
+		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i tally:i%i\n", SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT,
+		PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS, PAD_TALLIES );
+	header += "tally score killed hits dealt\n";
 	header += "body zlib\n";
 	if ( extraHeader && extraHeader[0] ) {
 		header += extraHeader;
@@ -664,6 +771,7 @@ void PadFile_Step( padFile_t *pf, int time, int client, int flags, int msec, con
 	Record_Put( r, turn, sizeof( turn ) );
 	Record_Put( r, &has, sizeof( has ) );
 	Record_Put( r, logits ? logits : none, sizeof( none ) );
+	Record_Put( r, o.tally, sizeof( o.tally ) );
 	pf->steps++;
 	if ( ++pf->sinceFlush >= FILE_FLUSH_EVERY ) {
 		pf->sinceFlush = 0;

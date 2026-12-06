@@ -272,6 +272,16 @@ row bonsai {	// training waits while a game is played (src/client/cl_ai_padawan_
 	cvar			"cl_ai_padawanTrainPause"
 }
 
+row bonsai {	// how long PRACTICE plays (src/client/cl_ai_padawan_train.cpp)
+	name			practiceminutes
+	type			ITEM_TYPE_MULTI
+	text			"Practice Time:"
+	descText		"How long PRACTICE has your AI Padawans play games of their own, at most."
+	descTextLong	"PRACTICE (in Players Seen) has your AI Padawans play games against the game's own bots, against older versions of themselves and against one another, on servers nobody sees, and learn from how the games went. This is how long it plays, at most; STOP ends it sooner, keeping the network you have."
+	cvar			"cl_ai_padawanPracticeMinutes"
+	cvarFloatList	{ "15 Minutes" 15 "30 Minutes" 30 "1 Hour" 60 "2 Hours" 120 "4 Hours" 240 }
+}
+
 //------------------------------------------------------------------------------------------------
 // display
 

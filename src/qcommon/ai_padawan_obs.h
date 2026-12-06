@@ -16,7 +16,9 @@ server): both make it from the same things, what a client is sent in a snapshot.
 #define PAD_PLAYERS		8			// of them, players at most
 #define PAD_FAR			1024.0f		// things that are not players are told of this near
 #define PAD_REMEMBER	5000		// a player out of sight is "last seen there" this long
-#define PAD_OBS_VERSION	2
+#define PAD_OBS_VERSION	3			// what it sees (3: its place on the map, the map, what it hears)
+#define PAD_OBS_OLDEST	2			// networks made for this version and later still play (given what they saw then)
+#define PAD_HEAR		1250.0f		// the farthest a player is heard (a shot; quieter sounds are heard nearer)
 
 // who a step of a file is
 #define PAD_FLAG_BOT		1		// a bot
@@ -25,7 +27,7 @@ server): both make it from the same things, what a client is sent in a snapshot.
 
 enum {
 	T_WEAPON, T_WEAPONSTATE, T_SABERMOVE, T_SABERBLOCKED, T_ANIM, T_STANCE, T_FORCEPOWER, T_HANDEXTEND,
-	T_PMTYPE, T_GAMETYPE, T_TEAM, T_FORCESIDE, T_MOVEDIR, T_ETYPE, T_ITEM, T_COUNT
+	T_PMTYPE, T_GAMETYPE, T_TEAM, T_FORCESIDE, T_MOVEDIR, T_ETYPE, T_ITEM, T_MAP, T_COUNT
 };
 
 enum {
@@ -41,12 +43,20 @@ enum {
 	SF_DROPS = SF_WALLS + 8,									// how far down the floor is a step that way
 	SF_FLOOR = SF_DROPS + 8,
 	SF_CEILING,
-	SF_COUNT
+	// version 3: where it is on the map
+	SF_PLACED,													// 1: the numbers below are known (0 in older files)
+	SF_POS_X, SF_POS_Y, SF_POS_Z,								// its place, scaled
+	SF_MAPYAW_SIN, SF_MAPYAW_COS,								// which way it faces on the map
+	SF_COUNT,
+	SF_COUNT_V2 = SF_PLACED
 };
 
 enum {
 	SC_WEAPON, SC_WEAPONSTATE, SC_SABERMOVE, SC_SABERBLOCKED, SC_TORSOANIM, SC_LEGSANIM, SC_STANCE, SC_FORCESEL,
-	SC_HANDEXTEND, SC_PMTYPE, SC_GAMETYPE, SC_TEAM, SC_FORCESIDE, SC_MOVEDIR, SC_COUNT
+	SC_HANDEXTEND, SC_PMTYPE, SC_GAMETYPE, SC_TEAM, SC_FORCESIDE, SC_MOVEDIR,
+	SC_MAP,														// version 3: which map (its name as a row of a table)
+	SC_COUNT,
+	SC_COUNT_V2 = SC_MAP
 };
 
 enum {
@@ -54,7 +64,9 @@ enum {
 	EF_VEL_FORWARD, EF_VEL_RIGHT, EF_VEL_UP, EF_FACING_SIN, EF_FACING_COS, EF_ITS_PITCH, EF_PLAYER, EF_SAMETEAM,
 	EF_DUELPARTNER, EF_ISDEAD, EF_HOLSTERED, EF_SABERINFLIGHT, EF_ONGROUND, EF_SABERLOCKED, EF_INDUEL, EF_ELECTRIFIED,
 	EF_POWERSACTIVE,											// one for each force power
-	EF_COUNT = EF_POWERSACTIVE + NUM_FORCE_POWERS
+	EF_HEARD = EF_POWERSACTIVE + NUM_FORCE_POWERS,				// version 3: a player out of sight it hears now
+	EF_COUNT,
+	EF_COUNT_V2 = EF_HEARD
 };
 
 enum { EC_ETYPE, EC_WEAPON, EC_SABERMOVE, EC_TORSOANIM, EC_LEGSANIM, EC_STANCE, EC_ITEM, EC_WEAPONSTATE, EC_COUNT };
@@ -81,12 +93,18 @@ extern const float			padPitch[PAD_PITCHES];
 extern const padHead_t		padHeads[AH_COUNT];
 extern const padButton_t	padButtons[PAD_BUTTONS];
 
+// the player's own counts as a step begins: its score, its deaths, its hits on others (all from its
+// player state), and the damage it did to other players (the server's count; -1 where unknown)
+enum { PT_SCORE, PT_KILLED, PT_HITS, PT_DEALT, PAD_TALLIES };
+
 typedef struct {
 	float	selfF[SF_COUNT];
 	int		selfC[SC_COUNT];
 	float	entF[PAD_SLOTS][EF_COUNT];
 	int		entC[PAD_SLOTS][EC_COUNT];
 	int		there[PAD_SLOTS];
+	// not seen by a network: what the trainer's rewards are worked out from (written in a file's record)
+	int		tally[PAD_TALLIES];
 } padObs_t;
 
 typedef struct {
@@ -95,9 +113,11 @@ typedef struct {
 	float	yaw, pitch;				// degrees a step, as they were (a choice is the nearest of its head's values)
 } padAct_t;
 
-// the text that says all of the above: in an observations file's header, and its hash in a network
-const std::string	&PadSpec_Text( void );
-unsigned			PadSpec_Hash( void );
+// the text that says all of the above: in an observations file's header, and its hash in a network.
+// A version before this one (PAD_OBS_OLDEST and on) is the first numbers of each part of this one.
+const std::string	&PadSpec_Text( int version = PAD_OBS_VERSION );
+unsigned			PadSpec_Hash( int version = PAD_OBS_VERSION );
+int					PadSpec_Version( unsigned hash );				// the version a hash is of, 0 if none this engine knows
 
 // what a client is sent: its own state, the entities of its snapshot, the areas it can see into, and
 // each client's team from the configstrings (-1: nobody there)
@@ -109,6 +129,7 @@ typedef struct {
 	int						numEnts;
 	const byte				*areaBits;			// a bit set: that area can be seen into
 	int						team[MAX_CLIENTS];
+	const char				*map;				// the map's name (serverinfo's mapname)
 } padView_t;
 
 // what it remembers between steps: where it last saw each player
@@ -116,7 +137,8 @@ typedef struct {
 	struct { int time; vec3_t origin; } seen[MAX_CLIENTS];
 } padMemory_t;
 
-void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o );
+// version: what to make (an older one for a network made for it: nothing heard, its memory its own)
+void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version = PAD_OBS_VERSION );
 int PadObs_Team( const char *playerConfigstring );			// a CS_PLAYERS configstring's team, -1 if empty
 
 // what was pressed in a step, from every input of it

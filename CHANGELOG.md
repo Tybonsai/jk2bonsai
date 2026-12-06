@@ -4,6 +4,23 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.5.0
+
+- PRACTICE in Players Seen: your AI Padawans play games of their own, against the game's own bots,
+  against older versions of themselves and against one another, on servers nobody sees, and learn
+  from how the games went: hits and kills count for them, being hit and dying against them. They
+  keep fighting in the style they copied from players. It runs in the background for an hour by
+  default (Setup, JK2BONSAI, Practice Time: 15 minutes to 4 hours). Players Seen and the icon by
+  the clock show how far it is, with STOP; it goes on when you close the game, and Windows says
+  when it is done. The new network then plays your AI Padawans, and NETWORKS marks it practised.
+  In our tests, an hour of practice took a network from far behind the game's hardest bots to
+  scoring a little more than they do.
+- AI Padawans now hear other players (running, lightsabers, shots) and know where they are on the
+  map, so they come looking for an opponent they cannot see. Networks trained before still play as
+  they did.
+- A command line with long folder paths (a game installed deep in folders) was cut short, losing
+  the settings at its end.
+
 ## 0.4.2
 
 - NETWORKS in Players Seen lists the networks training made, newest first: how often each one's

@@ -26,7 +26,20 @@ from pathlib import Path
 import numpy as np
 
 FLAG_BOT, FLAG_NETWORK, FLAG_OWN = 1, 2, 4
-VERSIONS = (1, 2)
+VERSIONS = (1, 2)                           # of the file
+TALLIES = ("score", "killed", "hits", "dealt")
+# what version 3 of what a bot sees added to version 2 (its place on the map, which map, hearing): each at the end
+# of its part, so a version 2 observation is the first numbers of each part of a version 3 one
+ADDED_IN_3 = {"table": ["map"], "selffloat": ["placed", "posx", "posy", "posz", "mapyawsin", "mapyawcos"],
+              "selfcat": ["map"], "entfloat": ["heard"]}
+
+
+def fnv(text):
+    """The engine's hash of a spec's text (32-bit FNV-1a), what a network names the version it was made for by."""
+    h = 2166136261
+    for b in text.encode("latin-1"):
+        h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+    return h
 
 
 class Spec:
@@ -72,6 +85,35 @@ class Spec:
     def logits(self):
         return sum(size for _name, size, _values in self.choices) + len(self.buttons)
 
+    def description(self):
+        """The lines that say what it is made of (the text the engine hashes), without the file's other lines."""
+        keys = ("obs", "step", "slots", "table", "selffloat", "selfcat", "entfloat", "entcat", "choice", "button")
+        return "".join(line + "\n" for line in self.text.splitlines() if line.partition(" ")[0] in keys)
+
+    def older(self, version):
+        """This spec as an older version was (version 3 to 2: without what 3 added), with its hash."""
+        if version >= self.version:
+            return self
+        if self.version != 3 or version != 2:
+            raise ValueError(f"no way from version {self.version} to {version}")
+        lines = []
+        for line in self.description().splitlines():
+            key, _, rest = line.partition(" ")
+            if key == "obs":
+                line = "obs 2"
+            elif rest.split()[0] in ADDED_IN_3.get(key, ()):
+                continue
+            lines.append(line)
+        text = "".join(line + "\n" for line in lines)
+        out = Spec(text + f"spec {fnv(text)}\n")
+        out.record = self.record
+        return out
+
+    def names(self, part):
+        """The names of a part's numbers: selffloat, selfcat, entfloat, entcat."""
+        return {"selffloat": self.self_floats, "entfloat": self.ent_floats,
+                "selfcat": [n for n, _t in self.self_cats], "entcat": [n for n, _t in self.ent_cats]}[part]
+
     def dtype(self):
         fields = []
         for part in self.record.split():
@@ -79,6 +121,76 @@ class Spec:
             count = int(kind[1:] or 1)
             fields.append((name, "<f4" if kind[0] == "f" else "<i4", (count,)) if count > 1 else (name, "<f4" if kind[0] == "f" else "<i4"))
         return np.dtype(fields)
+
+
+def conform(rows, spec_from, spec_to):
+    """Records of an older version's file as the newer one's: each number by its name, those the older one did not
+    have 0 (version 2 to 3: its place unknown, nothing heard). Fields the file lacks are 0 (its tally: dealt -1)."""
+    if spec_from.hash == spec_to.hash and spec_from.record == spec_to.record:
+        return rows
+    out = np.zeros(len(rows), spec_to.dtype())
+    n = len(rows)
+    for field in out.dtype.names:
+        if field not in rows.dtype.names:
+            if field == "tally":
+                out["tally"][:, TALLIES.index("dealt")] = -1
+            continue
+        if field in ("selffloat", "selfcat", "entfloat", "entcat"):
+            old, new = spec_from.names(field), spec_to.names(field)
+            per = spec_to.slots if field.startswith("ent") else 1
+            src = np.asarray(rows[field]).reshape(n, per, len(old))
+            dst = np.zeros((n, per, len(new)), src.dtype)
+            for j, name in enumerate(new):
+                if name in old:
+                    dst[:, :, j] = src[:, :, old.index(name)]
+            out[field] = dst.reshape(n, -1)
+        else:
+            out[field] = rows[field]
+    return out
+
+
+
+PLAYED_KEYS = ["forward", "back", "strafe", "turn>15", "attack", "sees", "closing", "dealt/min", "kills/min", "deaths/min", "score/min"]
+
+
+def how_it_played(rows, spec):
+    """How a player played, from its records (one client's, in order): the share of its steps alive moving forward,
+    back, strafing, turning more than 15 degrees, attacking, seeing a living opponent, and (of the steps it knew of one,
+    seen or heard) closing in on the nearest; a minute's damage dealt, kills, deaths and score (the tallies)."""
+    sf, ef, names = spec.self_floats, spec.ent_floats, [n for n, _s, _v in spec.choices]
+    T = len(rows)
+    dead = rows["selffloat"][:, sf.index("dead")] > 0
+    alive = ~dead
+    c, b = rows["choice"], rows["button"]
+    ent = rows["entfloat"].reshape(T, spec.slots, -1)
+    there = rows["there"] > 0
+    foe = there & (ent[:, :, ef.index("player")] > 0) & (ent[:, :, ef.index("dead")] == 0)
+    if "sameteam" in ef:
+        foe &= ent[:, :, ef.index("sameteam")] == 0
+    seen = foe & (ent[:, :, ef.index("seen")] > 0)
+    known = seen | (foe & (ent[:, :, ef.index("heard")] > 0)) if "heard" in ef else seen
+    dist = np.where(known, ent[:, :, ef.index("distance")], np.inf).min(1)
+    both = np.isfinite(dist[1:]) & np.isfinite(dist[:-1]) & alive[1:] & alive[:-1]
+    closing = float((dist[1:][both] < dist[:-1][both] - 1e-4).mean()) if both.any() else 0.0
+    minutes = T * spec.step / 60000
+    tally = rows["tally"].astype(np.float64)
+    ti = {n: TALLIES.index(n) for n in TALLIES}
+    d = np.diff(tally, axis=0)
+    attack = [i for i, (n, _bit) in enumerate(spec.buttons) if n == "attack"][0]
+    return {
+        "minutes": minutes,
+        "forward": float((c[alive, names.index("forward")] == 2).mean()),
+        "back": float((c[alive, names.index("forward")] == 0).mean()),
+        "strafe": float((c[alive, names.index("right")] != 1).mean()),
+        "turn>15": float((abs(rows["turn"][alive, 0]) > 15).mean()),
+        "attack": float(b[alive, attack].mean()),
+        "sees": float(seen[alive].any(1).mean()),
+        "closing": closing,
+        "dealt/min": float(np.clip(d[:, ti["dealt"]], 0, 500).sum() / minutes) if (tally[:, ti["dealt"]] >= 0).all() else 0.0,
+        "kills/min": float(np.clip(d[:, ti["score"]], 0, 5).sum() / minutes),
+        "deaths/min": float(np.clip(d[:, ti["killed"]], 0, 5).sum() / minutes),
+        "score/min": float((tally[-1, ti["score"]] - tally[0, ti["score"]]) / minutes),
+    }
 
 
 class Observations:

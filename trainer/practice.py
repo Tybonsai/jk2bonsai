@@ -1,0 +1,629 @@
+"""Practice: an AI Padawan's network learns from rewards, in games it plays on servers without a window.
+
+    <venv> trainer/train.py --kind practice --data <ai_padawan folder> --engine <jk2bonsai.exe> --basepath <game folder>
+                            [--from <network>] [--minutes 60] [--out-dir <folder>] [--status/--stop-file/--pause-file]
+
+Copying (train.py) gives each choice the chance the player gave it; nothing in it rewards hitting anyone, so a
+copy can stand and swing where its player would have turned and come at them. Practice plays the network in
+games (free for all, on the maps the player played), and learns from what came of its choices:
+
+1. The network being learned is written to <ai_padawan>/training/practice/networks/current.jkpn.
+2. Several servers without a window (the game's own program: dedicated, sv_turbo, many times as fast as the
+   game is played) each play a short game: AI Padawans played by it (each with a blend of the user's own AI
+   Padawans or a new random one, fighting each other too), the stock bots at a skill that rises as it does
+   better, and its own older versions (a copy kept every few rounds, more often those it does worst against).
+   A server writes what the network's AI Padawans saw and chose (sv_ai_padawanObs 2) with their tallies.
+3. Rewards, each step: a kill +1, damage done +1 per 100, damage taken -0.5 per 100, a death -1; and while it
+   learns to get about (fading to nothing by half the run) a little for coming nearer an opponent it sees or
+   hears and turning its aim onto one it sees, given as the change of a measure, so it changes nothing of what
+   is best in the end.
+4. It learns from them by PPO: what each choice brought compared with what was expected (a second output, of
+   this file only, never in the network the game reads), its memory at each point as in the game.
+5. Throughout, it is pulled toward the player: a cost for choosing differently from the copy it started from
+   (KL divergence, the same situation and style), and each round it also copies a batch of the players' own
+   play (as train.py does).
+
+At the end the network of the round that did best at the highest skill of stock bots it reached is written to
+the networks folder (practice_<date>_<time>.jkpn) with its report (.json). It sees version 3 of what a bot sees
+(its place on the map, hearing); it starts from the network given (a copy made for version 2 is widened, the new
+numbers weighed zero). Exit codes as train.py's.
+"""
+import json
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import corpus  # noqa: E402
+import observations  # noqa: E402
+import train  # noqa: E402
+
+STOCK_BOTS = ["Kyle", "Desann", "Tavion", "Lando"]          # Jedi Knight II's own bots
+REWARD = {"kill": 1.0, "dealt": 0.01, "taken": -0.005, "death": -1.0}
+GAMMA, LAMBDA = 0.995, 0.95
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# blends
+
+def own_blends(basepath):
+    """The blends of the user's own AI Padawans (their list, ui_ai_padawan0 to 15 in the game's settings)."""
+    out = []
+    for cfg in (Path(basepath) / "base").glob("*.cfg"):
+        try:
+            text = cfg.read_text(encoding="latin-1")
+        except OSError:
+            continue
+        for m in re.finditer(r'^seta ui_ai_padawan\d+ "(.*)"\s*$', text, re.M):
+            parts = m.group(1).split("\\")
+            keys = dict(zip(parts[1::2], parts[2::2]))
+            if keys.get("b"):
+                out.append(keys["b"])
+    return sorted(set(out))
+
+
+def random_blend(styles, rng):
+    """A new random blend, as the game draws one (ai_padawan_players blend new): one to three of the players the
+    network knows, the rest no player's style ("-")."""
+    if not styles:
+        return "-:100"
+    k = int(rng.integers(1, min(3, len(styles)) + 1))
+    who = rng.choice(len(styles), size=k, replace=False)
+    w = rng.dirichlet(np.ones(k + 1)) * 100
+    parts = [f"{styles[i]}:{max(1, int(round(x)))}" for i, x in zip(who, w[:k])]
+    return ",".join(parts + [f"-:{max(0, int(round(w[k])))}"])
+
+
+def blend_vector(model, blend, device):
+    """A blend's style (D numbers), as the engine mixes it (sv_ai_padawan.cpp Pad_Style); None for kind A1."""
+    if not model.D:
+        return None
+    out, total = torch.zeros(model.D, device=device), 0.0
+    for part in (blend or "").split(","):
+        who, _, weight = part.partition(":")
+        try:
+            w = float(weight) if weight else 1.0
+        except ValueError:
+            continue
+        if who == "-" and w > 0:
+            total += w
+        elif who in model.styles and w > 0:
+            out += w * model.style.weight[model.styles.index(who)].detach()
+            total += w
+    return out / total if total else out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the choices' chances
+
+def heads(spec):
+    at, out = 0, []
+    for name, size, _values in spec.choices:
+        out.append((name, at, size))
+        at += size
+    return out, at
+
+
+def log_prob(logits, choice, button, spec):
+    """The log of the chance of what was chosen (B,T): every head's choice and every button."""
+    hs, at = heads(spec)
+    total = 0
+    for i, (_name, start, size) in enumerate(hs):
+        lp = torch.log_softmax(logits[..., start:start + size], -1)
+        total = total + lp.gather(-1, choice[..., i:i + 1].clamp(0, size - 1)).squeeze(-1)
+    b = logits[..., at:]
+    total = total + (nn.functional.logsigmoid(b) * button + nn.functional.logsigmoid(-b) * (1 - button)).sum(-1)
+    return total
+
+
+def entropy_and_kl(logits, other, spec):
+    """The chances' entropy and their KL divergence from another network's (B,T), over every head and button."""
+    hs, at = heads(spec)
+    ent, kl = 0, 0
+    for _name, start, size in hs:
+        lp = torch.log_softmax(logits[..., start:start + size], -1)
+        lq = torch.log_softmax(other[..., start:start + size], -1)
+        p = lp.exp()
+        ent = ent - (p * lp).sum(-1)
+        kl = kl + (p * (lp - lq)).sum(-1)
+    b, c = logits[..., at:], other[..., at:]
+    p, lp1, lp0 = torch.sigmoid(b), nn.functional.logsigmoid(b), nn.functional.logsigmoid(-b)
+    lq1, lq0 = nn.functional.logsigmoid(c), nn.functional.logsigmoid(-c)
+    ent = ent - (p * lp1 + (1 - p) * lp0).sum(-1)
+    kl = kl + (p * (lp1 - lq1) + (1 - p) * (lp0 - lq0)).sum(-1)
+    return ent, kl
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the servers
+
+def server_error(game):
+    """Why a practice server wrote nothing: its error log's error, else the end of its console log."""
+    for f in sorted(game["home"].glob("errorlog-*.txt")):
+        for line in f.read_text(errors="replace").splitlines():
+            if line.startswith("Error:"):
+                return line[len("Error:"):].strip()
+    if game["log"].exists():
+        lines = [x for x in game["log"].read_text(errors="replace").splitlines() if x.strip()]
+        return " / ".join(lines[-3:])
+    return "no log"
+
+
+class Servers:
+    """Games on servers without a window, a round of them at once."""
+
+    def __init__(self, engine, basepath, work, maps, count, game_minutes, rng):
+        self.engine, self.basepath, self.work = Path(engine).resolve(), Path(basepath).resolve(), Path(work).resolve()
+        self.maps, self.count, self.game_minutes, self.rng = maps, count, game_minutes, rng
+        self.procs = []
+
+    def start(self, rnd, learners, stock, skill, league):
+        """Starts a round: count servers, each a game. learners: [blend] for each server's AI Padawans of the network
+        being learned; league: [network name or None] per server; returns what each plays."""
+        games = []
+        (self.work / "rounds").mkdir(parents=True, exist_ok=True)
+        frames = int(self.game_minutes * 60 * 20)
+        B = chr(92)
+        for k in range(self.count):
+            home = self.work / "servers" / f"s{k}"
+            (home / "base").mkdir(parents=True, exist_ok=True)
+            gmap = self.maps[int(self.rng.integers(len(self.maps)))]
+            # (the map first, in the file: what the command line gives after +exec runs after all of the file)
+            lines = [f"map {gmap}", "wait 20"]
+            for j, blend in enumerate(learners[k]):
+                line = B.join(["", "n", f"Padawan {j + 1}", "m", "kyle/default", "c1", "4", "c2", "4", "s", "4",
+                               "id", f"learn{j}", "b", blend])
+                lines.append(f'ai_padawan_add "{line}"')
+            if league[k]:
+                line = B.join(["", "n", "Older Self", "m", "kyle/default", "c1", "1", "c2", "1", "s", "4", "id", "league",
+                               "b", random_blend(self.styles, self.rng), "net", league[k]])
+                lines.append(f'ai_padawan_add "{line}"')
+            for name in self.rng.choice(STOCK_BOTS, size=stock, replace=False):
+                lines.append(f"addbot {name} {skill}")
+            lines += [f"wait {frames}", "quit"]
+            (home / "base" / "practice.cfg").write_text("\n".join(lines) + "\n")
+            obs = f"rounds/r{rnd}_s{k}.obs"
+            cmd = [str(self.engine), "+set", "dedicated", "1", "+set", "com_consoleWindow", "0", "+set", "fs_aiPadawanMigrate", "0",
+                   "+set", "fs_basepath", str(self.basepath), "+set", "fs_homepath", str(home),
+                   "+set", "fs_aiPadawanPath", str(self.work), "+set", "logfile", "2", "+set", "net_port", str(29300 + k),
+                   "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "10",
+                   "+set", "g_gametype", "0", "+set", "fraglimit", "0", "+set", "timelimit", "0", "+set", "sv_gameRecord", "0",
+                   "+set", "sv_ai_padawanNet", "current", "+set", "sv_ai_padawanTemp", "1", "+set", "sv_ai_padawanObs", "2",
+                   "+set", "sv_ai_padawanObsFile", obs, "+exec", "practice"]
+            flags = 0
+            if os.name == "nt":
+                flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+            log_file = home / "base" / "qconsole.log"
+            log_file.unlink(missing_ok=True)
+            self.procs.append(subprocess.Popen(cmd, cwd=str(home), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                               stdin=subprocess.DEVNULL, creationflags=flags))
+            for old in home.glob("errorlog-*.txt"):
+                old.unlink(missing_ok=True)
+            games.append({"obs": self.work / obs, "map": gmap, "league": league[k], "skill": skill, "log": log_file,
+                          "home": home})
+        return games
+
+    def wait(self, stop, timeout):
+        """Waits for the round's servers; stop() True ends them (and the run). False if one did not finish."""
+        end = time.time() + timeout
+        while any(p.poll() is None for p in self.procs):
+            if stop() or time.time() > end:
+                self.kill()
+                return False
+            time.sleep(0.2)
+        self.procs = []
+        return True
+
+    def kill(self):
+        for p in self.procs:
+            if p.poll() is None:
+                p.kill()
+        for p in self.procs:
+            try:
+                p.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                pass
+        self.procs = []
+
+
+def read_clients(path):
+    """<obs>.clients: {client: {name, bot, padawan, net, blend}}."""
+    out = {}
+    if not path.exists():
+        return out
+    for line in path.read_text(encoding="latin-1").splitlines():
+        m = re.match(r'(\d+) "(.*)" bot (\d) padawan (\S+) net (\S+) blend (\S+)', line)
+        if m:
+            out[int(m.group(1))] = {"name": m.group(2), "bot": m.group(3) == "1", "padawan": m.group(4), "net": m.group(5),
+                                    "blend": "" if m.group(6) == "-" else m.group(6)}
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# rewards
+
+def rewards(rows, spec, shaping):
+    """Each step's reward (T,) from the tallies and what it saw; the last step has none (nothing came of it yet).
+    Also the step's parts, summed, for the report."""
+    sf, ef = spec.self_floats, spec.ent_floats
+    T = len(rows)
+    tally = rows["tally"].astype(np.float64)
+    ti = {name: observations.TALLIES.index(name) for name in observations.TALLIES}
+    d = np.diff(tally, axis=0)                                                   # (T-1, tallies)
+    life = (rows["selffloat"][:, sf.index("health")] + rows["selffloat"][:, sf.index("armor")]) * 100.0
+    dead = rows["selffloat"][:, sf.index("dead")] > 0
+    taken = np.where(dead[:-1], 0.0, np.maximum(0.0, life[:-1] - life[1:]))
+    kills = np.clip(d[:, ti["score"]], -1, 5)
+    deaths = np.clip(d[:, ti["killed"]], 0, 5)
+    dealt = np.clip(d[:, ti["dealt"]], 0, 500) if (tally[:, ti["dealt"]] >= 0).all() else np.zeros(T - 1)
+    r = REWARD["kill"] * kills + REWARD["death"] * deaths + REWARD["dealt"] * dealt + REWARD["taken"] * taken
+    if shaping > 0:
+        ent = rows["entfloat"].reshape(T, spec.slots, -1)
+        there = rows["there"] > 0
+        player = ent[:, :, ef.index("player")] > 0
+        known = there & player & ((ent[:, :, ef.index("seen")] > 0) | (ent[:, :, ef.index("heard")] > 0)) & (ent[:, :, ef.index("dead")] == 0)
+        if "sameteam" in ef:
+            known &= ent[:, :, ef.index("sameteam")] == 0
+        dist = np.where(known, ent[:, :, ef.index("distance")], 4.0).min(1)       # (in 1024s of units)
+        seen = known & (ent[:, :, ef.index("seen")] > 0)
+        aim = np.where(seen, ent[:, :, ef.index("bearingcos")], -1.0).max(1)
+        phi = -0.5 * np.minimum(dist, 2.0) + 0.25 * np.maximum(aim, 0.0)
+        phi = np.where(dead, 0.0, phi)
+        r = r + shaping * (GAMMA * phi[1:] - phi[:-1]) * (~dead[:-1])
+    parts = {"kills": float(np.maximum(kills, 0).sum()), "deaths": float(deaths.sum()), "dealt": float(dealt.sum()),
+             "taken": float(taken.sum()), "suicides": float(np.maximum(-kills, 0).sum())}
+    return r.astype(np.float32), parts
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# the run
+
+def practice(args, status):
+    """train.py --kind practice."""
+    torch.manual_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    data = Path(args.data)
+    if not args.engine or not Path(args.engine).exists():
+        sys.exit("practice needs the game's program (--engine jk2bonsai.exe)")
+    if not args.basepath or not (Path(args.basepath) / "base").exists():
+        sys.exit("practice needs the game's folder (--basepath, with its base folder)")
+    nets = data / "networks"
+    start = Path(args.from_net) if args.from_net and Path(args.from_net).suffix == ".jkpn" else (
+        nets / f"{args.from_net}.jkpn" if args.from_net else None)
+    if start is None or not start.exists():
+        have = sorted(nets.glob("*.jkpn"), key=lambda p: p.stat().st_mtime)
+        if not have:
+            raise train.NothingToLearn("there is no network to practise yet: TRAIN makes one from your play first")
+        start = have[-1]
+    work = data / "training" / "practice"
+    shutil.rmtree(work, ignore_errors=True)
+    (work / "networks").mkdir(parents=True)
+    stop_file = Path(args.stop_file) if args.stop_file else None
+    pause_file = Path(args.pause_file) if args.pause_file else None
+    maps = args.maps.split(",") if args.maps else ["ffa_bespin"]
+    count = args.servers or max(1, min(6, (os.cpu_count() or 4) // 2 - 1))
+
+    def stopping():
+        return bool(stop_file and stop_file.exists())
+
+    def pausing():
+        try:
+            return time.time() - pause_file.stat().st_mtime < 30
+        except (OSError, AttributeError):
+            return False
+
+    log(f"practice: from {start.name}, {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
+        f"learning on {device}")
+    status.set(state="training", kind="practice", device=device, message=f"practising {start.stem}")
+
+    # round 0 plays the network as it is (a copy made for version 2 plays as it was made); its files give the
+    # version of what a bot sees this engine makes, and the model is made for that
+    shutil.copy2(start, work / "networks" / "current.jkpn")
+    servers = Servers(args.engine, args.basepath, work, maps, count, args.game_minutes, rng)
+    servers.styles = []
+    blends_own = own_blends(args.basepath)
+    model = teacher = critic = opt = spec = None
+    human = []
+    skill, perf = args.skill, None
+    league, league_score = [], {}
+    best, report_rounds = None, []
+    began, paused_for, rnd, steps_total = time.time(), 0.0, 0, 0
+
+    def elapsed():
+        return time.time() - began - paused_for
+
+    while elapsed() < args.minutes * 60:
+        if stopping():
+            raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
+        if pausing():
+            status.set(state="paused")
+            t0 = time.time()
+            while pausing() and not stopping():
+                time.sleep(1)
+            paused_for += time.time() - t0
+            status.set(state="training")
+            continue
+        # a round of games
+        learners, leagues = [], []
+        styles = model.styles if model is not None else servers.styles
+        for k in range(count):
+            n_learn = args.learners
+            pick = None
+            if league and rng.random() < 0.5:
+                weights = np.array([math.exp(-league_score.get(name, 0.0)) for name in league])
+                pick = league[int(rng.choice(len(league), p=weights / weights.sum()))]
+            else:
+                n_learn += 1
+            learners.append([blends_own[int(rng.integers(len(blends_own)))] if blends_own and rng.random() < 0.5
+                             else random_blend(styles, rng) for _ in range(n_learn)])
+            leagues.append(pick)
+        t0 = time.time()
+        games = servers.start(rnd, learners, args.stock, skill, leagues)
+        finished = servers.wait(stopping, timeout=max(120, args.game_minutes * 60 * 3))
+        if stopping():
+            raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
+        took_games = time.time() - t0
+        seqs, errors = [], []
+        for g in games:
+            if not g["obs"].exists():
+                why = server_error(g)
+                log(f"  round {rnd}: a server wrote nothing ({g['map']}): {why}")
+                errors.append(why)
+                continue
+            obs = observations.Observations(g["obs"])
+            clients = read_clients(g["obs"].with_suffix(".clients"))
+            for client, rows in obs.by_client().items():
+                info = clients.get(client, {})
+                if not (rows["flags"][0] & observations.FLAG_NETWORK) or info.get("net") != "current" or len(rows) < 80:
+                    continue
+                seqs.append({"rows": np.array(rows), "blend": info.get("blend", ""), "league": g["league"], "spec": obs.spec})
+            g["obs"].unlink(missing_ok=True)
+            g["obs"].with_suffix(".clients").unlink(missing_ok=True)
+        if not seqs:
+            if errors:
+                raise RuntimeError(f"a practice server failed: {errors[0]}")
+            if not finished:
+                raise RuntimeError("the practice servers did not finish their games")
+            raise RuntimeError("the practice servers wrote no steps of the network's AI Padawans")
+
+        if model is None:
+            spec = seqs[0]["spec"]
+            model = train.A1.from_network(start, spec).to(device)
+            teacher = train.A1.from_network(start, spec).to(device).eval()
+            for p in teacher.parameters():
+                p.requires_grad_(False)
+            if model.D:
+                model.style.weight.requires_grad_(False)
+            critic = nn.Sequential(nn.Linear(model.G + model.H, model.H), nn.ReLU(), nn.Linear(model.H, 1)).to(device)
+            opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad] + list(critic.parameters()),
+                                    lr=args.lr, weight_decay=0)
+            servers.styles = model.styles
+            try:
+                _spec, parts, _who, styles_c = train.from_data(str(data), spec)
+                human = [(p, model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles else -1)
+                         for p, row in parts if len(p) >= args.window]
+            except Exception as e:                       # (no corpus: practice without copying alongside)
+                log(f"  the players' own play is not copied alongside: {e}")
+            log(f"  the network: {sum(p.numel() for p in model.parameters()):,} weights, made for version "
+                f"{'2 (widened to 3)' if teacher is not None and int(train.network.Network(start).header['spec']) != spec.hash else spec.version}; "
+                f"{len(human)} stretches of the players' own play to copy alongside")
+        seqs = [s for s in seqs if s["spec"].hash == spec.hash]
+        shaping = args.shaping * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
+        stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args)
+        steps_total += stats["steps"]
+        rnd += 1
+
+        # how it did: kills less deaths a minute, of the network's AI Padawans
+        minutes = stats["steps"] * spec.step / 60000
+        score = (stats["kills"] - stats["deaths"] - stats["suicides"]) / max(minutes, 1e-6)
+        perf = score if perf is None else 0.8 * perf + 0.2 * score
+        for name in set(g["league"] for g in games if g["league"]):
+            mine = [s for s in stats["per_seq"] if s["league"] == name]
+            if mine:
+                sc = sum(s["kills"] - s["deaths"] for s in mine) / max(sum(s["minutes"] for s in mine), 1e-6)
+                league_score[name] = 0.7 * league_score.get(name, sc) + 0.3 * sc
+        row = {"round": rnd, "skill": skill, "score": round(score, 3), "avg": round(perf, 3), "minutes": round(minutes, 1),
+               "kills": stats["kills"], "deaths": stats["deaths"], "dealt_per_min": round(stats["dealt"] / max(minutes, 1e-6), 1),
+               "kl": round(stats["kl"], 4), "entropy": round(stats["entropy"], 3), "value_loss": round(stats["value_loss"], 4),
+               "games_s": round(took_games, 1), "learn_s": round(stats["seconds"], 1), "shaping": round(shaping, 3)}
+        report_rounds.append(row)
+        log(f"  round {rnd}: skill {skill}, {minutes:.0f} min of play, kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} "
+            f"(score {score:+.2f}/min, avg {perf:+.2f}), dealt {row['dealt_per_min']}/min, KL {stats['kl']:.3f}, "
+            f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
+        # the best so far: the highest skill, then the best average at it (after a few rounds there)
+        at_skill = [r for r in report_rounds if r["skill"] == skill]
+        if len(at_skill) >= 3 and (best is None or skill > best["skill"] or (skill == best["skill"] and perf > best["avg"])):
+            best = {"skill": skill, "avg": perf, "round": rnd, "state": {k: v.detach().clone() for k, v in model.state_dict().items()}}
+        # the stock bots' skill follows how it does
+        if len(at_skill) >= 4 and perf > args.promote and skill < 5:
+            skill += 1
+            perf = None
+        elif len(at_skill) >= 4 and perf is not None and perf < -args.promote * 2 and skill > 1 and (best is None or skill > 1):
+            skill -= 1
+            perf = None
+        # its older versions
+        if rnd % args.league_every == 0:
+            name = f"league_{rnd}"
+            model.to_file(spec.hash).save(work / "networks" / f"{name}.jkpn")
+            league.append(name)
+            if len(league) > 5:
+                old = league.pop(0)
+                (work / "networks" / f"{old}.jkpn").unlink(missing_ok=True)
+                league_score.pop(old, None)
+        model.to_file(spec.hash).save(work / "networks" / "current.jkpn")
+        status.set(state="training", elapsed=int(elapsed()), batches=rnd, rounds=rnd, skill=skill,
+                   score=f"{perf if perf is not None else score:.2f}", right="")
+
+    if model is None:
+        raise RuntimeError("no round finished in the time given")
+    status.set(state="writing", elapsed=int(elapsed()))
+    if best is not None:
+        model.load_state_dict(best["state"])
+        log(f"kept the network of round {best['round']}: the best at skill {best['skill']} of the stock bots")
+    out = Path(args.out)
+    net = model.to_file(spec.hash)
+    net.header["practised"] = f"{rnd}"
+    net.save(out)
+    report = {"kind": "practice", "from": start.name, "rounds": report_rounds, "steps": steps_total, "skill": skill,
+              "kept_round": best["round"] if best else rnd, "kept_skill": best["skill"] if best else skill,
+              "kept_score": round(best["avg"], 3) if best else None, "device": device, "styles": model.styles,
+              "servers": count, "maps": maps, "minutes": round(elapsed() / 60, 1)}
+    out.with_suffix(".json").write_text(json.dumps(report, indent=1))
+    log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play")
+    shutil.rmtree(work, ignore_errors=True)                 # (its servers, games and older versions: done with)
+    status.set(state="done", out=out.name, message=f"practised {rnd} rounds, up to skill {report['kept_skill']} of the stock bots")
+
+
+def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args):
+    """One round's learning (PPO) from the network's own steps; returns what happened, for the report."""
+    t0 = time.time()
+    W = args.window
+    data, per_seq = [], []
+    tot = {"kills": 0.0, "deaths": 0.0, "dealt": 0.0, "taken": 0.0, "suicides": 0.0}
+    for s in seqs:
+        rows = s["rows"]
+        r, parts = rewards(rows, spec, shaping)
+        for k in tot:
+            tot[k] += parts[k]
+        per_seq.append(dict(parts, league=s["league"], minutes=len(rows) * spec.step / 60000))
+        t = train.tensors(rows, spec, device)
+        logits_old = torch.as_tensor(np.ascontiguousarray(rows["logits"]), dtype=torch.float32, device=device)
+        dead = torch.as_tensor(rows["selffloat"][:, spec.self_floats.index("dead")] > 0, device=device)
+        style = blend_vector(model, s["blend"], device)
+        data.append({"t": t, "r": torch.as_tensor(r, device=device), "logits_old": logits_old, "dead": dead, "style": style,
+                     "T": len(rows)})
+
+    def run_full(net, d, with_value):
+        """The whole sequence, a window at a time: what it remembered at each window's start, its logits, values."""
+        h, starts, logits, values = None, [], [], []
+        x = [v.unsqueeze(0) for v in d["t"][:5]]
+        style = None if d["style"] is None else d["style"].unsqueeze(0)
+        with torch.no_grad():
+            for a in range(0, d["T"], W):
+                starts.append(torch.zeros(1, 1, net.G, device=device) if h is None else h.clone())
+                z, h = net.features(*(v[:, a:a + W] for v in x), hidden=h, style=style)
+                logits.append(net.head1(torch.relu(net.head0(z))))
+                if with_value:
+                    values.append(critic(z).squeeze(-1))
+        return starts, torch.cat(logits, 1)[0], (torch.cat(values, 1)[0] if with_value else None)
+
+    chunks = []
+    for i, d in enumerate(data):
+        d["teacher_h"], _tl, _ = run_full(teacher, d, False)
+        old_lp = log_prob(d["logits_old"], d["t"][5], d["t"][6], spec)
+        d["old_lp"] = old_lp
+        for c, a in enumerate(range(0, d["T"] - 1, W)):
+            chunks.append((i, a, c))
+
+    stats = {"kl": 0.0, "entropy": 0.0, "value_loss": 0.0, "n": 0}
+    model.train()
+    for epoch in range(args.epochs):
+        # what it remembers and expects, by the network as it is now
+        for d in data:
+            d["h"], _l, v = run_full(model, d, True)
+            r, vv, T = d["r"].cpu().numpy(), v.cpu().numpy(), d["T"]
+            adv = np.zeros(T, np.float32)
+            last = 0.0
+            for t in range(T - 2, -1, -1):
+                last = r[t] + GAMMA * vv[t + 1] - vv[t] + GAMMA * LAMBDA * last
+                adv[t] = last
+            d["adv"] = torch.as_tensor(adv, device=device)
+            d["ret"] = d["adv"] + v
+        order = rng.permutation(len(chunks))
+        for b0 in range(0, len(order), args.batch):
+            pick = [chunks[j] for j in order[b0:b0 + args.batch]]
+            L = W
+            xs = [[] for _ in range(5)]
+            ch, bt, olp, adv, ret, mask, h0, th0, sty = [], [], [], [], [], [], [], [], []
+            for i, a, c in pick:
+                d = data[i]
+                end = min(a + L, d["T"])
+                n = end - a
+
+                def padded(v, n=n):
+                    if n == L:
+                        return v
+                    shape = (L - n,) + tuple(v.shape[1:])
+                    return torch.cat([v, torch.zeros(shape, dtype=v.dtype, device=device)])
+                for j in range(5):
+                    xs[j].append(padded(d["t"][j][a:end]))
+                ch.append(padded(d["t"][5][a:end]))
+                bt.append(padded(d["t"][6][a:end]))
+                olp.append(padded(d["old_lp"][a:end]))
+                adv.append(padded(d["adv"][a:end]))
+                ret.append(padded(d["ret"][a:end]))
+                m = torch.ones(n, device=device)
+                if a + n >= d["T"]:
+                    m[-1] = 0                            # (the last step: nothing came of it yet)
+                mask.append(padded(m * (~d["dead"][a:end]).float()))
+                h0.append(d["h"][c])
+                th0.append(d["teacher_h"][c])
+                sty.append(d["style"])
+            x = [torch.stack(v) for v in xs]
+            choice, button = torch.stack(ch), torch.stack(bt)
+            olp, adv, ret, mask = torch.stack(olp), torch.stack(adv), torch.stack(ret), torch.stack(mask)
+            h0, th0 = torch.cat(h0, 1), torch.cat(th0, 1)
+            style = None if sty[0] is None else torch.stack(sty)
+            z, _ = model.features(*x, hidden=h0, style=style)
+            logits = model.head1(torch.relu(model.head0(z)))
+            value = critic(z.detach()).squeeze(-1)
+            with torch.no_grad():
+                tz, _ = teacher.features(*x, hidden=th0, style=style)
+                tlogits = teacher.head1(torch.relu(teacher.head0(tz)))
+            lp = log_prob(logits, choice, button, spec)
+            ratio = torch.exp(torch.clamp(lp - olp, -20, 20))
+            msum = mask.sum().clamp(min=1)
+            a_n = (adv - (adv * mask).sum() / msum) / (((adv - (adv * mask).sum() / msum) ** 2 * mask).sum() / msum).sqrt().clamp(min=1e-6)
+            pg = -(torch.min(ratio * a_n, torch.clamp(ratio, 1 - args.clip, 1 + args.clip) * a_n) * mask).sum() / msum
+            ent, kl = entropy_and_kl(logits, tlogits, spec)
+            ent_m, kl_m = (ent * mask).sum() / msum, (kl * mask).sum() / msum
+            vmask = (torch.arange(L, device=device).unsqueeze(0) < torch.tensor([min(L, data[i]["T"] - a) for i, a, _c in pick],
+                                                                                 device=device).unsqueeze(1)).float()
+            v_loss = (((value - ret) ** 2) * vmask).sum() / vmask.sum().clamp(min=1)
+            loss = pg + 0.5 * v_loss - args.entropy * ent_m + args.kl * kl_m
+            if human and args.copy > 0:
+                loss = loss + args.copy * copy_loss(model, human, spec, device, rng, args)
+            opt.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(list(model.parameters()) + list(critic.parameters()), 1.0)
+            opt.step()
+            stats["kl"] += kl_m.item()
+            stats["entropy"] += ent_m.item()
+            stats["value_loss"] += v_loss.item()
+            stats["n"] += 1
+    n = max(1, stats["n"])
+    return {"steps": sum(d["T"] for d in data), "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
+            "value_loss": stats["value_loss"] / n, "seconds": time.time() - t0, "per_seq": per_seq, **tot}
+
+
+def copy_loss(model, human, spec, device, rng, args):
+    """Copying a batch of the players' own play (train.py's loss), with their styles."""
+    picks = rng.integers(0, len(human), size=min(16, len(human)))
+    out = [[] for _ in range(7)]
+    rows_who = []
+    for k in picks:
+        p, who = human[int(k)]
+        a = int(rng.integers(0, len(p) - args.window + 1))
+        t = train.tensors(p[a:a + args.window], spec, device)
+        for j in range(7):
+            out[j].append(t[j])
+        rows_who.append(who)
+    x = [torch.stack(o) for o in out]
+    style = model.style_of(torch.as_tensor(rows_who, device=device)) if model.D else None
+    logits, _ = model(*x[:5], style=style)
+    loss, _each, _right = train.losses(model, logits, x[5], x[6])
+    return loss

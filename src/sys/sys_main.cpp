@@ -143,6 +143,12 @@ static void Sys_ErrorDialog(const char *error) {
 		ConsoleLogWriteOut(fp);
 		fclose(fp);
 
+		// a dedicated server started without a window (com_consoleWindow 0: the trainer's practice servers) has
+		// nobody to read a message box: it only leaves the log
+		if (!strcmp(Cvar_VariableString("com_consoleWindow"), "0")) {
+			return;
+		}
+
 		const char *errorMessage = va("%s\n\nThe error log was written to %s", error, crashLogPath);
 		if (SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL) < 0) {
 			fprintf(stderr, "%s", errorMessage);
@@ -219,7 +225,7 @@ void Sys_WriteCrashlog();
 
 int main(int argc, char* argv[]) {
 	int		i;
-	char	commandLine[MAX_STRING_CHARS] = { 0 };
+	char	commandLine[MAX_STRING_CHARS * 4] = { 0 };	// (one MAX_STRING_CHARS cut long folder paths' command lines short)
 	int		missingFuncs = Sys_FindFunctions();
 
 #if defined(_MSC_VER) && !defined(_DEBUG)

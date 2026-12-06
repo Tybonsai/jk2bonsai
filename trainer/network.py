@@ -160,7 +160,7 @@ def random_network(spec, H=256, E=128, heads=4, G=256, seed=1, dims=None):
     """A network of random weights for this spec (as the engine's ai_padawan_net random; not the same numbers)."""
     rng = np.random.default_rng(seed)
     dims = dims or {"weapon": 8, "weaponstate": 4, "sabermove": 16, "saberblocked": 8, "anim": 16, "stance": 4, "forcepower": 8,
-                    "handextend": 4, "pmtype": 4, "gametype": 4, "team": 2, "forceside": 2, "movedir": 4, "etype": 8, "item": 8}
+                    "handextend": 4, "pmtype": 4, "gametype": 4, "team": 2, "forceside": 2, "movedir": 4, "etype": 8, "item": 8, "map": 8}
     net = Network()
     net.header = {"arch": "A1", "spec": spec.hash, "H": H, "E": E, "heads": heads, "G": G}
     for table, size in spec.tables.items():

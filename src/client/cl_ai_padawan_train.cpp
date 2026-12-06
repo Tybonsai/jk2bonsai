@@ -11,9 +11,14 @@ Players Seen shows it (ui_ai_padawanTrain, and ui_ai_padawanTrainMode for its bu
 run is done, its network plays AI Padawans from the next map (sv_ai_padawanNet), told once on the
 screen; a run that ended after the game was closed is taken up at the next start.
 
+A run is of one of two kinds (status.txt's kind): TRAIN copies the players' play; PRACTICE has the
+network in use play games against the stock bots, older versions of itself and its own blends, on
+servers without a window, and learn from how they went (docs/ai-padawan-practice.md).
+
   ai_padawan_train              train now (asks first if the trainer was never downloaded)
+  ai_padawan_train practice     practise now (the same question first)
   ai_padawan_train cpu|cuda     the answer: download the trainer for the processor or an NVIDIA
-                                graphics card, then train
+                                graphics card, then train (or practise, if that was asked)
   ai_padawan_train cancel       no download
   ai_padawan_train stop         stop: nothing is written, the network in use stays
   ai_padawan_train status       what training/status.txt says
@@ -23,6 +28,7 @@ screen; a run that ended after the game was closed is taken up at the next start
   cl_ai_padawanTrainPause       1: training waits while you are in a game (training/pause,
                                 renewed every 10 s: train.py ignores one older than 30 s)
   cl_ai_padawanTrainMinutes     how long a run trains at most
+  cl_ai_padawanPracticeMinutes  how long a practice run plays at most (60)
   cl_ai_padawanTrainGpu         cpu or cuda: what the trainer was downloaded for (the answer)
   cl_ai_padawanTrainPython      (development) a python.exe with torch to run train.py with: no download
 ===========================================================================
@@ -47,6 +53,7 @@ screen; a run that ended after the game was closed is taken up at the next start
 static cvar_t	*cl_ai_padawanTrainAfterGame;
 static cvar_t	*cl_ai_padawanTrainPause;
 static cvar_t	*cl_ai_padawanTrainMinutes;
+static cvar_t	*cl_ai_padawanPracticeMinutes;
 static cvar_t	*cl_ai_padawanTrainGpu;
 static cvar_t	*cl_ai_padawanTrainApplied;
 static cvar_t	*cl_ai_padawanTrainPython;
@@ -54,6 +61,7 @@ static cvar_t	*cl_ai_padawanTrainPython;
 static struct {
 	int			nextRead;			// cls.realtime of the next look at the status
 	int			asking;				// 0, or the download question: 1 processor only, 2 with an NVIDIA card
+	qboolean	askedPractice;		// the question was asked for a practice run
 	qboolean	running;			// a run is going (the status says so and its program is there)
 	qboolean	newPlay;			// a game ended since the last run started (Train After Each Game)
 	qboolean	pauseWritten;		// training/pause is ours
@@ -194,17 +202,33 @@ static void Train_RemovePause( void ) {
 	}
 }
 
-// starts the helper; it says how far it is in the status from then on
-static qboolean Train_Start( void ) {
+static float Train_Minutes( qboolean practice ) {
+	if ( practice ) {
+		return cl_ai_padawanPracticeMinutes->value > 0 ? cl_ai_padawanPracticeMinutes->value : 60.0f;
+	}
+	return cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f;
+}
+
+// starts the helper; it says how far it is in the status from then on. practice: a practice run, from
+// the network in use (the newest, when none is)
+static qboolean Train_Start( qboolean practice ) {
 #ifdef _WIN32
 	char				folder[MAX_OSPATH], cmd[MAX_OSPATH * 4];
 	STARTUPINFOA		si;
 	PROCESS_INFORMATION	pi;
 	const char			*gpu = !Q_stricmp( cl_ai_padawanTrainGpu->string, "cuda" ) ? "cuda" : "cpu";
+	const char			*net = Cvar_VariableString( "sv_ai_padawanNet" );
 
 	Train_ProgramFolder( folder, sizeof( folder ) );
-	Com_sprintf( cmd, sizeof( cmd ), "\"%sjk2bonsaitrainer.exe\" train --gpu %s --minutes %g --data \"%s\"", folder, gpu,
-		cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f, FS_AIPadawanRoot() );
+	Com_sprintf( cmd, sizeof( cmd ), "\"%sjk2bonsaitrainer.exe\" train --kind %s --gpu %s --minutes %g --data \"%s\"", folder,
+		practice ? "practice" : "copy", gpu, Train_Minutes( practice ), FS_AIPadawanRoot() );
+	if ( practice ) {
+		// the servers it plays on: the game's own data (fs_basepath), and the network in use to start from
+		Q_strcat( cmd, sizeof( cmd ), va( " --basepath \"%s\"", Cvar_VariableString( "fs_basepath" ) ) );
+		if ( net[0] && !strchr( net, '"' ) ) {
+			Q_strcat( cmd, sizeof( cmd ), va( " --from \"%s\"", net ) );
+		}
+	}
 	if ( cl_ai_padawanTrainPython->string[0] ) {
 		Q_strcat( cmd, sizeof( cmd ), va( " --python \"%s\"", cl_ai_padawanTrainPython->string ) );
 	}
@@ -219,13 +243,13 @@ static qboolean Train_Start( void ) {
 	}
 	CloseHandle( pi.hThread );
 	CloseHandle( pi.hProcess );
-	Com_Printf( "AI Padawans: training, up to %g minutes, in the background (the icon by the clock)\n",
-		cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f );
+	Com_Printf( "AI Padawans: %s, up to %g minutes, in the background (the icon by the clock)\n",
+		practice ? "practising" : "training", Train_Minutes( practice ) );
 	tr.running = qtrue;
 	tr.newPlay = qfalse;
 	tr.nextRead = cls.realtime + 2000;		// (the helper writes its first status)
 	Cvar_Set( "ui_ai_padawanTrainMode", "stop" );
-	Cvar_Set( "ui_ai_padawanTrain", "Training is starting." );
+	Cvar_Set( "ui_ai_padawanTrain", practice ? "Practice is starting." : "Training is starting." );
 	return qtrue;
 #else
 	Com_Printf( "Training from the game is on Windows; elsewhere run trainer/train.py --data %s\n", FS_AIPadawanRoot() );
@@ -246,6 +270,8 @@ static void Train_Set( const char *name, const char *value ) {
 static void Train_Show( std::map<std::string, std::string> &v ) {
 	const std::string	&s = v["state"];
 	const char			*mode = "train", *text;
+	qboolean			practice = (qboolean)( v["kind"] == "practice" );
+	const char			*Run = practice ? "Practice" : "Training", *run = practice ? "practice" : "training";
 	int					right = v["right"].empty() ? -1 : (int)( atof( v["right"].c_str() ) * 100 + 0.5f );
 
 #ifndef _WIN32
@@ -264,6 +290,13 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 	} else if ( tr.running && s == "downloading" ) {
 		mode = "stop";
 		text = va( "Getting the trainer: %s of %s.", Train_Size( _atoi64( v["done"].c_str() ) ), Train_Size( _atoi64( v["total"].c_str() ) ) );
+	} else if ( tr.running && practice && ( s == "training" || s == "paused" ) ) {
+		int el = atoi( v["elapsed"].c_str() ), rounds = atoi( v["rounds"].c_str() );
+
+		mode = "stop";
+		text = va( "Practising%s: %i of %g minutes, %i round%s of games%s. STOP ends it, keeping the network you have.",
+			s == "paused" ? " (waiting while you play)" : "", el / 60, atof( v["minutes"].c_str() ), rounds, rounds == 1 ? "" : "s",
+			v["skill"].empty() ? "" : va( ", against stock bots of skill %s", v["skill"].c_str() ) );
 	} else if ( tr.running && ( s == "training" || s == "paused" ) ) {
 		int el = atoi( v["elapsed"].c_str() );
 
@@ -272,12 +305,12 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 			el / 60, atof( v["minutes"].c_str() ), right >= 0 ? va( ", %i%% of its choices right", right ) : "" );
 	} else if ( tr.running && s == "writing" ) {
 		mode = "stop";
-		text = "Training: writing the new network.";
+		text = va( "%s: writing the new network.", Run );
 	} else if ( tr.running ) {
 		mode = "stop";
-		text = "Training is starting.";
+		text = va( "%s is starting.", Run );
 	} else if ( Train_Going( s ) ) {
-		text = "The last training ended without finishing (the trainer was closed). TRAIN starts again.";
+		text = va( "The last %s ended without finishing (the trainer was closed). %s starts again.", run, practice ? "PRACTICE" : "TRAIN" );
 	} else if ( s == "done" && !v["out"].empty() ) {
 		std::string	net = v["out"].substr( 0, v["out"].rfind( '.' ) );
 		qboolean	inUse = (qboolean)( !Q_stricmp( Cvar_VariableString( "sv_ai_padawanNet" ), net.c_str() ) );
@@ -285,23 +318,25 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 		int			y, mo, d, h, mi;
 		char		when[64];
 
-		// (padawan_<date>_<time>: the menus' font has no _, so the date in words)
-		if ( sscanf( net.c_str(), "padawan_%4d%2d%2d_%2d%2d", &y, &mo, &d, &h, &mi ) == 5 ) {
+		// (padawan_<date>_<time>, practice_<date>_<time>: the menus' font has no _, so the date in words)
+		if ( sscanf( net.c_str(), "padawan_%4d%2d%2d_%2d%2d", &y, &mo, &d, &h, &mi ) == 5
+			|| sscanf( net.c_str(), "practice_%4d%2d%2d_%2d%2d", &y, &mo, &d, &h, &mi ) == 5 ) {
 			Com_sprintf( when, sizeof( when ), " (%04d-%02d-%02d %02d:%02d)", y, mo, d, h, mi );
 		} else {
 			Com_sprintf( when, sizeof( when ), " (%s)", net.c_str() );
 		}
-		text = va( "The last training%s made a network%s: %s.", when, right >= 0 ? va( " with %i%% of its choices right", right ) : "",
+		text = va( "The last %s%s made a network%s: %s.", run, when,
+			practice ? "" : right >= 0 ? va( " with %i%% of its choices right", right ) : "",
 			inUse ? "it plays your AI Padawans" : "it plays them from the next map" );
 	} else if ( s == "nothing" ) {
-		text = va( "Nothing to train on yet: %s", v["message"].c_str() );
+		text = va( "Nothing to %s yet: %s", practice ? "practise" : "train on", v["message"].c_str() );
 	} else if ( s == "failed" ) {
-		text = va( "The last training went wrong: %s", v["message"].empty() ? "see ai_padawan/training/train.log" : v["message"].c_str() );
+		text = va( "The last %s went wrong: %s", run, v["message"].empty() ? "see ai_padawan/training/train.log" : v["message"].c_str() );
 	} else if ( s == "stopped" ) {
-		text = "The last training was stopped: your AI Padawans keep the network they had.";
+		text = va( "The last %s was stopped: your AI Padawans keep the network they had.", run );
 	} else {
-		text = va( "TRAIN teaches your AI Padawans from all of this, up to %g minutes, in the background (an icon by the clock).",
-			cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f );
+		text = va( "TRAIN teaches your AI Padawans from all of this, up to %g minutes; PRACTICE has them play games of their own and "
+			"learn from them, up to %g minutes. Both run in the background (an icon by the clock).", Train_Minutes( qfalse ), Train_Minutes( qtrue ) );
 	}
 	Train_Set( "ui_ai_padawanTrainMode", mode );
 	Train_Set( "ui_ai_padawanTrain", text );
@@ -370,7 +405,7 @@ void CL_AIPadawanTrain_Frame( void ) {
 	// Train After Each Game: once out of the game
 	if ( tr.newPlay && cl_ai_padawanTrainAfterGame->integer && cls.state == CA_DISCONNECTED && !com_sv_running->integer
 		&& !tr.running && Train_Ready() ) {
-		Train_Start();
+		Train_Start( qfalse );
 	}
 	Train_Show( v );
 }
@@ -443,20 +478,23 @@ static void CL_AIPadawanTrain_f( void ) {
 	} else if ( !Q_stricmp( arg, "cpu" ) || !Q_stricmp( arg, "cuda" ) ) {
 		tr.asking = 0;
 		Cvar_Set( "cl_ai_padawanTrainGpu", Q_stricmp( arg, "cuda" ) ? "cpu" : "cuda" );
-		Train_Start();
-	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) ) {
+		Train_Start( tr.askedPractice );
+	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) || !Q_stricmp( arg, "practice" ) ) {
+		qboolean practice = (qboolean)!Q_stricmp( arg, "practice" );
+
 		if ( Train_Ready() ) {
 			tr.asking = 0;
-			Train_Start();
+			Train_Start( practice );
 		} else {
 #ifdef _WIN32
 			tr.asking = Train_HasNvidia() ? 2 : 1;
+			tr.askedPractice = practice;
 #else
-			Train_Start();
+			Train_Start( practice );
 #endif
 		}
 	} else {
-		Com_Printf( "ai_padawan_train [start | cpu | cuda | cancel | stop | status]\n" );
+		Com_Printf( "ai_padawan_train [start | practice | cpu | cuda | cancel | stop | status]\n" );
 	}
 	CL_AIPadawanTrain_Frame();
 }
@@ -465,6 +503,7 @@ void CL_AIPadawanTrain_Init( void ) {
 	cl_ai_padawanTrainAfterGame = Cvar_Get( "cl_ai_padawanTrainAfterGame", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainPause = Cvar_Get( "cl_ai_padawanTrainPause", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainMinutes = Cvar_Get( "cl_ai_padawanTrainMinutes", "10", CVAR_ARCHIVE );
+	cl_ai_padawanPracticeMinutes = Cvar_Get( "cl_ai_padawanPracticeMinutes", "60", CVAR_ARCHIVE );
 	cl_ai_padawanTrainGpu = Cvar_Get( "cl_ai_padawanTrainGpu", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainApplied = Cvar_Get( "cl_ai_padawanTrainApplied", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainPython = Cvar_Get( "cl_ai_padawanTrainPython", "", CVAR_ARCHIVE );
@@ -485,7 +524,7 @@ ended starts a run.
 void CL_AIPadawanTrain_Shutdown( void ) {
 	Train_RemovePause();
 	if ( cl_ai_padawanTrainAfterGame && tr.newPlay && cl_ai_padawanTrainAfterGame->integer && !tr.running && Train_Ready() ) {
-		Train_Start();
+		Train_Start( qfalse );
 	}
 	Cmd_RemoveCommand( "ai_padawan_train" );
 }

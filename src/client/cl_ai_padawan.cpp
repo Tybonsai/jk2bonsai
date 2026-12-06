@@ -189,11 +189,14 @@ void CL_AIPadawan_Snapshot( void ) {
 	{
 		static const entityState_t	*ents[MAX_PARSE_ENTITIES];
 		byte				areaBits[MAX_MAP_AREA_BYTES];
+		char				map[MAX_QPATH];
 		padView_t			v;
 		int					i;
 
 		v.time = now;
 		v.gametype = atoi( Info_ValueForKey( Me_ConfigString( CS_SERVERINFO ), "g_gametype" ) );
+		Q_strncpyz( map, Info_ValueForKey( Me_ConfigString( CS_SERVERINFO ), "mapname" ), sizeof( map ) );
+		v.map = map;
 		v.ps = &cl.snap.ps;
 		v.numEnts = cl.snap.numEntities < MAX_PARSE_ENTITIES ? cl.snap.numEntities : MAX_PARSE_ENTITIES;
 		for ( i = 0; i < v.numEnts; i++ ) {

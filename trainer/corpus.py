@@ -116,10 +116,30 @@ def obs_of(data, s):
     return None
 
 
+def newest(specs):
+    """Of the specs of some files, the one of the latest version of what a bot sees (the first of them)."""
+    best = None
+    for sp in specs:
+        if best is None or sp.version > best.version:
+            best = sp
+    return best
+
+
+def fits(spec_from, spec_to):
+    """Whether a file's records can be read as spec_to's: the same, or an older version spec_to grew from."""
+    if spec_from.hash == spec_to.hash:
+        return True
+    try:
+        return spec_to.older(spec_from.version).hash == spec_from.hash
+    except ValueError:
+        return False
+
+
 def sessions_rows(data, sessions, spec=None):
-    """{session id: (spec, its rows)} of every session whose observations are there; files of another spec are
-    left out (they were made by another version of what a bot sees)."""
-    out, files = {}, {}
+    """{session id: (spec, its rows)} of every session whose observations are there, all read as one spec: the one
+    given, or the newest of the files'. A file of an older version is read by the numbers' names, those it did not
+    have 0 (observations.conform); files of another spec are left out."""
+    out, files, picked = {}, {}, []
     for s in sessions:
         path = obs_of(data, s)
         if path is None:
@@ -127,14 +147,15 @@ def sessions_rows(data, sessions, spec=None):
         if path not in files:
             files[path] = observations.Observations(path)
         obs = files[path]
-        if spec is not None and obs.spec.hash != spec.hash:
-            continue
-        spec = spec or obs.spec
         r = obs.records
         pick = r[(r["client"] == s.client) & (r["time"] >= s.start) & (r["time"] <= max(s.end, s.start))]
         pick = pick[(pick["flags"] & (observations.FLAG_BOT | observations.FLAG_NETWORK)) == 0]
         if len(pick):
-            out[s.id] = (obs.spec, np.array(pick))
+            picked.append((s.id, obs.spec, pick))
+    spec = spec or newest(sp for _id, sp, _r in picked)
+    for sid, sp, pick in picked:
+        if fits(sp, spec):
+            out[sid] = (spec, np.array(observations.conform(pick, sp, spec)))
     return out
 
 

@@ -50,6 +50,7 @@ cvar_t	*com_viewlog;
 cvar_t	*com_speeds;
 cvar_t	*com_developer;
 cvar_t	*com_dedicated;
+static cvar_t	*com_consoleWindow;
 cvar_t	*com_timescale;
 cvar_t	*com_fixedtime;
 cvar_t	*com_journal;
@@ -2663,9 +2664,12 @@ void Com_Init( char *commandLine ) {
 	SV_Init();
 
 	com_dedicated->modified = qfalse;
+	// com_consoleWindow 0 (on the command line): a dedicated server without a window of its own (the trainer's
+	// practice servers, which nobody watches; what it prints is in its log)
+	com_consoleWindow = Cvar_Get( "com_consoleWindow", "1", CVAR_INIT );
 	if ( !com_dedicated->integer ) {
 		CL_Init();
-	} else {
+	} else if ( com_consoleWindow->integer ) {
 		CON_CreateConsoleWindow();
 	}
 
@@ -2969,7 +2973,9 @@ void Com_Frame( void ) {
 			CL_StartHunkUsers();	//fire up the UI!
 		} else {
 			CL_Shutdown();
-			CON_CreateConsoleWindow();
+			if ( !com_consoleWindow || com_consoleWindow->integer ) {
+				CON_CreateConsoleWindow();
+			}
 		}
 	}
 

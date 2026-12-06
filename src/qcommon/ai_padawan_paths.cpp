@@ -6,7 +6,8 @@ FOLDER"). Older versions kept a hosted game's recording in <home>/<mod>/recordin
 <home>/<mod>/ai_padawan, and this computer's player's play and profiles.txt in <home>/ai_padawan, where
 <home> could be the documents folder. Those files are moved (not copied) into hosted/, networks/,
 me/ and profiles.txt of the folder; a name already taken there gets _2, _3 and so on. profiles.txt
-names each session's file: those names are rewritten to the files' new places.
+names each session's file: those names are rewritten to the files' new places. fs_aiPadawanMigrate 0
+(set on the command line) moves nothing: the trainer's practice servers run with a folder of their own.
 */
 
 #include "q_shared.h"
@@ -18,6 +19,11 @@ names each session's file: those names are rewritten to the files' new places.
 #include <string>
 #include <vector>
 #include <utility>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 static int											mig_moved;
 static std::vector<std::pair<std::string, std::string>>	mig_fields;		// a session's old file field, its new one
@@ -37,8 +43,30 @@ static std::string Mig_Norm( const char *path ) {
 	return s;
 }
 
+// the folder's own path, links and junctions followed (Windows); as given when it is not there
+static std::string Mig_Real( const std::string &path ) {
+#ifdef _WIN32
+	HANDLE	h = CreateFileA( path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+				FILE_FLAG_BACKUP_SEMANTICS, NULL );
+	char	real[MAX_OSPATH];
+	DWORD	len = 0;
+
+	if ( h != INVALID_HANDLE_VALUE ) {
+		len = GetFinalPathNameByHandleA( h, real, sizeof( real ), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS );
+		CloseHandle( h );
+	}
+	if ( len > 0 && len < sizeof( real ) ) {
+		return !strncmp( real, "\\\\?\\", 4 ) ? real + 4 : real;
+	}
+#endif
+	return path;
+}
+
+// one folder, however it is written: a folder reached through a link or junction (as a worktree's .local) is the
+// same as its target, else the start would "move" its files onto themselves under new names
 static bool Mig_Same( const std::string &a, const std::string &b ) {
-	return !Q_stricmp( Mig_Norm( a.c_str() ).c_str(), Mig_Norm( b.c_str() ).c_str() );
+	return !Q_stricmp( Mig_Norm( a.c_str() ).c_str(), Mig_Norm( b.c_str() ).c_str() )
+		|| !Q_stricmp( Mig_Norm( Mig_Real( a ).c_str() ).c_str(), Mig_Norm( Mig_Real( b ).c_str() ).c_str() );
 }
 
 static bool Mig_EndsWith( const std::string &s, const char *end ) {
@@ -194,6 +222,11 @@ void AIPad_Migrate( void ) {
 	mig_moved = 0;
 	mig_fields.clear();
 	mig_scanned.clear();
+	// a program started with a folder of its own for a while (the trainer's practice servers) moves nothing
+	// into it: the player's own folder would be emptied into that one
+	if ( !Cvar_Get( "fs_aiPadawanMigrate", "1", CVAR_INIT )->integer ) {
+		return;
+	}
 	for ( const char *cv : { "fs_homepath", "fs_basepath" } ) {
 		std::string b = Cvar_VariableString( cv );
 		bool		seen = b.empty();
