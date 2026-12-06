@@ -489,6 +489,9 @@ void CL_AIPadawanTrain_Init( void );					// training AI Padawans from the game (
 void CL_AIPadawanTrain_Frame( void );
 void CL_AIPadawanTrain_Draw( void );
 void CL_AIPadawanTrain_Shutdown( void );
+void CL_AIPadawanNets_Init( void );					// the networks: pick, delete, prune (cl_ai_padawan_nets.cpp)
+void CL_AIPadawanNets_Trained( void );
+void CL_AIPadawanNets_Shutdown( void );
 void CL_AIPadawanPlayers_AddOwn( const char *file, int client, int from, int to, int played, long long real );
 void CL_KillTracker_Gamestate( void );
 void CL_KillTracker_Snapshot( void );

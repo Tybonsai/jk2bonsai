@@ -4,6 +4,15 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.4.2
+
+- NETWORKS in Players Seen lists the networks training made, newest first: how often each one's
+  choices were right, how many minutes of play it learned from, its size, which one is in use and
+  which did no better than guessing. USE picks the one that plays your AI Padawans (from the next
+  map), DELETE moves one to the Recycle Bin (never the one in use), and PRUNE removes old ones by
+  your settings: keep the newest few, remove those older than a day, a week or a month, remove the
+  poor ones, and prune after each training.
+
 ## 0.4.1
 
 - Stopping AI Padawan training (STOP in Players Seen, or Stop on the icon by the clock) now keeps the

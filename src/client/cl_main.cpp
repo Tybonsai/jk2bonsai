@@ -3070,6 +3070,7 @@ void CL_Init( void ) {
 	CL_KillTracker_Init();
 	CL_AIPadawan_Init();
 	CL_AIPadawanTrain_Init();
+	CL_AIPadawanNets_Init();
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
@@ -3096,6 +3097,7 @@ void CL_Shutdown( void ) {
 	CL_Report_Shutdown();
 	CL_KillTracker_Shutdown();
 	CL_AIPadawan_Stop();
+	CL_AIPadawanNets_Shutdown();
 	CL_AIPadawanTrain_Shutdown();		// (after the last game's end: Train After Each Game)
 	CL_AIPadawanPlayers_Shutdown();
 

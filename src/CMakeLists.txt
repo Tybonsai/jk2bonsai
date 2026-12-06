@@ -353,6 +353,7 @@ if (BuildMVMP)
 		"client/cl_ai_padawan.cpp"
 		"client/cl_ai_padawan_players.cpp"
 		"client/cl_ai_padawan_train.cpp"
+		"client/cl_ai_padawan_nets.cpp"
 		"client/cl_avi.cpp"
 		"client/cl_cgame.cpp"
 		"client/cl_cin.cpp"

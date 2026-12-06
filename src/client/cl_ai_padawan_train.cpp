@@ -364,6 +364,7 @@ void CL_AIPadawanTrain_Frame( void ) {
 		Cvar_Set( "sv_ai_padawanNet", tr.pending.c_str() );
 		Cvar_Set( "cl_ai_padawanTrainApplied", tr.pending.c_str() );
 		tr.pending.clear();
+		CL_AIPadawanNets_Trained();		// (Prune After Each Training)
 	}
 
 	// Train After Each Game: once out of the game

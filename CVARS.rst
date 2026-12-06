@@ -1238,6 +1238,43 @@ Client-Side
 
 ..
 
+:Name: cl_ai_padawanNetKeep
+:Values: "0", "1", "2", "3", "5", "10", "20"
+:Default: "3"
+:Description:
+   Prune (Players Seen, NETWORKS) removes the networks after the newest
+   this many; 0: no matter how many there are. The network in use is
+   always kept.
+
+..
+
+:Name: cl_ai_padawanNetOlder
+:Values: "0", "1", "7", "30" (days)
+:Default: "0"
+:Description:
+   Prune removes the networks older than this many days; 0: no matter
+   how old.
+
+..
+
+:Name: cl_ai_padawanNetPoor
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   1: prune removes the networks that did no better than always
+   choosing the commonest (their report, ``networks/<name>.json``).
+
+..
+
+:Name: cl_ai_padawanNetPruneAfter
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: when training made a network and it is put in use, the others are
+   pruned by the settings above.
+
+..
+
 :Name: cl_ai_padawanTrainPython
 :Values: a path to python.exe
 :Default: ""
@@ -1698,6 +1735,12 @@ New Commands
   processor or an NVIDIA card, then train), ``cancel``, ``stop`` (nothing is written: the network in use stays)
   and ``status``. The game starts ``jk2bonsaitrainer.exe`` beside it, which can also be run itself:
   ``jk2bonsaitrainer.exe train [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
+* ``ai_padawan_nets``: the networks training made (Players Seen, NETWORKS), newest first, with how often
+  each was right on play it did not learn from (and always guessing the commonest), the play it learned
+  from and its size. ``select <row>``, ``up``, ``down``, ``use`` (the picked one plays the AI Padawans
+  from the next map), ``delete`` (to the Recycle Bin, never the one in use), ``prune`` (what the
+  ``cl_ai_padawanNet*`` settings name, to the Recycle Bin), and ``keep | older | poor | after`` (the
+  next value of a prune setting).
 * ``ai_padawan_net``: what plays the AI Padawans (``sv_ai_padawanNet``).
   ``ai_padawan_net random <name> [seed] [H E heads G]`` writes a network of random weights to
   ``networks/<name>.jkpn`` of the AI Padawans' folder, for tests
