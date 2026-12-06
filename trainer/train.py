@@ -53,6 +53,10 @@ import torch
 from torch import nn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == "__main__":
+    # practice.py imports this file as "train": the same module, not a second copy, else its Stopped and
+    # NothingToLearn are other classes than the ones main() catches (a STOP of practice was reported as failed)
+    sys.modules["train"] = sys.modules[__name__]
 import corpus  # noqa: E402
 import network  # noqa: E402
 import observations  # noqa: E402
@@ -335,6 +339,8 @@ def main():
                     "practised already was kept at)")
     pr.add_argument("--promote", type=float, default=0.3, help="kills less deaths a minute that raise the stock bots' skill")
     pr.add_argument("--league-every", type=int, default=10, help="rounds between the older versions kept to play against")
+    pr.add_argument("--others", type=int, default=1, help="1: the player's other networks (networks/, not those no better "
+                    "than guessing) are opponents too; 0: only its own older versions")
     pr.add_argument("--lr", type=float, default=1e-4)
     pr.add_argument("--epochs", type=int, default=3)
     pr.add_argument("--clip", type=float, default=0.2)

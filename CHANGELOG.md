@@ -4,6 +4,17 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.5.2
+
+- STOP in Players Seen now ends a practice properly. Before, a practice stopped from the game (or
+  from the icon by the clock) was reported as having gone wrong, and it could take a while to stop;
+  now it stops within a few seconds, Players Seen says "Stopping" at once, and then that it was
+  stopped, keeping the network your AI Padawans had.
+- PRACTICE also has your AI Padawans fight your other networks, the ones in NETWORKS: copies
+  trained on other recordings and earlier practised networks each fight in their own way. They meet
+  most often the ones they lose to. Networks marked "no better than guessing" are left out, and the
+  game's own bots stay the measure of how strong they are.
+
 ## 0.5.1
 
 - PRACTICE again carries on where the last practice ended, instead of starting over: the game's

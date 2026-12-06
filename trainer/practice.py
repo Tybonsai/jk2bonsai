@@ -11,7 +11,9 @@ games (free for all, on the maps the player played), and learns from what came o
 2. Several servers without a window (the game's own program: dedicated, sv_turbo, many times as fast as the
    game is played) each play a short game: AI Padawans played by it (each with a blend of the user's own AI
    Padawans or a new random one, fighting each other too), the stock bots at a skill that rises as it does
-   better, and its own older versions (a copy kept every few rounds, more often those it does worst against).
+   better, and its own older versions (a copy kept every few rounds) and the player's other networks (those in
+   networks/ but the one practised, the copy it is held to and any no better than guessing: copies made from other
+   recordings and earlier practised ones each fight in their own way), more often those it does worst against.
    A server writes what the network's AI Padawans saw and chose (sv_ai_padawanObs 2) with their tallies.
 3. Rewards, each step: a kill +1, damage done +1 per 100, damage taken -0.5 per 100, a death -1; and while it
    learns to get about (fading to nothing by half the run) a little for coming nearer an opponent it sees or
@@ -193,8 +195,9 @@ class Servers:
                 line = B.join(["", "n", f"Padawan {j + 1}", "m", "kyle/default", "c1", "4", "c2", "4", "s", "4",
                                "id", f"learn{j}", "b", blend])
                 lines.append(f'ai_padawan_add "{line}"')
-            if league[k]:
-                line = B.join(["", "n", "Older Self", "m", "kyle/default", "c1", "1", "c2", "1", "s", "4", "id", "league",
+            if league[k]:                                   # (an older version of it, or another network of the player's)
+                line = B.join(["", "n", "Older Self" if league[k].startswith("league_") else "Other Padawan", "m", "kyle/default",
+                               "c1", "1", "c2", "1", "s", "4", "id", "league",
                                "b", random_blend(self.styles, self.rng), "net", league[k]])
                 lines.append(f'ai_padawan_add "{line}"')
             for name in self.rng.choice(STOCK_BOTS, size=stock, replace=False):
@@ -323,6 +326,45 @@ def carry_on(start, nets, args):
             "steps": int(prev.get("total_steps", prev.get("steps", 0))) if prev else 0}
 
 
+CHOICES = ("forward", "right", "up", "yaw", "pitch", "gencmd", "weapon", "forcesel", "buttons")
+
+
+def no_better_than_guessing(report):
+    """The networks list's test (Net_Report and Net_Poor, src/client/cl_ai_padawan_nets.cpp): how often it was right on
+    play it did not learn from, over the choices that are not nearly always the same, no more than always choosing the
+    commonest would be."""
+    held, guess = report.get("held_right"), report.get("always_most_common")
+    if not isinstance(held, dict) or not isinstance(guess, dict):
+        return False
+    pairs = [(held[k], guess[k]) for k in CHOICES if k in held and k in guess and held[k] >= 0 and 0 <= guess[k] < 0.99]
+    if not pairs:
+        return False
+    return int(sum(r for r, _ in pairs) / len(pairs) * 100 + 0.5) <= int(sum(b for _, b in pairs) / len(pairs) * 100 + 0.5)
+
+
+def other_networks(nets, leave_out, most=8):
+    """The player's other networks (the NETWORKS list), to play against: copies made from other recordings and earlier
+    practised ones each fight in their own way, where the network's own AI Padawans are near clones of it. Left out: the
+    ones in leave_out (the network practised and the copy it is held to) and those no better than guessing; a practised
+    one counts (its report has nothing to be right about). The newest few; any version of what a bot sees (the server
+    plays a network made for an older one as it was made). Returns ([path], {name: why left out})."""
+    keep, out = [], {}
+    for path in sorted(nets.glob("*.jkpn"), key=lambda p: p.stat().st_mtime, reverse=True):
+        if path.name in leave_out:
+            continue
+        try:
+            report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = {}
+        if report.get("kind") != "practice" and no_better_than_guessing(report):
+            out[path.stem] = "no better than guessing"
+        elif len(keep) >= most:
+            out[path.stem] = f"past the newest {most}"
+        else:
+            keep.append(path)
+    return keep, out
+
+
 def practice(args, status):
     """train.py --kind practice."""
     torch.manual_seed(args.seed)
@@ -379,6 +421,15 @@ def practice(args, status):
     if was["prev"]:                                         # (its practised self: the first older version it plays)
         shutil.copy2(start, work / "networks" / "league_0.jkpn")
         league.append("league_0")
+    # the player's other networks: opponents too, met more often the more they beat it, as its older versions are
+    others, left_out = other_networks(nets, {start.name, was["teacher"].name}) if args.others else ([], {})
+    for path in others:
+        shutil.copy2(path, work / "networks" / f"other_{path.stem}.jkpn")
+    others = [f"other_{path.stem}" for path in others]
+    met = {}
+    if others or left_out:
+        log(f"  the other networks it plays: {', '.join(o[6:] for o in others) or 'none'}"
+            + (f"; left out: {', '.join(f'{n} ({why})' for n, why in left_out.items())}" if left_out else ""))
     best, report_rounds = None, []
     began, paused_for, rnd, steps_total = time.time(), 0.0, 0, 0
 
@@ -402,9 +453,10 @@ def practice(args, status):
         for k in range(count):
             n_learn = args.learners
             pick = None
-            if league and rng.random() < 0.5:
-                weights = np.array([math.exp(-league_score.get(name, 0.0)) for name in league])
-                pick = league[int(rng.choice(len(league), p=weights / weights.sum()))]
+            pool = league + others
+            if pool and rng.random() < 0.5:
+                weights = np.array([math.exp(-league_score.get(name, 0.0)) for name in pool])
+                pick = pool[int(rng.choice(len(pool), p=weights / weights.sum()))]
             else:
                 n_learn += 1
             learners.append([blends_own[int(rng.integers(len(blends_own)))] if blends_own and rng.random() < 0.5
@@ -463,7 +515,9 @@ def practice(args, status):
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
         shaping = was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
         stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
-                      warm=args.warmup if rnd == 0 else 0)
+                      warm=args.warmup if rnd == 0 else 0, stopping=stopping)
+        if stats is None:
+            raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
         steps_total += stats["steps"]
         rnd += 1
 
@@ -476,6 +530,8 @@ def practice(args, status):
             if mine:
                 sc = sum(s["kills"] - s["deaths"] for s in mine) / max(sum(s["minutes"] for s in mine), 1e-6)
                 league_score[name] = 0.7 * league_score.get(name, sc) + 0.3 * sc
+                if name.startswith("other_"):
+                    met[name[6:]] = met.get(name[6:], 0.0) + sum(s["minutes"] for s in mine)
         row = {"round": rnd, "skill": skill, "score": round(score, 3), "avg": round(perf, 3), "minutes": round(minutes, 1),
                "kills": stats["kills"], "deaths": stats["deaths"], "dealt_per_min": round(stats["dealt"] / max(minutes, 1e-6), 1),
                "kl": round(stats["kl"], 4), "entropy": round(stats["entropy"], 3), "value_loss": round(stats["value_loss"], 4),
@@ -525,7 +581,12 @@ def practice(args, status):
               "kept_score": round(best["avg"], 3) if best else None, "device": device, "styles": model.styles,
               "servers": count, "maps": maps, "minutes": round(elapsed() / 60, 1),
               "runs": was["runs"] + 1, "total_rounds": was["rounds"] + rnd, "total_steps": total_steps,
-              "total_hours": round(total_steps * spec.step / 3600000, 1)}
+              "total_hours": round(total_steps * spec.step / 3600000, 1),
+              # the player's other networks it played: minutes of its AI Padawans' play in games with each, and how it did
+              # against them at the end (kills less deaths a minute); those left out and why
+              "others": {o[6:]: {"minutes": round(met.get(o[6:], 0.0), 1),
+                                 "score": round(league_score[o], 3) if o in league_score else None} for o in others},
+              "others_left_out": left_out}
     out.with_suffix(".json").write_text(json.dumps(report, indent=1))
     log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play"
         + (f" ({report['total_rounds']} rounds, {report['total_hours']:g} hours in {report['runs']} practices)" if was["prev"] else ""))
@@ -533,10 +594,11 @@ def practice(args, status):
     status.set(state="done", out=out.name, message=f"practised {rnd} rounds, up to skill {report['kept_skill']} of the stock bots")
 
 
-def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args, warm=0):
+def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args, warm=0, stopping=None):
     """One round's learning (PPO) from the network's own steps; returns what happened, for the report. warm: passes
     first that learn only what to expect (a run's first round: the critic starts knowing nothing, and its guesses
-    would push the network about at random)."""
+    would push the network about at random). None: stopping() said stop (asked between batches: on a processor a round's
+    learning takes minutes)."""
     t0 = time.time()
     W = args.window
     data, per_seq = [], []
@@ -593,6 +655,8 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             d["ret"] = d["adv"] + v
         order = rng.permutation(len(chunks))
         for b0 in range(0, len(order), args.batch):
+            if stopping and stopping():
+                return None
             pick = [chunks[j] for j in order[b0:b0 + args.batch]]
             L = W
             xs = [[] for _ in range(5)]

@@ -287,6 +287,10 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 			? va( "The trainer is downloaded once (Python, PyTorch): %s to train on the processor, or %s to train "
 				"much faster on your NVIDIA graphics card.", Train_Size( cpu ), Train_Size( cuda ) )
 			: va( "The trainer is downloaded once (Python, PyTorch, %s) and trains on the processor. Download it?", Train_Size( cpu ) );
+	} else if ( tr.running && FS_AIPadawanSize( TRAIN_STOP ) >= 0 ) {
+		// STOP was asked (here or on the icon): said at once, though the trainer ends a moment later (between batches)
+		mode = "stopping";
+		text = va( "Stopping the %s: your AI Padawans keep the network they have.", run );
 	} else if ( tr.running && s == "downloading" ) {
 		mode = "stop";
 		text = va( "Getting the trainer: %s of %s.", Train_Size( _atoi64( v["done"].c_str() ) ), Train_Size( _atoi64( v["total"].c_str() ) ) );
