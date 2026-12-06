@@ -397,8 +397,8 @@ static qboolean CL_Update_RunInstaller( const char *folder ) {
 	Com_sprintf( script, sizeof( script ),
 		"$ErrorActionPreference = 'SilentlyContinue'\n"
 		"Wait-Process -Id %lu -Timeout 60\n"
-		// AI Padawan training (jk2bonsaitrainer.exe from this folder): asked to stop, which keeps its
-		// best network, then ended (its trainer goes with it)
+		// AI Padawan training (jk2bonsaitrainer.exe from this folder): asked to stop (the network in
+		// use stays), then ended (its trainer goes with it)
 		"$t = Get-Process -Name jk2bonsaitrainer | Where-Object { $_.Path -and $_.Path.StartsWith(%s + '\\', 'OrdinalIgnoreCase') }\n"
 		"if ($t) { New-Item -ItemType File -Force -Path (Join-Path %s 'ai_padawan\\training\\stop') | Out-Null;"
 		" $t | Wait-Process -Timeout 30; $t | Stop-Process -Force }\n"

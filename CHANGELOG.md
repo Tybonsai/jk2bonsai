@@ -4,6 +4,12 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.4.1
+
+- Stopping AI Padawan training (STOP in Players Seen, or Stop on the icon by the clock) now keeps the
+  network your AI Padawans already had. Before, a run stopped after a few seconds replaced it with a
+  network that had barely learned anything.
+
 ## 0.4.0
 
 - An eye shows whose play is being recorded for AI Padawans. In a game recorded with Record Games

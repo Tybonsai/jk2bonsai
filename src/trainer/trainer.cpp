@@ -15,12 +15,12 @@ keeps going when the game quits.
 3. It runs trainer/train.py on everything the game knows (--data ai_padawan), at low priority, its
    output to training/train.log. train.py writes training/status.txt, which the game and this icon
    show; this program writes it while it downloads, and when something fails before train.py runs.
-4. The icon says how far it is (hovering); its menu stops training (the best network so far is
-   kept: training/stop) or opens the folder. At the end a Windows notice says what came of it.
+4. The icon says how far it is (hovering); its menu stops training (training/stop: nothing is
+   written, the network in use stays) or opens the folder. At the end a Windows notice says what came of it.
 
 status.txt: "key value" lines. state: downloading (done, total: bytes), starting, training, paused,
 writing, done (out: the new network's file in networks/), nothing (nothing to learn from yet), failed
-(message: why), stopped (asked to stop while downloading), ready (--get-only: downloaded).
+(message: why), stopped (asked to stop: nothing written), ready (--get-only: downloaded).
 */
 
 #define WIN32_LEAN_AND_MEAN
@@ -547,6 +547,9 @@ static void Work( void ) {
 	} else if ( code == 2 ) {
 		endTitle = L"AI Padawans: nothing to train from yet";
 		endText = Wide( st["message"] );
+	} else if ( code == 3 ) {
+		endTitle = L"AI Padawans: training stopped";
+		endText = L"Your AI Padawans keep the network they had.";
 	} else {
 		if ( st["state"] != "failed" ) {
 			Status( "failed", LastLine( log ) );
@@ -615,7 +618,7 @@ static LRESULT CALLBACK WndProc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp ) {
 			HMENU	m = CreatePopupMenu();
 			POINT	p;
 
-			AppendMenuW( m, MF_STRING, ID_STOP, L"Stop training (keeps the best network so far)" );
+			AppendMenuW( m, MF_STRING, ID_STOP, L"Stop training (the network in use stays)" );
 			AppendMenuW( m, MF_STRING, ID_OPEN, L"Open the AI Padawans' folder" );
 			GetCursorPos( &p );
 			SetForegroundWindow( hwnd );
@@ -627,7 +630,7 @@ static LRESULT CALLBACK WndProc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp ) {
 		if ( LOWORD( wp ) == ID_STOP ) {
 			cancelDownload = true;
 			WriteText( dataDir + L"\\training\\stop", "stop\n" );
-			SetTip( L"jk2bonsai: stopping, keeping the best network so far" );
+			SetTip( L"jk2bonsai: stopping training (the network in use stays)" );
 		} else if ( LOWORD( wp ) == ID_OPEN ) {
 			ShellExecuteW( NULL, L"open", dataDir.c_str(), NULL, NULL, SW_SHOWNORMAL );
 		}

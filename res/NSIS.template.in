@@ -36,7 +36,7 @@ Var OldDir			; a version installed before: its folder
 Var OldUninstall	; ... and its quiet uninstall command
 
 ; AI Padawan training (jk2bonsaitrainer.exe) keeps files of the folder open: it is asked to stop
-; through its stop file (it keeps its best network so far), given 30 seconds, then ended with its
+; through its stop file (the network in use stays), given 30 seconds, then ended with its
 ; trainer. Any copy running is ended (taskkill cannot tell which folder it runs from).
 !macro StopTrainer
 	nsExec::Exec 'cmd /c tasklist /NH /FI "IMAGENAME eq jk2bonsaitrainer.exe" | find /I "jk2bonsaitrainer"'

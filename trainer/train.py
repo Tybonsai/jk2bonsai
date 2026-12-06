@@ -32,12 +32,13 @@ are recordings of people. A bot a network played is never learned from.
 
 Run by the game (jk2bonsaitrainer.exe, Players Seen's TRAIN): --out-dir names the file by the time
 (padawan_<date>_<time>.jkpn); --status writes what it is doing, every 10 s, as "key value" lines
-(state: starting, training, paused, writing, done, nothing, failed; elapsed, the seconds trained;
-minutes, the most; batches; right, how often its likeliest choice was the player's on play kept
-back, at the best network so far; device; out, the file written; message); --stop-file: when that
-file is there it stops and writes the best network so far; --pause-file: while it is there (renewed in the last 30 s) it waits
-(the time does not count). Exit code 0: a network was written; 2: there was nothing to learn from
-(the message says why); 1: anything else went wrong.
+(state: starting, training, paused, writing, done, nothing, stopped, failed; elapsed, the seconds
+trained; minutes, the most; batches; right, how often its likeliest choice was the player's on play
+kept back, at the best network so far; device; out, the file written; message); --stop-file: when that
+file is there it stops and writes nothing (a run cut short is not a network to play with: the one in
+use stays); --pause-file: while it is there (renewed in the last 30 s) it waits (the time does not
+count). Exit code 0: a network was written; 2: there was nothing to learn from (the message says
+why); 3: stopped, nothing written; 1: anything else went wrong.
 """
 import argparse
 import json
@@ -86,6 +87,10 @@ class Status:
 
 class NothingToLearn(Exception):
     """Exit code 2: there is no play to learn from (yet)."""
+
+
+class Stopped(Exception):
+    """Exit code 3: asked to stop (the stop file); nothing is written."""
 
 
 class A1(nn.Module):
@@ -260,7 +265,7 @@ def main():
     ap.add_argument("--out", help="the network file to write (networks/<name>.jkpn in a game's ai_padawan folder)")
     ap.add_argument("--out-dir", help="instead of --out: a folder, the file named padawan_<date>_<time>.jkpn")
     ap.add_argument("--status", help="a file that says what the run is doing (see above)")
-    ap.add_argument("--stop-file", help="when this file is there, stop and write the best network so far")
+    ap.add_argument("--stop-file", help="when this file is there, stop and write nothing (exit code 3)")
     ap.add_argument("--pause-file", help="while this file is there and was renewed in the last 30 s, wait")
     ap.add_argument("--from-bots", action="store_true", help="learn from the stock bots (to prove the tools only)")
     ap.add_argument("--minutes", type=float, default=5.0, help="how long to train at most")
@@ -284,6 +289,10 @@ def main():
         print(e)
         status.set(state="nothing", message=str(e))
         sys.exit(2)
+    except Stopped as e:
+        print(e)
+        status.set(state="stopped", message=str(e))
+        sys.exit(3)
     except SystemExit as e:
         if e.code not in (0, None):
             status.set(state="failed", message=str(e.code))
@@ -405,8 +414,7 @@ def train(args, status):
             print(f"  stopped: no better on play kept back for {args.patience:g} minutes")
             break
         if stop_file and stop_file.exists():
-            print("  stopped: asked to (the best network so far is written)")
-            break
+            raise Stopped(f"stopped after {time.time() - started:.0f} s: nothing written, the network in use stays")
         if pause_file and pausing():
             status.set(state="paused")
             paused = time.time()

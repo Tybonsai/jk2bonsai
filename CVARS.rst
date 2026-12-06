@@ -1695,7 +1695,7 @@ New Commands
   The first time it asks whether to download the trainer (Python and PyTorch) into ``runtime/`` of
   that folder. When a run is done, its network plays the AI Padawans from the next map
   (``sv_ai_padawanNet``). Also ``ai_padawan_train cpu | cuda`` (the answer: download for the
-  processor or an NVIDIA card, then train), ``cancel``, ``stop`` (the best network so far is kept)
+  processor or an NVIDIA card, then train), ``cancel``, ``stop`` (nothing is written: the network in use stays)
   and ``status``. The game starts ``jk2bonsaitrainer.exe`` beside it, which can also be run itself:
   ``jk2bonsaitrainer.exe train [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
 * ``ai_padawan_net``: what plays the AI Padawans (``sv_ai_padawanNet``).

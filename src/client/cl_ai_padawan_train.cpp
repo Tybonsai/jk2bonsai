@@ -15,7 +15,7 @@ screen; a run that ended after the game was closed is taken up at the next start
   ai_padawan_train cpu|cuda     the answer: download the trainer for the processor or an NVIDIA
                                 graphics card, then train
   ai_padawan_train cancel       no download
-  ai_padawan_train stop         stop: the best network so far is kept
+  ai_padawan_train stop         stop: nothing is written, the network in use stays
   ai_padawan_train status       what training/status.txt says
 
   cl_ai_padawanTrainAfterGame   1: a run starts when a game you played or hosted ends (on leaving
@@ -268,7 +268,7 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 		int el = atoi( v["elapsed"].c_str() );
 
 		mode = "stop";
-		text = va( "Training%s: %i of %g minutes%s. STOP keeps the best so far.", s == "paused" ? " (waiting while you play)" : "",
+		text = va( "Training%s: %i of %g minutes%s. STOP ends it, keeping the network you have.", s == "paused" ? " (waiting while you play)" : "",
 			el / 60, atof( v["minutes"].c_str() ), right >= 0 ? va( ", %i%% of its choices right", right ) : "" );
 	} else if ( tr.running && s == "writing" ) {
 		mode = "stop";
@@ -298,7 +298,7 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 	} else if ( s == "failed" ) {
 		text = va( "The last training went wrong: %s", v["message"].empty() ? "see ai_padawan/training/train.log" : v["message"].c_str() );
 	} else if ( s == "stopped" ) {
-		text = "The last training was stopped before it began.";
+		text = "The last training was stopped: your AI Padawans keep the network they had.";
 	} else {
 		text = va( "TRAIN teaches your AI Padawans from all of this, up to %g minutes, in the background (an icon by the clock).",
 			cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f );
@@ -426,7 +426,7 @@ static void CL_AIPadawanTrain_f( void ) {
 			FS_Printf( f, "stopped in the game\n" );
 			FS_FCloseFile( f );
 		}
-		Com_Printf( "AI Padawans: training stops; the best network so far is kept\n" );
+		Com_Printf( "AI Padawans: training stops; the network in use stays\n" );
 	} else if ( !Q_stricmp( arg, "cancel" ) ) {
 		tr.asking = 0;
 	} else if ( !Q_stricmp( arg, "status" ) ) {
