@@ -4,7 +4,10 @@
 //  own and those of the games it hosted with Record Games on. A name seen again may be another person: the
 //  pop-up asks whether it is the same player (the engine sets the cvars ui_ai_padawanAsk*, and the buttons
 //  answer with ai_padawan_players answer). Opened by Setup, JK2BONSAI, Players Seen or the console command
-//  ai_padawan_players.
+//  ai_padawan_players. Under what was seen: how much play is kept for training and the network in use
+//  (ui_ai_padawanSizes), and TRAIN, which trains a new network from it in the background (ai_padawan_train,
+//  src/client/cl_ai_padawan_train.cpp): how far it is (ui_ai_padawanTrain), STOP while it runs, and the
+//  first time the question whether to download the trainer (ui_ai_padawanTrainMode: train, stop, ask, asknv).
 //
 //----------------------------------------------------------------------------------------------
 {
@@ -13,7 +16,7 @@
 		name				"ai_padawan_players"
 		visible				0
 		fullscreen			0
-		rect				60 68 520 344
+		rect				60 20 520 416
 		focusColor			1 1 1 1
 		style				1
 		border				1
@@ -35,7 +38,7 @@
 			name			back
 			dialogPart		frame
 			style			WINDOW_STYLE_FILLED
-			rect			0 0 520 344
+			rect			0 0 520 416
 			backcolor		.02 .03 .10 .97
 			visible			1
 			decoration
@@ -47,7 +50,7 @@
 			dialogPart		frame
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			0 0 520 344
+			rect			0 0 520 416
 			background		"gfx/menus/menu_box_dark"
 			forecolor		1 1 1 1
 			decoration
@@ -78,7 +81,7 @@
 			name			about
 			dialogPart		text
 			text			"AI Padawans learn from your own play and from the players of games you host. A name seen again may be someone else: you say."
-			rect			20 34 480 34
+			rect			20 30 480 34
 			font			2
 			textscale		0.55
 			textalign		ITEM_ALIGN_LEFT
@@ -95,7 +98,7 @@
 			name			summary
 			dialogPart		text
 			cvar			"ui_ai_padawanPlayers"
-			rect			20 72 480 34
+			rect			20 64 480 34
 			font			2
 			textscale		0.6
 			textalign		ITEM_ALIGN_LEFT
@@ -107,13 +110,337 @@
 			decoration
 		}
 
+		// how much there is to learn from, and the network that learned
+		itemDef
+		{
+			name			sizes
+			dialogPart		text
+			cvar			"ui_ai_padawanSizes"
+			rect			20 96 480 34
+			font			2
+			textscale		0.55
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		0
+			forecolor		1 1 1 0.75
+			autowrapped
+			visible			1
+			decoration
+		}
+
+		// training a new network from all of this (src/client/cl_ai_padawan_train.cpp): how far it is, and its buttons
+		itemDef
+		{
+			name			trainLine
+			dialogPart		text
+			cvar			"ui_ai_padawanTrain"
+			rect			20 130 480 34
+			font			2
+			textscale		0.55
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		0
+			forecolor		1 1 1 1
+			autowrapped
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			trainButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 164 140 28
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			trainText
+			dialogPart		button
+			text			"TRAIN"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			20 164 140 28
+			textalignx		70
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanTrainMode"
+			showCvar		{ "train" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"ai_padawan_train"
+			}
+
+			mouseEnter
+			{
+				show		trainButton
+			}
+
+			mouseExit
+			{
+				hide		trainButton
+			}
+		}
+
+		itemDef
+		{
+			name			stopButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 164 140 28
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			stopText
+			dialogPart		button
+			text			"STOP"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			20 164 140 28
+			textalignx		70
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanTrainMode"
+			showCvar		{ "stop" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"ai_padawan_train stop"
+			}
+
+			mouseEnter
+			{
+				show		stopButton
+			}
+
+			mouseExit
+			{
+				hide		stopButton
+			}
+		}
+
+		itemDef
+		{
+			name			downloadButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 164 140 28
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			downloadText
+			dialogPart		button
+			text			"DOWNLOAD"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			20 164 140 28
+			textalignx		70
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanTrainMode"
+			showCvar		{ "ask" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"ai_padawan_train cpu"
+			}
+
+			mouseEnter
+			{
+				show		downloadButton
+			}
+
+			mouseExit
+			{
+				hide		downloadButton
+			}
+		}
+
+		itemDef
+		{
+			name			processorButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 164 140 28
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			processorText
+			dialogPart		button
+			text			"PROCESSOR"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			20 164 140 28
+			textalignx		70
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanTrainMode"
+			showCvar		{ "asknv" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"ai_padawan_train cpu"
+			}
+
+			mouseEnter
+			{
+				show		processorButton
+			}
+
+			mouseExit
+			{
+				hide		processorButton
+			}
+		}
+
+		itemDef
+		{
+			name			nvidiaButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			166 164 160 28
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			nvidiaText
+			dialogPart		button
+			text			"NVIDIA CARD"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			166 164 160 28
+			textalignx		80
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanTrainMode"
+			showCvar		{ "asknv" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"ai_padawan_train cuda"
+			}
+
+			mouseEnter
+			{
+				show		nvidiaButton
+			}
+
+			mouseExit
+			{
+				hide		nvidiaButton
+			}
+		}
+
+		itemDef
+		{
+			name			cancelButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			360 164 140 28
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			cancelText
+			dialogPart		button
+			text			"CANCEL"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.6
+			rect			360 164 140 28
+			textalignx		70
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+			cvarTest		"ui_ai_padawanTrainMode"
+			showCvar		{ "ask" ; "asknv" }
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				exec		"ai_padawan_train cancel"
+			}
+
+			mouseEnter
+			{
+				show		cancelButton
+			}
+
+			mouseExit
+			{
+				hide		cancelButton
+			}
+		}
+
 		// the question
 		itemDef
 		{
 			name			askTitle
 			dialogPart		text
 			cvar			"ui_ai_padawanAskTitle"
-			rect			20 112 480 20
+			rect			20 198 480 20
 			font			3
 			textscale		0.7
 			textalign		ITEM_ALIGN_CENTER
@@ -129,7 +456,7 @@
 			name			ask1
 			dialogPart		text
 			cvar			"ui_ai_padawanAsk1"
-			rect			20 138 480 40
+			rect			20 222 480 40
 			font			2
 			textscale		0.6
 			textalign		ITEM_ALIGN_LEFT
@@ -146,7 +473,7 @@
 			name			ask2
 			dialogPart		text
 			cvar			"ui_ai_padawanAsk2"
-			rect			20 180 480 40
+			rect			20 262 480 40
 			font			2
 			textscale		0.6
 			textalign		ITEM_ALIGN_LEFT
@@ -164,7 +491,7 @@
 			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			20 228 112 28
+			rect			20 306 112 28
 			background		"gfx/menus/menu_buttonback"
 			forecolor		1 1 1 1
 			decoration
@@ -180,7 +507,7 @@
 			style			WINDOW_STYLE_FILLED
 			font			3
 			textscale		0.6
-			rect			20 228 112 28
+			rect			20 306 112 28
 			textalignx		56
 			textaligny		4
 			textalign		ITEM_ALIGN_CENTER
@@ -212,7 +539,7 @@
 			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			138 228 132 28
+			rect			138 306 132 28
 			background		"gfx/menus/menu_buttonback"
 			forecolor		1 1 1 1
 			decoration
@@ -228,7 +555,7 @@
 			style			WINDOW_STYLE_FILLED
 			font			3
 			textscale		0.6
-			rect			138 228 132 28
+			rect			138 306 132 28
 			textalignx		66
 			textaligny		4
 			textalign		ITEM_ALIGN_CENTER
@@ -260,7 +587,7 @@
 			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			276 228 112 28
+			rect			276 306 112 28
 			background		"gfx/menus/menu_buttonback"
 			forecolor		1 1 1 1
 			decoration
@@ -276,7 +603,7 @@
 			style			WINDOW_STYLE_FILLED
 			font			3
 			textscale		0.6
-			rect			276 228 112 28
+			rect			276 306 112 28
 			textalignx		56
 			textaligny		4
 			textalign		ITEM_ALIGN_CENTER
@@ -308,7 +635,7 @@
 			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			394 228 106 28
+			rect			394 306 106 28
 			background		"gfx/menus/menu_buttonback"
 			forecolor		1 1 1 1
 			decoration
@@ -324,7 +651,7 @@
 			style			WINDOW_STYLE_FILLED
 			font			3
 			textscale		0.6
-			rect			394 228 106 28
+			rect			394 306 106 28
 			textalignx		53
 			textaligny		4
 			textalign		ITEM_ALIGN_CENTER
@@ -355,7 +682,7 @@
 			name			alwaysHelp
 			dialogPart		text
 			text			"Always: this name in the games you host is always this player."
-			rect			20 262 480 16
+			rect			20 338 480 16
 			font			2
 			textscale		0.5
 			textalign		ITEM_ALIGN_CENTER
@@ -374,7 +701,7 @@
 			name			undoLine
 			dialogPart		text
 			cvar			"ui_ai_padawanUndo"
-			rect			20 284 480 16
+			rect			20 358 480 16
 			font			2
 			textscale		0.55
 			textalign		ITEM_ALIGN_CENTER
@@ -391,7 +718,7 @@
 			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			90 304 140 30
+			rect			90 378 140 30
 			background		"gfx/menus/menu_buttonback"
 			forecolor		1 1 1 1
 			decoration
@@ -407,7 +734,7 @@
 			style			WINDOW_STYLE_FILLED
 			font			3
 			textscale		0.6
-			rect			90 304 140 30
+			rect			90 378 140 30
 			textalignx		70
 			textaligny		4
 			textalign		ITEM_ALIGN_CENTER
@@ -439,7 +766,7 @@
 			dialogPart		buttonback
 			group			none
 			style			WINDOW_STYLE_SHADER
-			rect			290 304 140 30
+			rect			290 378 140 30
 			background		"gfx/menus/menu_buttonback"
 			forecolor		1 1 1 1
 			decoration
@@ -455,7 +782,7 @@
 			style			WINDOW_STYLE_FILLED
 			font			3
 			textscale		0.6
-			rect			290 304 140 30
+			rect			290 378 140 30
 			textalignx		70
 			textaligny		4
 			textalign		ITEM_ALIGN_CENTER

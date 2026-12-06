@@ -996,6 +996,7 @@ typedef struct {
 	qhandle_t	teamBlueShader;
 
 	qhandle_t	balloonShader;
+	qhandle_t	recordingEye;		// over the head of a player whose play is recorded for AI Padawans
 	qhandle_t	connectionShader;
 
 	qhandle_t	viewBloodShader;
@@ -1358,6 +1359,7 @@ typedef struct {
 	int				capturelimit;
 	int				timelimit;
 	int				maxclients;
+	qboolean		gameRecording;	// the server records the game for AI Padawans (sv_gameRecording)
 	qboolean		needpass;
 	qboolean		jediVmerc;
 	int				wDisable;
@@ -1471,6 +1473,7 @@ extern	vmCvar_t		cg_drawAmmoWarning;
 extern	vmCvar_t		cg_drawCrosshair;
 extern	vmCvar_t		cg_drawCrosshairNames;
 extern	vmCvar_t		cg_overheadNames;
+extern	vmCvar_t		cg_ownPlayRecording;
 extern	vmCvar_t		cg_drawScores;
 extern	vmCvar_t		cg_dynamicCrosshair;
 extern	vmCvar_t		cg_drawRewards;

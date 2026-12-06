@@ -143,6 +143,7 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/GenericParser2.cpp"
 		"qcommon/RoffSystem.cpp"
 		"qcommon/ai_padawan_obs.cpp"
+		"qcommon/ai_padawan_paths.cpp"
 		"qcommon/cm_load.cpp"
 		"qcommon/cm_patch.cpp"
 		"qcommon/cm_polylib.cpp"
@@ -351,6 +352,7 @@ if (BuildMVMP)
 		"client/FxUtil.cpp"
 		"client/cl_ai_padawan.cpp"
 		"client/cl_ai_padawan_players.cpp"
+		"client/cl_ai_padawan_train.cpp"
 		"client/cl_avi.cpp"
 		"client/cl_cgame.cpp"
 		"client/cl_cin.cpp"
@@ -367,6 +369,8 @@ if (BuildMVMP)
 		"client/cl_killtracker.cpp"
 		"client/cl_names.cpp"
 		"client/cl_report.cpp"
+		"qcommon/https_win.h"
+		"qcommon/https_win.cpp"
 		"client/snd_dma.cpp"
 		"client/snd_mem.cpp"
 		"client/snd_mix.cpp"
@@ -538,6 +542,28 @@ if (BuildMVMP)
 			install(FILES ${RESDir}/org.mvdevs.jk2mv.256.png RENAME org.mvdevs.jk2mv.png DESTINATION "share/icons/hicolor/256x256/apps")
 			install(FILES ${RESDir}/org.mvdevs.jk2mv.appdata.xml DESTINATION "share/metainfo")
 		endif()
+	endif()
+
+	# the AI Padawans' trainer (src/trainer): a program with an icon in the notification area that gets
+	# the trainer's Python the first time and runs trainer/train.py; the game starts it
+	if(WIN32)
+		add_executable(jk2bonsaitrainer WIN32 "trainer/trainer.cpp" "trainer/trainer.rc" "qcommon/https_win.h" "qcommon/https_win.cpp")
+		target_compile_definitions(jk2bonsaitrainer PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+		target_include_directories(jk2bonsaitrainer PRIVATE ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/qcommon ${MINIZIP_INCLUDE_DIRS} ${ZLIB_INCLUDE_DIRS})
+		target_link_libraries(jk2bonsaitrainer ${MINIZIP_LIBRARIES} ${ZLIB_LIBRARIES} winhttp bcrypt shell32)
+		set_target_properties(jk2bonsaitrainer PROPERTIES CXX_STANDARD 11)
+		add_dependencies(${MVMP} jk2bonsaitrainer)
+		install(TARGETS jk2bonsaitrainer RUNTIME DESTINATION ".")
+		install(FILES "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
+			"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py"
+			"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" DESTINATION "trainer")
+		# (beside the program in the build too, so the game finds it as installed)
+		add_custom_command(TARGET jk2bonsaitrainer POST_BUILD
+			COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
+			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
+				"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py"
+				"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
+		)
 	endif()
 
 	# jk2bonsaimenu and assetsmv are required to run jk2bonsai

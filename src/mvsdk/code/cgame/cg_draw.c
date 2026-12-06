@@ -2106,6 +2106,8 @@ static void CG_DrawPowerupIcons(int y)
 }
 
 
+static float CG_DrawRecordingEye( float y );
+
 /*
 =====================
 CG_DrawUpperRight
@@ -2129,6 +2131,7 @@ static void CG_DrawUpperRight( void ) {
 	if ( cg_drawTimer.integer ) {
 		y = CG_DrawTimer( y );
 	}
+	y = CG_DrawRecordingEye( y );
 	
 	y = CG_DrawEnemyInfo ( y );
 
@@ -3144,35 +3147,73 @@ static void CG_ScanForCrosshairEntity( void ) {
 }
 
 
+#define OVERHEAD_NAME_SCALE		0.6f
+#define OVERHEAD_NAME_FADE		1024.0f		// names start fading this far away...
+#define OVERHEAD_NAME_RANGE		2048.0f		// ...and are gone here
+#define OVERHEAD_EYE_W			20.0f		// the recording eye above a head, on the virtual screen
+#define OVERHEAD_EYE_H			10.0f
+#define OVERHEAD_EYE_GAP		3.0f		// between the eye and the name beside it
+#define RECORDING_EYE_ALPHA		0.8f
+
+/*
+=====================
+CG_RecordingEye
+
+Whether a player's play is being recorded for AI Padawans: everyone's in a game the server records
+(sv_gameRecording in its serverinfo), and your own while your engine records how you play
+(cl_ai_padawanRecording). Bots, AI Padawans among them, are not learned from.
+=====================
+*/
+static qboolean CG_RecordingEye( int clientNum ) {
+	clientInfo_t *ci = &cgs.clientinfo[clientNum];
+
+	if ( cg.demoPlayback || !ci->infoValid || ci->botSkill > 0 || ci->team == TEAM_SPECTATOR ) {
+		return qfalse;
+	}
+	if ( cgs.gameRecording ) {
+		return qtrue;
+	}
+	return (qboolean)( clientNum == cg.clientNum && cg_ownPlayRecording.integer );
+}
+
 /*
 =====================
 CG_DrawOverheadName
 
-A player's name above their head in their own colours (cg_overheadNames), alpha 0 to 1
+Above a player's head: their name in their own colours (cg_overheadNames), alpha 0 to 1, and the
+recording eye (eye): to the left of the name, or alone in its place
 =====================
 */
-#define OVERHEAD_NAME_SCALE		0.6f
-#define OVERHEAD_NAME_FADE		1024.0f		// names start fading this far away...
-#define OVERHEAD_NAME_RANGE		2048.0f		// ...and are gone here
-
-static void CG_DrawOverheadName( int clientNum, float alpha ) {
+static void CG_DrawOverheadName( int clientNum, float alpha, qboolean eye ) {
 	centity_t	*cent = &cg_entities[clientNum];
 	clientInfo_t *ci = &cgs.clientinfo[clientNum];
+	qboolean	own = (qboolean)( clientNum == cg.snap->ps.clientNum );
 	vec3_t		head, local, fwd, right, up;
 	vec4_t		color;
 	trace_t		tr;
-	float		depth, x, y, w, h;
+	float		depth, x, y, w, h, fade, side, eyeX, eyeY;
 	int			top;
 
-	if ( !ci->infoValid || !ci->name[0] || !cent->currentValid ) {
+	if ( !ci->infoValid || !ci->name[0] ) {
+		return;
+	}
+	if ( own ) {
+		cent = &cg.predictedPlayerEntity;			// (drawn from the prediction, with the snapshot entity's model)
+	} else if ( !cent->currentValid ) {
 		return;
 	}
 	if ( cent->currentState.eFlags & EF_DEAD ) {
 		return;
 	}
-	if ( CG_IsMindTricked( cent->currentState.trickedentindex, cent->currentState.trickedentindex2,
+	if ( !own && CG_IsMindTricked( cent->currentState.trickedentindex, cent->currentState.trickedentindex2,
 			cent->currentState.trickedentindex3, cent->currentState.trickedentindex4, cg.snap->ps.clientNum ) ) {
 		return;
+	}
+	if ( alpha <= 0.0f ) {
+		alpha = 0.0f;
+		if ( !eye ) {
+			return;
+		}
 	}
 
 	// just above the top of the head as drawn (crouching, rolling, any model), else of the player's box
@@ -3214,10 +3255,11 @@ static void CG_DrawOverheadName( int clientNum, float alpha ) {
 		return;
 	}
 
+	fade = 1.0f;
 	if ( VectorLength( local ) > OVERHEAD_NAME_FADE ) {
-		alpha *= 1.0f - ( VectorLength( local ) - OVERHEAD_NAME_FADE ) / ( OVERHEAD_NAME_RANGE - OVERHEAD_NAME_FADE );
+		fade = 1.0f - ( VectorLength( local ) - OVERHEAD_NAME_FADE ) / ( OVERHEAD_NAME_RANGE - OVERHEAD_NAME_FADE );
 	}
-	if ( alpha <= 0.0f ) {
+	if ( fade <= 0.0f ) {
 		return;
 	}
 
@@ -3225,15 +3267,28 @@ static void CG_DrawOverheadName( int clientNum, float alpha ) {
 	x = 0.5f * cgs.screenWidth * ( 1.0f + DotProduct( local, right ) / ( depth * tan( DEG2RAD( cg.refdef.fov_x * 0.5f ) ) ) );
 	y = 0.5f * cgs.screenHeight * ( 1.0f - DotProduct( local, up ) / ( depth * tan( DEG2RAD( cg.refdef.fov_y * 0.5f ) ) ) );
 
-	w = CG_Text_Width( ci->name, OVERHEAD_NAME_SCALE, FONT_MEDIUM );
-	h = CG_Text_Height( ci->name, OVERHEAD_NAME_SCALE, FONT_MEDIUM );
-	if ( x + 0.5f * w < 0 || x - 0.5f * w > cgs.screenWidth || y < 0 || y - h > cgs.screenHeight ) {
+	w = alpha > 0.0f ? CG_Text_Width( ci->name, OVERHEAD_NAME_SCALE, FONT_MEDIUM ) : 0.0f;
+	h = alpha > 0.0f ? CG_Text_Height( ci->name, OVERHEAD_NAME_SCALE, FONT_MEDIUM ) : OVERHEAD_EYE_H;
+	side = eye ? OVERHEAD_EYE_W + OVERHEAD_EYE_GAP : 0.0f;
+	if ( x + 0.5f * w < 0 || x - 0.5f * w - side > cgs.screenWidth || y < 0 || y - h > cgs.screenHeight ) {
 		return;
 	}
 
-	VectorCopy( colorWhite, color );
-	color[3] = alpha;
-	CG_Text_Paint( x - 0.5f * w, y - h, OVERHEAD_NAME_SCALE, color, ci->name, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_MEDIUM );
+	if ( eye ) {
+		// centred on the head alone; to the left of the name while it shows (sliding as a looked-at name fades)
+		eyeX = x - 0.5f * OVERHEAD_EYE_W - ( alpha < 1.0f ? alpha : 1.0f ) * ( 0.5f * w + OVERHEAD_EYE_GAP + 0.5f * OVERHEAD_EYE_W );
+		eyeY = alpha > 0.0f ? y - 0.5f * h - 0.5f * OVERHEAD_EYE_H : y - OVERHEAD_EYE_H;
+		VectorCopy( colorWhite, color );
+		color[3] = RECORDING_EYE_ALPHA * fade;
+		trap_R_SetColor( color );
+		CG_DrawPic( eyeX, eyeY, OVERHEAD_EYE_W, OVERHEAD_EYE_H, cgs.media.recordingEye );
+		trap_R_SetColor( NULL );
+	}
+	if ( alpha > 0.0f ) {
+		VectorCopy( colorWhite, color );
+		color[3] = alpha * fade;
+		CG_Text_Paint( x - 0.5f * w, y - h, OVERHEAD_NAME_SCALE, color, ci->name, 0, 0, ITEM_TEXTSTYLE_SHADOWED, FONT_MEDIUM );
+	}
 }
 
 /*
@@ -3241,27 +3296,64 @@ static void CG_DrawOverheadName( int clientNum, float alpha ) {
 CG_DrawOverheadNames
 
 cg_overheadNames 1: the name of the player looked at, above their head instead of in the middle
-of the screen; 2: every player in view
+of the screen; 2: every player in view. And the recording eye over every player whose play is
+recorded (your own over your head in third person; in first person it is on the HUD)
 =====================
 */
 static void CG_DrawOverheadNames( void ) {
 	int		i;
 	float	*fade;
+	float	names[MAX_CLIENTS];
+	qboolean eye;
 
+	memset( names, 0, sizeof( names ) );
 	if ( cg_overheadNames.integer >= 2 ) {
 		for ( i = 0; i < MAX_CLIENTS; i++ ) {
 			if ( i != cg.snap->ps.clientNum ) {
-				CG_DrawOverheadName( i, 1.0f );
+				names[i] = 1.0f;
 			}
 		}
-	} else if ( cg_drawCrosshairNames.integer && cg.crosshairClientNum < MAX_CLIENTS ) {
+	} else if ( cg_overheadNames.integer && cg_drawCrosshair.integer && cg_drawCrosshairNames.integer
+			&& cg.crosshairClientNum < MAX_CLIENTS && cg.crosshairClientNum != cg.snap->ps.clientNum ) {
 		fade = CG_FadeColor( cg.crosshairClientTime, 1000 );
 		if ( fade ) {
-			CG_DrawOverheadName( cg.crosshairClientNum, fade[3] );
+			names[cg.crosshairClientNum] = fade[3];
+		}
+	}
+
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
+		eye = CG_RecordingEye( i );
+		if ( eye && i == cg.snap->ps.clientNum && !cg.renderingThirdPerson ) {
+			eye = qfalse;
+		}
+		if ( names[i] > 0.0f || eye ) {
+			CG_DrawOverheadName( i, names[i], eye );
 		}
 	}
 
 	trap_R_SetColor( NULL );
+}
+
+/*
+=====================
+CG_DrawRecordingEye
+
+In first person the recording eye of the player you see through is on the HUD, under the
+frame rate and the timer
+=====================
+*/
+static float CG_DrawRecordingEye( float y ) {
+	vec4_t	color;
+
+	if ( cg.renderingThirdPerson || cg.snap->ps.stats[STAT_HEALTH] <= 0 || !CG_RecordingEye( cg.snap->ps.clientNum ) ) {
+		return y;
+	}
+	VectorCopy( colorWhite, color );
+	color[3] = RECORDING_EYE_ALPHA;
+	trap_R_SetColor( color );
+	CG_DrawPic( cgs.screenWidth - 5 - 32, y + 4, 32, 16, cgs.media.recordingEye );
+	trap_R_SetColor( NULL );
+	return y + 16 + 8;
 }
 
 /*
@@ -3276,17 +3368,15 @@ static void CG_DrawCrosshairNames( void ) {
 	int			baseColor;
 
 	if ( !cg_drawCrosshair.integer ) {
-		if ( cg_overheadNames.integer >= 2 ) {
-			CG_DrawOverheadNames();
-		}
+		CG_DrawOverheadNames();			// (every name, with cg_overheadNames 2, and the recording eyes)
 		return;
 	}
 
 	// scan the known entities to see if the crosshair is sighted on one
 	CG_ScanForCrosshairEntity();
 
+	CG_DrawOverheadNames();
 	if ( cg_overheadNames.integer ) {
-		CG_DrawOverheadNames();
 		return;
 	}
 

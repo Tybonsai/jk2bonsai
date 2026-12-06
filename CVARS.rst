@@ -38,6 +38,21 @@ New and Modified Cvars
 
 ..
 
+:Name: fs_aiPadawanPath
+:Values: Folder path
+:Default: ``ai_padawan`` in ``fs_basepath`` (Windows: beside the program), else in ``fs_homepath``
+:Description:
+   The AI Padawans' folder: everything they record and make, whatever
+   mod runs: ``profiles.txt`` (Players Seen), ``me/`` (your own play),
+   ``hosted/`` (the games you hosted and recorded), ``networks/`` (the
+   trained networks) and ``training/``. On Windows it is never the
+   documents folder, so it stays on the drive the game is installed on.
+   Files earlier versions kept in a mod's ``recordings`` or
+   ``ai_padawan`` folder, or in the documents folder, are moved into it
+   at start. Set it only on the command line.
+
+..
+
 :Name: fs_forcegame
 :Values: Foldername
 :Default: "" (Not set)
@@ -1153,10 +1168,82 @@ Client-Side
 :Description:
    1: Your own play, on any server, is kept for AI Padawans to learn
    from: what you saw and pressed in every 50 ms, as a network is given
-   it, goes to ``ai_padawan/me/<date>_<time>_<map>.obs`` in the home
-   folder (a game of less than 10 seconds is not kept), and Players
+   it, goes to ``me/<date>_<time>_<map>.obs`` in the AI Padawans'
+   folder (``fs_aiPadawanPath``; a game of less than 10 seconds is not kept), and Players
    Seen counts it as your play. It stays on this computer. Setup,
    JK2BONSAI, Record My Play.
+
+..
+
+:Name: cl_ai_padawanRecording
+:Values: "0", "1"
+:Default: "0" (read only)
+:Description:
+   1 while your play is being recorded (``cl_ai_padawanRecord``: you
+   are playing, not spectating or watching a demo). The game then shows
+   an eye over your head in third person, or at the top right of the
+   screen in first person.
+
+..
+
+:Name: cl_ai_padawanTrainAfterGame
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: When a game you played or hosted was recorded and you leave it (or
+   close the game), your AI Padawans train on everything recorded so far,
+   in the background (``ai_padawan_train``). Only once the trainer was
+   downloaded. Setup, JK2BONSAI, Train After Each Game.
+
+..
+
+:Name: cl_ai_padawanTrainPause
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: Training waits while you are in a game and goes on when you leave
+   it; the time it waits does not count. The game keeps
+   ``training/pause`` in the AI Padawans' folder while you play.
+   Setup, JK2BONSAI, Pause Training While Playing.
+
+..
+
+:Name: cl_ai_padawanTrainMinutes
+:Values: a number of minutes
+:Default: "10"
+:Description:
+   How long a run of the trainer trains at most. It ends sooner when the
+   network stops getting better.
+
+..
+
+:Name: cl_ai_padawanTrainGpu
+:Values: "", "cpu", "cuda"
+:Default: ""
+:Description:
+   What the trainer was downloaded for: the processor (``cpu``, about
+   150 MB) or an NVIDIA graphics card (``cuda``, about 2 GB, much
+   faster). Set by the answer to the first TRAIN's question; empty: it
+   asks.
+
+..
+
+:Name: cl_ai_padawanTrainApplied
+:Values: a network's name
+:Default: ""
+:Description:
+   The last network training made that was put in use
+   (``sv_ai_padawanNet``), so that a network chosen later is not
+   replaced by it again.
+
+..
+
+:Name: cl_ai_padawanTrainPython
+:Values: a path to python.exe
+:Default: ""
+:Description:
+   For development: a Python with PyTorch that runs ``trainer/train.py``
+   in place of the downloaded trainer (nothing is downloaded).
 
 ..
 
@@ -1377,7 +1464,7 @@ Server-Side
 :Default: ""
 :Description:
    The network that plays AI Padawans (``g_ai_padawans``): the file
-   ``ai_padawan/<name>.jkpn``. It presses the bot's keys in place of
+   ``networks/<name>.jkpn`` in the AI Padawans' folder (``fs_aiPadawanPath``). It presses the bot's keys in place of
    the bot code, from what the bot sees. A network with styles plays
    each AI Padawan in the style of its blend (its userinfo's
    ``ai_padawan_blend``, ``ui_ai_padawanBlend``). Empty, or a file that
@@ -1400,7 +1487,7 @@ Server-Side
 :Description:
    1: While a game is recorded (``sv_gameRecord``), what each player
    saw and pressed in every 50 ms of it, as a network is given it,
-   goes to ``recordings/<name>.live.obs``. ``gamereplay <name>
+   goes to ``hosted/<name>.live.obs`` (``fs_aiPadawanPath``). ``gamereplay <name>
    observe`` makes the same file from a recording later. Not saved.
 
 ..
@@ -1420,8 +1507,8 @@ Server-Side
 :Default: "0"
 :Description:
    Records the games this computer runs as a server, each level to a
-   file of its own in the home folder:
-   ``recordings/<map>_<date>_<time>.svrec``.
+   file of its own in the AI Padawans' folder (``fs_aiPadawanPath``),
+   whatever mod runs: ``hosted/<map>_<date>_<time>.svrec``.
 
    | 0: Off
    | 1: What the game was given: every player's input, their commands
@@ -1443,6 +1530,17 @@ Server-Side
 :Default: "" (read only)
 :Description:
    The file the level under way is recorded to (``sv_gameRecord``).
+
+..
+
+:Name: sv_gameRecording
+:Values: "0", "1"
+:Default: "0" (read only)
+:Description:
+   1 while the server records the game (``sv_gameRecord``). It is in the
+   server's info, so every player with this engine sees an eye over the
+   head of each player whose play is recorded (bots and AI Padawans are
+   not), and at the top right of the screen in first person.
 
 ..
 
@@ -1591,10 +1689,18 @@ New Commands
   players of the games you host and record. A name seen again may be someone else: it asks whether
   it is the same player (SAME, NOT THE SAME, NOT SURE, ALWAYS, and UNDO). Also
   ``ai_padawan_players show | answer <same|notsame|unsure|always> | undo | list | blend [new]``.
-  It keeps ``ai_padawan/profiles.txt`` in the home folder, on this computer only
+  It keeps ``profiles.txt`` in the AI Padawans' folder (``fs_aiPadawanPath``), on this computer only
+* ``ai_padawan_train``: trains a new network from everything in the AI Padawans' folder, in the
+  background, with an icon by the clock that stays after the game is closed (Players Seen, TRAIN).
+  The first time it asks whether to download the trainer (Python and PyTorch) into ``runtime/`` of
+  that folder. When a run is done, its network plays the AI Padawans from the next map
+  (``sv_ai_padawanNet``). Also ``ai_padawan_train cpu | cuda`` (the answer: download for the
+  processor or an NVIDIA card, then train), ``cancel``, ``stop`` (the best network so far is kept)
+  and ``status``. The game starts ``jk2bonsaitrainer.exe`` beside it, which can also be run itself:
+  ``jk2bonsaitrainer.exe train [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
 * ``ai_padawan_net``: what plays the AI Padawans (``sv_ai_padawanNet``).
   ``ai_padawan_net random <name> [seed] [H E heads G]`` writes a network of random weights to
-  ``ai_padawan/<name>.jkpn``, for tests
+  ``networks/<name>.jkpn`` of the AI Padawans' folder, for tests
 * ``bloominfo [reset]``: the state of the HDR bloom, and its timings (``r_bloomProfile``)
 * ``changelog``: What's New, the changes in every version of jk2bonsai (``cl_whatsNew``)
 * ``charCreator menu``: opens the character creator. The menu drives it
@@ -1611,11 +1717,11 @@ New Commands
   queues mouse and key input and typed characters as if they came from the devices,
   for test scripts
 * ``gamereplay <name> [states] [observe] [quit]``: on a dedicated server, the recorded game
-  ``recordings/<name>.svrec`` (``sv_gameRecord``) again, frame for frame, as fast as the computer
+  ``hosted/<name>.svrec`` of the AI Padawans' folder (``sv_gameRecord``) again, frame for frame, as fast as the computer
   allows with ``sv_turbo``. It says how many frames came out other than recorded (none, when the
   game data is the same). ``states``: every player's and entity's state after each frame goes to
-  ``recordings/<name>.states.svrec``. ``observe``: what each player saw and pressed, as a network
-  that plays AI Padawans is given it, goes to ``recordings/<name>.obs``. ``quit``: the server quits
+  ``hosted/<name>.states.svrec``. ``observe``: what each player saw and pressed, as a network
+  that plays AI Padawans is given it, goes to ``hosted/<name>.obs``. ``quit``: the server quits
   when the recording ends
 
 ==================

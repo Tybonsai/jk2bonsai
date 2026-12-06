@@ -37,6 +37,7 @@ set(AssetsFiles
 	"fonts/ocr_a_sharp4.tga"
 	"fonts/ocr_a.tga"
 
+	"gfx/2d/ai_padawan_eye.tga"
 	"gfx/2d/code_new_roman_mip1.tga"
 	"gfx/2d/code_new_roman_mip2.tga"
 	"gfx/2d/code_new_roman_mip3.tga"

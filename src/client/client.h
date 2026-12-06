@@ -485,6 +485,10 @@ void CL_AIPadawan_Command( const usercmd_t *cmd );
 void CL_AIPadawan_Stop( void );
 void CL_AIPadawanPlayers_Init( void );				// the players AI Padawans know (cl_ai_padawan_players.cpp)
 void CL_AIPadawanPlayers_Shutdown( void );
+void CL_AIPadawanTrain_Init( void );					// training AI Padawans from the game (cl_ai_padawan_train.cpp)
+void CL_AIPadawanTrain_Frame( void );
+void CL_AIPadawanTrain_Draw( void );
+void CL_AIPadawanTrain_Shutdown( void );
 void CL_AIPadawanPlayers_AddOwn( const char *file, int client, int from, int to, int played, long long real );
 void CL_KillTracker_Gamestate( void );
 void CL_KillTracker_Snapshot( void );

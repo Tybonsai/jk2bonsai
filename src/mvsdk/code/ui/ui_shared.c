@@ -933,6 +933,11 @@ them; it only says where they go and how they look, in two ways:
 In the list:
 
   row <page> { name <name> type ... text ... cvar ... }
+                                          descText is the help on one line (Jedi Knight II's own pages
+                                          shrink it to fit: under about 100 characters); descTextLong,
+                                          if a row has it, the help in full, which a menu with a help
+                                          panel (descWidth) shows instead. A menu's own descText for a
+                                          setting (after setting or settingOverride) replaces both.
   list <name> { <label>, <value>, ... }   values for dropdown lists (dropList <name>), before the rows;
                                           commas between the strings, which the parser joins otherwise
 
@@ -1188,6 +1193,8 @@ static void EngineRow_Apply( itemDef_t *item, const itemDef_t *def ) {
 	item->type = def->type;
 	item->text = def->text;
 	item->descText = def->descText;
+	item->descTextLong = def->descTextLong;
+	item->engineSetting = qtrue;
 	item->cvar = def->cvar;
 	item->cvarTest = def->cvarTest;
 	item->enableCvar = def->enableCvar;
@@ -3300,7 +3307,7 @@ static void Item_PaintDescPanel( itemDef_t *item, menuDef_t *parent ) {
 		DC->drawText( parent->descX, y, scale * 1.25f, parent->focusColor, title, 0, 0, 0, FONT_MEDIUM );
 		y += DC->textHeight( title, scale * 1.25f, FONT_MEDIUM ) + 10;
 	}
-	Item_PaintWrapped( item->descText, parent->descX, y, parent->descWidth, scale, parent->descColor, FONT_SMALL,
+	Item_PaintWrapped( item->descTextLong ? item->descTextLong : item->descText, parent->descX, y, parent->descWidth, scale, parent->descColor, FONT_SMALL,
 		DC->textHeight( "A", scale, FONT_SMALL ) + 4 );
 }
 
@@ -6840,7 +6847,7 @@ void Item_Paint(itemDef_t *item)
 
 	if ( parent->descWidth > 0 )
 	{	// the focused item's label and help text in a panel
-		if ( ( item->window.flags & WINDOW_HASFOCUS ) && item->descText && !Display_KeyBindPending() )
+		if ( ( item->window.flags & WINDOW_HASFOCUS ) && ( item->descText || item->descTextLong ) && !Display_KeyBindPending() )
 		{
 			Item_PaintDescPanel( item, parent );
 		}
@@ -7387,8 +7394,24 @@ qboolean ItemParse_descText( itemDef_t *item, int handle)
 	{
 		return qfalse;
 	}
+	if ( item->engineSetting ) {	// a menu's own help for a setting of the list: its long one too
+		item->descTextLong = NULL;
+	}
 
 	return qtrue;
+}
+
+/*
+===============
+ItemParse_descTextLong
+	descTextLong <string>: a longer help text. A menu with a help panel (descWidth) shows it in
+	place of descText; menus that show the help on one line (Jedi Knight II's own) keep descText.
+	The engine's settings list gives it where descText is too short to say what a setting does.
+===============
+*/
+qboolean ItemParse_descTextLong( itemDef_t *item, int handle )
+{
+	return PC_String_Parse( handle, &item->descTextLong );
 
 }
 
@@ -8394,6 +8417,7 @@ static keywordHash_t itemParseKeywords[] = {
 	{"dropList",		ItemParse_dropList,			NULL	},
 	{"cvarTest",		ItemParse_cvarTest,			NULL	},
 	{"desctext",		ItemParse_descText,			NULL	},
+	{"descTextLong",	ItemParse_descTextLong,		NULL	},
 	{"decoration",		ItemParse_decoration,		NULL	},
 	{"disableCvar",		ItemParse_disableCvar,		NULL	},
 	{"doubleclick",		ItemParse_doubleClick,		NULL	},

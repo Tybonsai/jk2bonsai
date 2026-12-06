@@ -239,6 +239,7 @@ static	cvar_t		*fs_debug;
 static	cvar_t		*fs_baseClientCode;
 static	cvar_t		*fs_baseAnimations;
 static	cvar_t		*fs_homepath;
+static	cvar_t		*fs_aiPadawanPath;	// AI Padawans' own folder (FS_AIPadawan*)
 static	cvar_t		*fs_basepath;
 static	cvar_t		*fs_assetspath;
 static	cvar_t		*fs_assetspathjka;
@@ -791,6 +792,144 @@ fileHandle_t FS_SV_FOpenFileWrite( const char *filename, module_t module ) {
 		f = 0;
 	}
 	return f;
+}
+
+/*
+=============================================================================
+
+AI PADAWANS' FOLDER
+
+Everything AI Padawans record and make is in one folder, fs_aiPadawanPath: on Windows ai_padawan
+beside the program, in fs_basepath (never the documents folder, whatever the home folder is),
+elsewhere in the home folder. It does not depend on the mod running (fs_game), and a pure server does not hide it. Files
+are named by their path in it, with '/': profiles.txt, me/<x>.obs, hosted/<x>.svrec,
+networks/<x>.jkpn, training/status.txt.
+
+=============================================================================
+*/
+
+const char *FS_AIPadawanRoot( void ) {
+	return fs_aiPadawanPath ? fs_aiPadawanPath->string : "ai_padawan";
+}
+
+// the OS path of a file in the folder (two calls may be used at once)
+char *FS_AIPadawanPath( const char *rel ) {
+	static char	path[2][MAX_OSPATH];
+	static int	toggle;
+	char		*p;
+
+	toggle ^= 1;
+	Com_sprintf( path[toggle], sizeof( path[0] ), "%s/%s", FS_AIPadawanRoot(), rel );
+	FS_ReplaceSeparators( path[toggle] );
+	for ( p = path[toggle]; *p; p++ ) {}
+	while ( p > path[toggle] && ( p[-1] == '/' || p[-1] == '\\' ) ) {
+		*--p = 0;
+	}
+	return path[toggle];
+}
+
+static qboolean FS_AIPadawanNameOk( const char *rel ) {
+	return (qboolean)( rel && rel[0] && !strstr( rel, ".." ) && !strstr( rel, "::" ) && rel[0] != '/' && rel[0] != '\\'
+		&& !strchr( rel, ':' ) );
+}
+
+// a file of the folder to write, its folders made; 0 if it cannot be
+fileHandle_t FS_AIPadawanOpenWrite( const char *rel ) {
+	char			*ospath;
+	fileHandle_t	f;
+
+	if ( !FS_AIPadawanNameOk( rel ) ) {
+		return 0;
+	}
+	ospath = FS_AIPadawanPath( rel );
+	if ( FS_CreatePath( ospath ) ) {
+		return 0;
+	}
+	f = FS_HandleForFile();
+	fsh[f].module = MODULE_MAIN;
+	fsh[f].zipFile = qfalse;
+	fsh[f].handleSync = qfalse;
+	Q_strncpyz( fsh[f].name, rel, sizeof( fsh[f].name ) );
+	fsh[f].handleFiles.file.o = fopen( ospath, "wb" );
+	if ( !fsh[f].handleFiles.file.o ) {
+		return 0;
+	}
+	return f;
+}
+
+// a file of the folder to read: its length, or -1 (and *fp 0) if it is not there
+int FS_AIPadawanOpenRead( const char *rel, fileHandle_t *fp ) {
+	fileHandle_t	f;
+
+	*fp = 0;
+	if ( !FS_AIPadawanNameOk( rel ) ) {
+		return -1;
+	}
+	f = FS_HandleForFile();
+	fsh[f].module = MODULE_MAIN;
+	fsh[f].zipFile = qfalse;
+	fsh[f].handleSync = qfalse;
+	Q_strncpyz( fsh[f].name, rel, sizeof( fsh[f].name ) );
+	fsh[f].handleFiles.file.o = fopen( FS_AIPadawanPath( rel ), "rb" );
+	if ( !fsh[f].handleFiles.file.o ) {
+		return -1;
+	}
+	*fp = f;
+	return FS_filelength( f, MODULE_MAIN );
+}
+
+// a whole file of the folder, as FS_ReadFile (buffer NULL: only its length); FS_FreeFile frees it
+int FS_AIPadawanReadFile( const char *rel, void **buffer ) {
+	fileHandle_t	h;
+	int				len = FS_AIPadawanOpenRead( rel, &h );
+	byte			*buf;
+
+	if ( buffer ) {
+		*buffer = NULL;
+	}
+	if ( len < 0 ) {
+		return -1;
+	}
+	if ( !buffer ) {
+		FS_FCloseFile( h );
+		return len;
+	}
+	buf = (byte *)Z_Malloc( len + 1, TAG_FILESYS, qfalse );
+	FS_Read( buf, len, h );
+	buf[len] = 0;
+	FS_FCloseFile( h );
+	*buffer = buf;
+	return len;
+}
+
+// the size of a file of the folder, or -1
+long long FS_AIPadawanSize( const char *rel ) {
+	FILE		*f;
+	long long	len = -1;
+
+	if ( !FS_AIPadawanNameOk( rel ) || !( f = fopen( FS_AIPadawanPath( rel ), "rb" ) ) ) {
+		return -1;
+	}
+	if ( !fseek( f, 0, SEEK_END ) ) {
+		len = ftell( f );
+	}
+	fclose( f );
+	return len;
+}
+
+// the files of a folder of it with the extension (".svrec", or "" for every file); Sys_FreeFileList frees the list
+const char **FS_AIPadawanList( const char *sub, const char *ext, int *count ) {
+	*count = 0;
+	if ( sub[0] && !FS_AIPadawanNameOk( sub ) ) {
+		return NULL;
+	}
+	return Sys_ListFiles( sub[0] ? FS_AIPadawanPath( sub ) : FS_AIPadawanRoot(), ext, NULL, count, qfalse );
+}
+
+void FS_AIPadawanRemove( const char *rel ) {
+	if ( FS_AIPadawanNameOk( rel ) ) {
+		remove( FS_AIPadawanPath( rel ) );
+	}
 }
 
 /*
@@ -3550,6 +3689,12 @@ static void FS_Startup( const char *gameName ) {
 	fs_basepath = Cvar_Get ("fs_basepath", Sys_DefaultInstallPath(), CVAR_INIT | CVAR_VM_NOWRITE );
 	fs_basegame = Cvar_Get ("fs_basegame", "", CVAR_INIT );
 	fs_homepath = Cvar_Get ("fs_homepath", Sys_DefaultHomePath(), CVAR_INIT | CVAR_VM_NOWRITE );
+#ifdef _WIN32
+	// beside the program (fs_basepath), never in the documents folder: on the drive the game is installed on
+	fs_aiPadawanPath = Cvar_Get( "fs_aiPadawanPath", va( "%s%cai_padawan", fs_basepath->string, PATH_SEP ), CVAR_INIT | CVAR_VM_NOWRITE );
+#else
+	fs_aiPadawanPath = Cvar_Get( "fs_aiPadawanPath", va( "%s%cai_padawan", fs_homepath->string, PATH_SEP ), CVAR_INIT | CVAR_VM_NOWRITE );
+#endif
 	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO );
 	fs_forcegame = Cvar_Get ("fs_forcegame", "", CVAR_INIT );
 

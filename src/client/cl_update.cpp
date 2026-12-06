@@ -31,12 +31,9 @@
 #include <thread>
 
 #ifdef _WIN32
-#include <windows.h>
-#include <winhttp.h>
-#include <bcrypt.h>
+#include "../qcommon/https_win.h"
 #endif
 
-#define UPDATE_TIMEOUT_MS	5000		// each of resolve, connect, send, receive
 #define UPDATE_MAX_BYTES	(256 << 20)	// an installer larger than this is not one of ours
 
 extern cvar_t	*cl_motd;
@@ -200,64 +197,6 @@ static qboolean CL_Update_FindInstaller( const char *json ) {
 #ifdef _WIN32
 /*
 ==================
-CL_Update_Open
-
-An HTTPS GET of url, answered 200. Runs on the threads: no engine calls here but string helpers.
-==================
-*/
-static qboolean CL_Update_Open( const char *url, const wchar_t *headers, HINTERNET handles[3] ) {
-	wchar_t			wurl[512], host[256], path[512], agent[64];
-	URL_COMPONENTS	uc;
-	DWORD			status = 0, statusSize = sizeof( status );
-
-	handles[0] = handles[1] = handles[2] = NULL;
-	if ( !MultiByteToWideChar( CP_UTF8, 0, url, -1, wurl, ARRAY_LEN( wurl ) ) ) {
-		return qfalse;
-	}
-	memset( &uc, 0, sizeof( uc ) );
-	uc.dwStructSize = sizeof( uc );
-	uc.lpszHostName = host;
-	uc.dwHostNameLength = ARRAY_LEN( host );
-	uc.lpszUrlPath = path;
-	uc.dwUrlPathLength = ARRAY_LEN( path );
-	if ( !WinHttpCrackUrl( wurl, 0, 0, &uc ) || uc.nScheme != INTERNET_SCHEME_HTTPS ) {
-		return qfalse;
-	}
-	swprintf( agent, ARRAY_LEN( agent ), L"jk2bonsai/%hs", BONSAI_VERSION );
-
-	handles[0] = WinHttpOpen( agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0 );
-	if ( !handles[0] ) {
-		return qfalse;
-	}
-	WinHttpSetTimeouts( handles[0], UPDATE_TIMEOUT_MS, UPDATE_TIMEOUT_MS, UPDATE_TIMEOUT_MS, UPDATE_TIMEOUT_MS );
-	handles[1] = WinHttpConnect( handles[0], host, uc.nPort, 0 );
-	if ( !handles[1] ) {
-		return qfalse;
-	}
-	// (a release download is redirected to GitHub's file host; WinHTTP follows it, never to plain http)
-	handles[2] = WinHttpOpenRequest( handles[1], L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE );
-	if ( !handles[2] ) {
-		return qfalse;
-	}
-	if ( !WinHttpSendRequest( handles[2], headers ? headers : WINHTTP_NO_ADDITIONAL_HEADERS, headers ? (DWORD)-1L : 0,
-			WINHTTP_NO_REQUEST_DATA, 0, 0, 0 )
-		|| !WinHttpReceiveResponse( handles[2], NULL ) ) {
-		return qfalse;
-	}
-	return (qboolean)( WinHttpQueryHeaders( handles[2], WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-		WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX ) && status == 200 );
-}
-
-static void CL_Update_Close( HINTERNET handles[3] ) {
-	for ( int i = 2; i >= 0; i-- ) {
-		if ( handles[i] ) {
-			WinHttpCloseHandle( handles[i] );
-		}
-	}
-}
-
-/*
-==================
 CL_Update_Fetch
 
 GitHub's answer for the newest release, into buf.
@@ -269,7 +208,7 @@ static qboolean CL_Update_Fetch( char *buf, int bufSize ) {
 	int			len = 0;
 	qboolean	ok = qfalse;
 
-	if ( CL_Update_Open( va( "https://api.github.com/repos/%s/releases/latest", BONSAI_UPDATE_REPO ),
+	if ( HTTPS_Open( va( "https://api.github.com/repos/%s/releases/latest", BONSAI_UPDATE_REPO ),
 			L"Accept: application/vnd.github+json\r\n", h ) ) {
 		while ( len < bufSize - 1 && WinHttpReadData( h[2], buf + len, (DWORD)( bufSize - 1 - len ), &got ) && got > 0 ) {
 			len += (int)got;
@@ -277,7 +216,7 @@ static qboolean CL_Update_Fetch( char *buf, int bufSize ) {
 		buf[len] = '\0';
 		ok = (qboolean)( len > 0 );
 	}
-	CL_Update_Close( h );
+	HTTPS_Close( h );
 	return ok;
 }
 #endif
@@ -351,88 +290,53 @@ void CL_UpdateCheck_Start( void ) {
 ==================
 CL_Update_DownloadThread
 
-Saves the installer to dlPath while hashing it, and keeps it only when its SHA-256 is GitHub's.
+Saves the installer to dlPath while hashing it, and keeps it only when its SHA-256 is GitHub's
+(qcommon/https_win.cpp, 256 MB at most).
 ==================
 */
+static void CL_Update_DownloadProgress( long long done, long long length, void *context ) {	// (its thread)
+	if ( length > 0 && done > 0 ) {
+		dlPercent = (int)( done * 100 / length );
+	}
+}
+
 static void CL_Update_DownloadThread( void ) {
-	static char			chunk[65536];
-	HINTERNET			h[3];
-	BCRYPT_ALG_HANDLE	alg = NULL;
-	BCRYPT_HASH_HANDLE	hash = NULL;
-	unsigned char		digest[32];
-	char				hex[65];
-	wchar_t				lengthText[32];
-	DWORD				lengthSize = sizeof( lengthText ), got;
-	long long			total = 0, length = 0;
-	FILE				*f = NULL;
-	int					i;
-	bool				ok = false;
+	wchar_t			path[MAX_OSPATH];
+	httpsResult_t	result;
 
 	dlError[0] = '\0';
-	if ( !CL_Update_Open( updateInstallerUrl, NULL, h ) ) {
+	if ( !MultiByteToWideChar( CP_ACP, 0, dlPath, -1, path, ARRAY_LEN( path ) ) ) {
+		result = HTTPS_SAVE_FAILED;
+	} else {
+		result = HTTPS_Download( updateInstallerUrl, path, updateInstallerSha, UPDATE_MAX_BYTES,
+			CL_Update_DownloadProgress, NULL, &dlCancel );
+	}
+	switch ( result ) {
+	case HTTPS_OK:
+		break;
+	case HTTPS_UNREACHABLE:
 		Q_strncpyz( dlError, "GitHub could not be reached", sizeof( dlError ) );
-		goto done;
-	}
-	if ( WinHttpQueryHeaders( h[2], WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, lengthText, &lengthSize, WINHTTP_NO_HEADER_INDEX ) ) {
-		length = _wtoi64( lengthText );
-	}
-	if ( BCryptOpenAlgorithmProvider( &alg, BCRYPT_SHA256_ALGORITHM, NULL, 0 ) < 0
-		|| BCryptCreateHash( alg, &hash, NULL, 0, NULL, 0, 0 ) < 0 ) {
+		break;
+	case HTTPS_NO_SHA256:
 		Q_strncpyz( dlError, "no SHA-256 on this system", sizeof( dlError ) );
-		goto done;
-	}
-	f = fopen( dlPath, "wb" );
-	if ( !f ) {
-		Q_strncpyz( dlError, "the download could not be saved", sizeof( dlError ) );
-		goto done;
-	}
-	while ( WinHttpReadData( h[2], chunk, sizeof( chunk ), &got ) && got > 0 ) {
-		if ( dlCancel ) {
-			Q_strncpyz( dlError, "cancelled", sizeof( dlError ) );
-			goto done;
-		}
-		total += got;
-		if ( total > UPDATE_MAX_BYTES || fwrite( chunk, 1, got, f ) != got
-			|| BCryptHashData( hash, (PUCHAR)chunk, got, 0 ) < 0 ) {
-			Q_strncpyz( dlError, "the download could not be saved", sizeof( dlError ) );
-			goto done;
-		}
-		if ( length > 0 ) {
-			dlPercent = (int)( total * 100 / length );
-		}
-	}
-	if ( fclose( f ) ) {
-		f = NULL;
-		Q_strncpyz( dlError, "the download could not be saved", sizeof( dlError ) );
-		goto done;
-	}
-	f = NULL;
-	if ( total == 0 || ( length > 0 && total != length ) ) {
+		break;
+	case HTTPS_CANCELLED:
+		Q_strncpyz( dlError, "cancelled", sizeof( dlError ) );
+		break;
+	case HTTPS_CUT_OFF:
 		Q_strncpyz( dlError, "the download was cut off", sizeof( dlError ) );
-		goto done;
-	}
-	if ( BCryptFinishHash( hash, digest, sizeof( digest ), 0 ) < 0 ) {
-		Q_strncpyz( dlError, "no SHA-256 on this system", sizeof( dlError ) );
-		goto done;
-	}
-	for ( i = 0; i < 32; i++ ) {
-		Com_sprintf( hex + i * 2, 3, "%02x", digest[i] );
-	}
-	if ( strcmp( hex, updateInstallerSha ) ) {
+		break;
+	case HTTPS_WRONG_SHA256:
 		Q_strncpyz( dlError, "the download is not the release's installer (its SHA-256 differs)", sizeof( dlError ) );
-		goto done;
+		break;
+	default:		// could not be written, or larger than an installer of ours
+		Q_strncpyz( dlError, "the download could not be saved", sizeof( dlError ) );
+		break;
 	}
-	ok = true;
-
-done:
-	if ( f ) fclose( f );
-	if ( hash ) BCryptDestroyHash( hash );
-	if ( alg ) BCryptCloseAlgorithmProvider( alg, 0 );
-	CL_Update_Close( h );
-	if ( !ok ) {
+	if ( result != HTTPS_OK ) {
 		DeleteFileA( dlPath );
 	}
-	dlState = ok ? UPDATE_DONE : UPDATE_REPORTED;
+	dlState = result == HTTPS_OK ? UPDATE_DONE : UPDATE_REPORTED;
 }
 
 /*
@@ -463,7 +367,8 @@ static void CL_Update_PsQuote( char *out, int outSize, const char *s ) {
 ==================
 CL_Update_RunInstaller
 
-Starts a hidden PowerShell that waits for this game to close, runs the installer quietly into the
+Starts a hidden PowerShell that waits for this game to close, stops AI Padawan training running
+from this folder (jk2bonsaitrainer.exe: asked through its stop file, ended after 30 s), runs the installer quietly into the
 game's folder (Windows asks the player whether it may), deletes it and starts the game again (also
 when the installer was refused). Its script goes as -EncodedCommand: UTF-16LE in base64.
 ==================
@@ -492,10 +397,15 @@ static qboolean CL_Update_RunInstaller( const char *folder ) {
 	Com_sprintf( script, sizeof( script ),
 		"$ErrorActionPreference = 'SilentlyContinue'\n"
 		"Wait-Process -Id %lu -Timeout 60\n"
+		// AI Padawan training (jk2bonsaitrainer.exe from this folder): asked to stop, which keeps its
+		// best network, then ended (its trainer goes with it)
+		"$t = Get-Process -Name jk2bonsaitrainer | Where-Object { $_.Path -and $_.Path.StartsWith(%s + '\\', 'OrdinalIgnoreCase') }\n"
+		"if ($t) { New-Item -ItemType File -Force -Path (Join-Path %s 'ai_padawan\\training\\stop') | Out-Null;"
+		" $t | Wait-Process -Timeout 30; $t | Stop-Process -Force }\n"
 		"try { Start-Process -FilePath %s -ArgumentList '/S', %s -Wait -ErrorAction Stop } catch {}\n"
 		"Remove-Item -LiteralPath %s -Force\n"
 		"Start-Process -FilePath %s -WorkingDirectory %s\n",
-		(unsigned long)GetCurrentProcessId(), qInst, qDirArg, qInst, qExe, qDir );
+		(unsigned long)GetCurrentProcessId(), qDir, qDir, qInst, qDirArg, qInst, qExe, qDir );
 
 	wlen = MultiByteToWideChar( CP_ACP, 0, script, -1, wscript, ARRAY_LEN( wscript ) ) - 1;
 	if ( wlen <= 0 ) {

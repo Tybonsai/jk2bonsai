@@ -16,7 +16,7 @@ trained on, so it learns from exactly what it will be given in a game.
 The network is a file (ai_padawan/<name>.jkpn): tensors by name, and the widths of its layers. Its
 arithmetic is below (Net_Forward): small layers over the bot's own state and over each thing
 around it, a weighing of those things (attention), a recurrent layer that remembers, and one
-number for each choice it has. tools/ai-padawan/network.py does the same in Python.
+number for each choice it has. trainer/network.py does the same in Python.
 
 A network of kind A2 also has a style for each player it learned from (tensor "style", whose rows
 the header's "styles" names by the players' profile ids: client/cl_ai_padawan_players.cpp). An AI
@@ -27,9 +27,11 @@ how people play in general: the trainer learns a fifth of the play with none.
 A recording (sv_record.cpp) holds the inputs the network gave, so a replay needs no network and
 is the same game whatever became of the file.
 
-  sv_ai_padawanNet <name>     the network that plays AI Padawans; empty: the bot code plays them
+Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordings in hosted/.
+
+  sv_ai_padawanNet <name>     the network that plays AI Padawans (networks/<name>.jkpn); empty: the bot code
   sv_ai_padawanTemp <t>       how freely it chooses: 1 as it learned, towards 0 always its first choice
-  sv_ai_padawanObs 1          a recorded game's observations go to recordings/<name>.live.obs
+  sv_ai_padawanObs 1          a recorded game's observations go to hosted/<name>.live.obs
   ai_padawan_net              what is loaded
   ai_padawan_net random <name> [seed] [H E heads G]
                               writes a network of random weights (for tests)
@@ -48,7 +50,7 @@ is the same game whatever became of the file.
 
 #define NET_MAGIC		"JKPN"
 #define NET_VERSION		1
-#define NET_FOLDER		"ai_padawan"
+#define NET_FOLDER		"networks"		// in the AI Padawans' folder
 #define NET_EXT			".jkpn"
 // ---------------------------------------------------------------------------------------------
 // the network
@@ -431,7 +433,7 @@ static void Net_Load( void ) {
 		Cvar_Set( "sv_ai_padawanNetLoaded", "0" );
 		return;
 	}
-	len = FS_ReadFile( va( NET_FOLDER "/%s" NET_EXT, name ), &data );
+	len = FS_AIPadawanReadFile( va( NET_FOLDER "/%s" NET_EXT, name ), &data );
 	if ( len <= 0 || !data ) {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: there is no network " NET_FOLDER "/%s" NET_EXT ": the bot code plays them\n", name );
 	} else {
@@ -614,7 +616,7 @@ void SV_AIPadawan_ObserveTo( const char *name ) {
 	if ( !name || !name[0] ) {
 		return;
 	}
-	pad.dump = PadFile_Open( FS_FOpenFileWrite( name ), name, va( "source server\nmap %s\n", sv_mapname->string ) );
+	pad.dump = PadFile_Open( FS_AIPadawanOpenWrite( name ), name, va( "source server\nmap %s\n", sv_mapname->string ) );
 	if ( !pad.dump ) {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: %s cannot be written\n", name );
 	}
@@ -718,7 +720,7 @@ void SV_AIPadawan_RecordingBegins( void ) {
 
 // a recording ends (sv_record.cpp): who played in it, beside it
 void SV_AIPadawan_RecordingEnds( const char *recording ) {
-	char			name[MAX_QPATH];
+	char			name[MAX_OSPATH];
 	fileHandle_t	f;
 	int				i;
 
@@ -732,7 +734,7 @@ void SV_AIPadawan_RecordingEnds( const char *recording ) {
 	Q_strncpyz( name, recording, sizeof( name ) );
 	COM_StripExtension( name, name, sizeof( name ) );
 	Q_strcat( name, sizeof( name ), ".players" );
-	f = FS_FOpenFileWrite( name );
+	f = FS_AIPadawanOpenWrite( name );
 	if ( !f ) {
 		return;
 	}
@@ -742,6 +744,9 @@ void SV_AIPadawan_RecordingEnds( const char *recording ) {
 		FS_Write( line.data(), (int)line.size(), f );
 	}
 	FS_FCloseFile( f );
+	if ( !seen.lines.empty() ) {
+		CL_AIPadawanTrain_NewPlay();		// (a game with this computer's client: Train After Each Game)
+	}
 	seen.lines.clear();
 }
 
@@ -891,7 +896,7 @@ void SV_AIPadawan_AfterCall( int callnum, int time ) {
 		Dump_Close();
 	} else if ( callnum == GAME_INIT && !SV_Replay_Active() && sv_ai_padawanObs->integer ) {
 		// a level that is recorded: its observations beside the recording
-		char name[MAX_QPATH];
+		char name[MAX_OSPATH];
 
 		Q_strncpyz( name, Cvar_VariableString( "sv_gameRecordFile" ), sizeof( name ) );
 		if ( name[0] ) {
@@ -1012,7 +1017,7 @@ static void Net_PutLinear( fileHandle_t f, const char *name, int in, int out, un
 // a network of random weights, of the sizes given: the file a trained one is, for tests
 static void Net_WriteRandom( const char *name, unsigned seed, int H, int E, int heads, int G ) {
 	static const int	dims[T_COUNT] = { 8, 4, 16, 8, 16, 4, 8, 4, 4, 4, 2, 2, 4, 8, 8 };
-	fileHandle_t		f = FS_FOpenFileWrite( va( NET_FOLDER "/%s" NET_EXT, name ) );
+	fileHandle_t		f = FS_AIPadawanOpenWrite( va( NET_FOLDER "/%s" NET_EXT, name ) );
 	std::string			header;
 	unsigned			version = NET_VERSION, len, count = T_COUNT + 2 * 8 + 4;
 	int					t, selfIn = SF_COUNT, entIn = EF_COUNT;

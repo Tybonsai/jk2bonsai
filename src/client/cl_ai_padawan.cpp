@@ -7,7 +7,8 @@ client, on whatever server they play, from the snapshots the client is sent and 
 the same numbers a server would make for them. Every 50 ms of the game (a step) it notes what the
 player saw, and with the next step what they pressed in between.
 
-The file is ai_padawan/me/<date>_<time>_<map>.obs under the home folder, one for each map played.
+The file is me/<date>_<time>_<map>.obs in the AI Padawans' folder (fs_aiPadawanPath), one for each map
+played.
 It stays on this computer. Nothing is written for demos, for following another player, for
 spectating, or for a match of less than 10 seconds of play.
 
@@ -20,7 +21,7 @@ spectating, or for a match of less than 10 seconds of play.
 #include <vector>
 #include <ctime>
 
-#define ME_FOLDER		"ai_padawan/me"
+#define ME_FOLDER		"me"				// in the AI Padawans' folder
 #define ME_LEAST_STEPS	200				// 10 seconds of play: less is not written
 
 typedef struct {
@@ -30,6 +31,7 @@ typedef struct {
 } meStep_t;
 
 static cvar_t	*cl_ai_padawanRecord;
+static cvar_t	*cl_ai_padawanRecording;
 
 static struct {
 	padFile_t				*file;
@@ -66,7 +68,7 @@ static void Me_Open( void ) {
 		t.tm_hour, t.tm_min, t.tm_sec, map );
 	Com_sprintf( extra, sizeof( extra ), "source client\nmap %s\nserver %s\nname %s\nclient %i\n", me.map, cls.servername,
 		Cvar_VariableString( "name" ), clc.clientNum );
-	f = FS_SV_FOpenFileWrite( name );
+	f = FS_AIPadawanOpenWrite( name );
 	me.file = PadFile_Open( f, name, extra );
 	if ( !me.file ) {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: %s cannot be written: how you play is not recorded\n", name );
@@ -101,6 +103,13 @@ static void Me_Write( int time, int msec, const padObs_t &obs, const padAct_t &a
 	me.waiting.shrink_to_fit();
 }
 
+// whether how you play is recorded now, for the game code's eye over your head (cl_ai_padawanRecording)
+static void Me_Recording( qboolean on ) {
+	if ( cl_ai_padawanRecording && cl_ai_padawanRecording->integer != (int)on ) {
+		Cvar_Set( "cl_ai_padawanRecording", on ? "1" : "0" );
+	}
+}
+
 // the end of a match (a new map, a disconnect, the game closing, recording turned off)
 void CL_AIPadawan_Stop( void ) {
 	if ( me.file ) {
@@ -111,6 +120,9 @@ void CL_AIPadawan_Stop( void ) {
 		steps = PadFile_Close( me.file );
 		Com_Printf( "AI Padawans: %.1f minutes of how you played are in %s\n", steps * PAD_STEP_MSEC / 60000.0f, name );
 		CL_AIPadawanPlayers_AddOwn( name, me.client, me.firstTime, me.lastTime, steps * PAD_STEP_MSEC, me.realStart );
+		if ( steps > 0 ) {
+			CL_AIPadawanTrain_NewPlay();
+		}
 	}
 	me.file = NULL;
 	me.waiting.clear();
@@ -119,6 +131,7 @@ void CL_AIPadawan_Stop( void ) {
 	me.steps = 0;
 	memset( &me.memory, 0, sizeof( me.memory ) );
 	me.input.haveLast = qfalse;
+	Me_Recording( qfalse );
 }
 
 // a new gamestate: a new match, perhaps on another map
@@ -149,15 +162,18 @@ void CL_AIPadawan_Snapshot( void ) {
 	qboolean	playing;
 
 	if ( !cl_ai_padawanRecord || clc.demoplaying ) {
+		Me_Recording( qfalse );
 		return;
 	}
 	if ( !cl_ai_padawanRecord->integer ) {
 		if ( me.file || me.steps ) {
 			CL_AIPadawan_Stop();
 		}
+		Me_Recording( qfalse );
 		return;
 	}
 	playing = Me_Playing();
+	Me_Recording( playing );
 	if ( me.stepOn && ( !playing || now - me.stepStart >= PAD_STEP_MSEC || now < me.stepStart ) ) {
 		if ( me.input.cmds > 0 && now > me.stepStart ) {
 			padAct_t act;
@@ -200,5 +216,6 @@ void CL_AIPadawan_Snapshot( void ) {
 
 void CL_AIPadawan_Init( void ) {
 	cl_ai_padawanRecord = Cvar_Get( "cl_ai_padawanRecord", "1", CVAR_ARCHIVE );
+	cl_ai_padawanRecording = Cvar_Get( "cl_ai_padawanRecording", "0", CVAR_ROM );
 	CL_AIPadawanPlayers_Init();
 }

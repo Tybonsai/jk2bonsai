@@ -645,6 +645,17 @@ fileHandle_t FS_SV_FOpenFileAppend( const char *filename, module_t module = MODU
 int		FS_SV_FOpenFileRead( const char *filename, fileHandle_t *fp, module_t module = MODULE_MAIN );
 qboolean FS_SV_FileExists( const char *file );
 void	FS_SV_Rename( const char *from, const char *to );
+
+// AI Padawans' own folder (fs_aiPadawanPath), files named by their path in it
+const char		*FS_AIPadawanRoot( void );
+char			*FS_AIPadawanPath( const char *rel );
+fileHandle_t	FS_AIPadawanOpenWrite( const char *rel );
+int				FS_AIPadawanOpenRead( const char *rel, fileHandle_t *fp );
+int				FS_AIPadawanReadFile( const char *rel, void **buffer );
+long long		FS_AIPadawanSize( const char *rel );
+const char		**FS_AIPadawanList( const char *sub, const char *ext, int *count );
+void			FS_AIPadawanRemove( const char *rel );
+void			AIPad_Migrate( void );		// ai_padawan_paths.cpp: older places' files into the folder
 int		FS_FOpenFileRead( const char *qpath, fileHandle_t *file, qboolean uniqueFILE, module_t module = MODULE_MAIN, qboolean skipJKA = qfalse );
 int		FS_FOpenFileReadHash( const char *filename, fileHandle_t *file, qboolean uniqueFILE, unsigned long *filehash, module_t module = MODULE_MAIN, qboolean skipJKA = qfalse );
 // if uniqueFILE is true, then a new FILE will be fopened even if the file
@@ -990,6 +1001,7 @@ void	CL_ForwardCommandToServer( const char *string );
 // so when they are typed in at the console, they will need to be forwarded.
 
 void CL_ShutdownAll( void );
+void CL_AIPadawanTrain_NewPlay( void );	// a recorded game ended: Train After Each Game (cl_ai_padawan_train.cpp)
 // shutdown all the client stuff
 
 void CL_FlushMemory( qboolean disconnecting );

@@ -1,0 +1,489 @@
+"""Trains the network that plays an AI Padawan by copying players: from what they saw, what they pressed.
+
+    <venv> trainer/train.py <obs files or folders> --out <file.jkpn> [--minutes 5]
+    <venv> trainer/train.py <obs> --out <file.jkpn> --from-bots        (bots' games: to prove the tools)
+    <venv> trainer/train.py --data <ai_padawan folder> --out <file.jkpn>   every player the game knows
+
+<venv> is a Python with PyTorch and numpy: the game's own (runtime.txt, in its ai_padawan/runtime folder) or any other.
+
+The observation files are what the engine writes from a recorded game (gamereplay <name> observe, or
+sv_ai_padawanObs 1): for every player and every 50 ms, what they saw as it began and what they
+pressed in it (observations.py reads them). The network learns to give each choice (moving, turning,
+the buttons) the chance the player gave it in the same situation, remembering the seconds before as
+the engine's does. It is the engine's network of kind A1, layer for layer (network.py does the same
+arithmetic in numpy, and the engine in src/server/sv_ai_padawan.cpp); the file it writes is read by
+both. After training it checks that its own answers and network.py's agree on the file it wrote.
+
+--data learns from every player a game knows (corpus.py: this computer's own player and the
+players of the games it hosted, profiles.txt in the game's ai_padawan folder), all of the play there is of them each
+time: the corpus grows with every game and a network is trained again from all of it. Each player
+gets a style of their own (kind A2, network.py): a row of D numbers the network is given beside
+what it sees, learned with the rest. A fifth of the time a stretch is learned with no style at all,
+so the network also knows how people play in general (a blend of nobody it knows). Play of a player
+still waiting for an answer (Players Seen) and the files given by name are learned with no style.
+
+The last tenth of each stretch is kept back. The network written is the one that did best on it
+(looked at every 10 s), not the last: trained long on little play, it learns that play by heart.
+
+By default it learns only from people (the players who are not bots). --from-bots learns from the
+stock bots instead: they are not to be learned from for real (a bot's play is not a player's), but a
+game between them is a recording anyone can make in seconds, so it proves the tools before there
+are recordings of people. A bot a network played is never learned from.
+
+Run by the game (jk2bonsaitrainer.exe, Players Seen's TRAIN): --out-dir names the file by the time
+(padawan_<date>_<time>.jkpn); --status writes what it is doing, every 10 s, as "key value" lines
+(state: starting, training, paused, writing, done, nothing, failed; elapsed, the seconds trained;
+minutes, the most; batches; right, how often its likeliest choice was the player's on play kept
+back, at the best network so far; device; out, the file written; message); --stop-file: when that
+file is there it stops and writes the best network so far; --pause-file: while it is there (renewed in the last 30 s) it waits
+(the time does not count). Exit code 0: a network was written; 2: there was nothing to learn from
+(the message says why); 1: anything else went wrong.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import corpus  # noqa: E402
+import network  # noqa: E402
+import observations  # noqa: E402
+
+DIMS = {"weapon": 8, "weaponstate": 4, "sabermove": 16, "saberblocked": 8, "anim": 16, "stance": 4, "forcepower": 8,
+        "handextend": 4, "pmtype": 4, "gametype": 4, "team": 2, "forceside": 2, "movedir": 4, "etype": 8, "item": 8}
+
+
+class Status:
+    """--status: what the run is doing, for the game and the helper that started it: "key value" lines, the file
+    replaced whole each time (never read half written)."""
+
+    def __init__(self, path, minutes):
+        self.path = Path(path) if path else None
+        self.v = {"state": "starting", "kind": "copy", "elapsed": "0", "minutes": f"{minutes:g}", "batches": "0", "right": "",
+                  "device": "", "out": "", "message": "", "pid": str(os.getpid()), "started": str(int(time.time()))}
+
+    def set(self, **kw):
+        self.v.update({k: " ".join(str(v).split()) for k, v in kw.items()})
+        if not self.path:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text("".join(f"{k} {v}\n" for k, v in self.v.items()), encoding="utf-8")
+        for _ in range(40):
+            try:
+                os.replace(tmp, self.path)
+                return
+            except PermissionError:                        # (the game reading it at that moment, on Windows)
+                time.sleep(0.05)
+
+
+class NothingToLearn(Exception):
+    """Exit code 2: there is no play to learn from (yet)."""
+
+
+class A1(nn.Module):
+    """The engine's network, kind A1 (Net_Forward in sv_ai_padawan.cpp), over sequences."""
+
+    def __init__(self, spec, H=256, E=128, heads=4, G=256, styles=(), D=16):
+        super().__init__()
+        self.spec, self.H, self.E, self.heads, self.G = spec, H, E, heads, G
+        self.styles, self.D = list(styles), D if styles else 0        # kind A2: a style per player
+        if self.styles:
+            self.style = nn.Embedding(len(self.styles), D)
+            nn.init.normal_(self.style.weight, std=0.5)
+        self.emb = nn.ModuleDict({t: nn.Embedding(size, DIMS[t]) for t, size in spec.tables.items()})
+        self.self_tables = [table for _n, table in spec.self_cats]
+        self.ent_tables = [table for _n, table in spec.ent_cats]
+        self_in = len(spec.self_floats) + sum(DIMS[t] for t in self.self_tables)
+        ent_in = len(spec.ent_floats) + sum(DIMS[t] for t in self.ent_tables)
+        self.self0, self.self1 = nn.Linear(self_in, H), nn.Linear(H, H)
+        self.ent0, self.ent1 = nn.Linear(ent_in, E), nn.Linear(E, E)
+        self.query = nn.Linear(H, heads * E)
+        self.trunk = nn.Linear(H + heads * E + E + self.D, H)
+        self.gru = nn.GRU(H, G, batch_first=True)
+        self.head0, self.head1 = nn.Linear(G + H, H), nn.Linear(H, spec.logits)
+
+    def style_of(self, who, keep=None):
+        """The style vectors (B,D) of players' rows (B,), -1 none (zeros); keep (B,) 0 where it is left out."""
+        v = self.style(who.clamp(min=0)) * (who >= 0).float().unsqueeze(-1)
+        return v if keep is None else v * keep.unsqueeze(-1)
+
+    def forward(self, sf, sc, ef, ec, there, hidden=None, style=None):
+        """sf (B,T,selffloats), sc (B,T,selfcats), ef (B,T,S,entfloats), ec (B,T,S,entcats), there (B,T,S);
+        style (B,D) for kind A2 (None: zeros)."""
+        relu = torch.relu
+        own = torch.cat([sf] + [self.emb[t](sc[..., i]) for i, t in enumerate(self.self_tables)], -1)
+        hs = relu(self.self1(relu(self.self0(own))))
+        thing = torch.cat([ef] + [self.emb[t](ec[..., i]) for i, t in enumerate(self.ent_tables)], -1)
+        e = relu(self.ent1(relu(self.ent0(thing))))                                     # (B,T,S,E)
+        mask = there > 0
+        anything = mask.any(-1, keepdim=True)                                           # (B,T,1)
+        q = self.query(hs).view(*hs.shape[:2], self.heads, self.E)                      # (B,T,heads,E)
+        score = torch.einsum("bthe,btse->bths", q, e) / math.sqrt(self.E)
+        score = score.masked_fill(~mask.unsqueeze(2), -1e9)
+        weight = torch.softmax(score, -1) * anything.unsqueeze(-1)
+        pooled = torch.einsum("bths,btse->bthe", weight, e).flatten(2)
+        most = e.masked_fill(~mask.unsqueeze(-1), -1e9).max(2).values * anything
+        joined = [hs, pooled, most]
+        if self.D:
+            s = torch.zeros(sf.shape[0], self.D, device=sf.device) if style is None else style
+            joined.append(s.unsqueeze(1).expand(-1, sf.shape[1], -1))
+        x = relu(self.trunk(torch.cat(joined, -1)))
+        memory, hidden = self.gru(x, hidden)
+        return self.head1(relu(self.head0(torch.cat([memory, x], -1)))), hidden
+
+    def to_file(self, spec_hash):
+        """The network as the engine's file (network.Network)."""
+        net = network.Network()
+        net.header = {"arch": "A2" if self.D else "A1", "spec": spec_hash, "H": self.H, "E": self.E, "heads": self.heads, "G": self.G}
+        f = lambda t: t.detach().float().cpu().numpy()      # noqa: E731
+        if self.D:
+            net.header.update({"D": self.D, "styles": " ".join(self.styles)})
+            net.tensors["style"] = f(self.style.weight)
+        for t in self.spec.tables:
+            net.tensors["emb." + t] = f(self.emb[t].weight)
+        for name, layer in (("self.0", self.self0), ("self.1", self.self1), ("ent.0", self.ent0), ("ent.1", self.ent1),
+                            ("query", self.query), ("trunk", self.trunk)):
+            net.tensors[name + ".w"], net.tensors[name + ".b"] = f(layer.weight), f(layer.bias)
+        net.tensors["gru.wih"], net.tensors["gru.whh"] = f(self.gru.weight_ih_l0), f(self.gru.weight_hh_l0)
+        net.tensors["gru.bih"], net.tensors["gru.bhh"] = f(self.gru.bias_ih_l0), f(self.gru.bias_hh_l0)
+        for name, layer in (("head.0", self.head0), ("head.1", self.head1)):
+            net.tensors[name + ".w"], net.tensors[name + ".b"] = f(layer.weight), f(layer.bias)
+        return net
+
+
+def stretches(rows, spec):
+    """A player's unbroken stretches of play (a gap is a death's wait, a spectator's time, another level)."""
+    breaks = np.nonzero(np.diff(rows["time"]) > spec.step * 2)[0] + 1
+    return [part for part in np.split(rows, breaks) if len(part) >= 16]
+
+
+def from_data(data, spec):
+    """Every player the game whose AI Padawans' folder that is knows: (spec, [(stretch, player)], {player: steps},
+    styles). player is a row of the style table, -1 for play of nobody known yet (waiting for an answer)."""
+    sessions, players = corpus.read_store(data)
+    rows = corpus.sessions_rows(data, sessions.values(), spec)
+    out, who, styles = [], {}, []
+    for pl in players:
+        have = [rows[s] for s in pl.sessions if s in rows]
+        if not have:
+            continue
+        spec = spec or have[0][0]
+        row = -1 if pl.waiting else len(styles)
+        if row >= 0:
+            styles.append(pl.id)
+        for _spec, r in have:
+            out += [(part, row) for part in stretches(r, spec)]
+        who[f"{pl.id} {pl.name}" + (" (waiting for an answer: no style)" if pl.waiting else "")] = sum(len(r) for _s, r in have)
+    missing = [s for s in sessions.values() if corpus.obs_of(data, s) is None]
+    if missing:
+        print(f"  {len(missing)} sessions have no observations yet: corpus.py {data} --make")
+    return spec, out, who, styles
+
+
+def runs(paths, from_bots):
+    """The players' unbroken stretches of play: (spec, [record arrays]), from every file."""
+    spec, out, who = None, [], {}
+    files = []
+    for p in paths:
+        p = Path(p)
+        files += sorted(p.glob("*.obs")) if p.is_dir() else [p]
+    for path in files:
+        obs = observations.Observations(path)
+        if spec is None:
+            spec = obs.spec
+        elif obs.spec.hash != spec.hash:
+            print(f"  {path.name}: made by another version of what a bot sees: left out")
+            continue
+        for client, rows in obs.by_client().items():
+            flags = int(rows["flags"][0])
+            if flags & observations.FLAG_NETWORK or bool(flags & observations.FLAG_BOT) != from_bots:
+                continue
+            rows = np.array(rows)
+            out += stretches(rows, spec)
+            who[f"{path.name}:{client}"] = len(rows)
+    return spec, out, who
+
+
+def tensors(rows, spec, device):
+    n, slots = len(rows), spec.slots
+    t = lambda a, kind: torch.as_tensor(np.ascontiguousarray(a), dtype=kind, device=device)   # noqa: E731
+    return (t(rows["selffloat"], torch.float32), t(rows["selfcat"], torch.long),
+            t(rows["entfloat"].reshape(n, slots, -1), torch.float32), t(rows["entcat"].reshape(n, slots, -1), torch.long),
+            t(rows["there"], torch.float32), t(rows["choice"], torch.long), t(rows["button"], torch.float32))
+
+
+def losses(model, logits, choice, button):
+    """The cross-entropy of each choice and of the buttons: (total, {name: loss}, {name: right})."""
+    spec, at, total, each, right = model.spec, 0, 0, {}, {}
+    for i, (name, size, _values) in enumerate(spec.choices):
+        part = logits[..., at:at + size].reshape(-1, size)
+        target = choice[..., i].reshape(-1).clamp(0, size - 1)
+        loss = nn.functional.cross_entropy(part, target)
+        each[name] = loss.item()
+        right[name] = (part.argmax(-1) == target).float().mean().item()
+        total = total + loss
+        at += size
+    b = logits[..., at:]
+    loss = nn.functional.binary_cross_entropy_with_logits(b, button)
+    each["buttons"] = loss.item()
+    right["buttons"] = ((b > 0).float() == button).float().mean().item()
+    return total + loss * len(spec.buttons) / 2, each, right
+
+
+def baseline(spec, rows):
+    """How often always choosing a choice's most common value is right: what the network must beat."""
+    out = {}
+    for i, (name, size, _values) in enumerate(spec.choices):
+        counts = np.bincount(np.clip(rows["choice"][:, i], 0, size - 1), minlength=size)
+        out[name] = counts.max() / max(1, counts.sum())
+    b = rows["button"]
+    out["buttons"] = float(np.maximum(b.mean(0), 1 - b.mean(0)).mean())
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("obs", nargs="*", help="observation files, or folders of them (learned with no style)")
+    ap.add_argument("--data", help="a game's AI Padawans' folder (ai_padawan): every player it knows, a style each (kind A2)")
+    ap.add_argument("--style-size", type=int, default=16, help="D, the numbers of a style")
+    ap.add_argument("--no-style", type=float, default=0.2, help="how often a stretch is learned with no style")
+    ap.add_argument("--client-styles", help="names for the clients of the files given, in client order (a style each: "
+                                            "for proofs with the stock bots, whose places are fixed)")
+    ap.add_argument("--out", help="the network file to write (networks/<name>.jkpn in a game's ai_padawan folder)")
+    ap.add_argument("--out-dir", help="instead of --out: a folder, the file named padawan_<date>_<time>.jkpn")
+    ap.add_argument("--status", help="a file that says what the run is doing (see above)")
+    ap.add_argument("--stop-file", help="when this file is there, stop and write the best network so far")
+    ap.add_argument("--pause-file", help="while this file is there and was renewed in the last 30 s, wait")
+    ap.add_argument("--from-bots", action="store_true", help="learn from the stock bots (to prove the tools only)")
+    ap.add_argument("--minutes", type=float, default=5.0, help="how long to train at most")
+    ap.add_argument("--patience", type=float, default=3.0,
+                    help="stop when the play kept back has not been done better for this many minutes (0: never)")
+    ap.add_argument("--window", type=int, default=64, help="steps of a stretch learned at once (64: 3.2 s)")
+    ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--size", default="256,128,4,256", help="H,E,heads,G")
+    ap.add_argument("--seed", type=int, default=1)
+    args = ap.parse_args()
+    if not args.out and not args.out_dir:
+        sys.exit("give --out or --out-dir")
+    if not args.out:
+        args.out = str(Path(args.out_dir) / time.strftime("padawan_%Y%m%d_%H%M%S.jkpn"))
+    status = Status(args.status, args.minutes)
+    if args.stop_file:
+        Path(args.stop_file).unlink(missing_ok=True)       # (one left by an earlier run)
+    try:
+        train(args, status)
+    except NothingToLearn as e:
+        print(e)
+        status.set(state="nothing", message=str(e))
+        sys.exit(2)
+    except SystemExit as e:
+        if e.code not in (0, None):
+            status.set(state="failed", message=str(e.code))
+        raise
+    except BaseException as e:
+        status.set(state="failed", message=f"{type(e).__name__}: {e}")
+        raise
+
+
+def train(args, status):
+    torch.manual_seed(args.seed)
+    rng = np.random.default_rng(args.seed)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    if not args.obs and not args.data:
+        sys.exit("give observation files or --data")
+    spec, parts, who = runs(args.obs, args.from_bots) if args.obs else (None, [], {})
+    styles = args.client_styles.split(",") if args.client_styles else []
+    parts = [(p, int(p["client"][0]) if int(p["client"][0]) < len(styles) else -1) for p in parts]
+    if args.data:
+        spec, more, more_who, styles = from_data(args.data, spec)
+        parts += more
+        who.update(more_who)
+    if not parts:
+        raise NothingToLearn("nobody to learn from yet" + (" in these files" if args.obs else "")
+                             + ("" if args.from_bots or not args.obs else " (only bots? --from-bots, to prove the tools)"))
+    steps = sum(len(p) for p, _row in parts)
+    print(f"learning from {len(who)} players, {steps} steps ({steps * spec.step / 60000:.1f} minutes of play), on {device}"
+          + (f"; a style for each of {', '.join(styles)}" if styles else ""))
+
+    # the last tenth of each stretch is kept back, to see how well it does on what it has not learned from
+    learn, held, learn_who, held_who = [], [], [], []
+    for p, row in parts:
+        cut = int(len(p) * 0.9)
+        if cut >= args.window:
+            learn.append(p[:cut])
+            learn_who.append(row)
+        if len(p) - cut >= 16:
+            held.append(p[cut:])
+            held_who.append(row)
+    if not learn:
+        raise NothingToLearn(f"no stretch of play is long enough ({args.window} steps) yet")
+    data = [tensors(p, spec, device) for p in learn]
+    held_t = [tensors(p, spec, device) for p in held]
+    lengths = np.array([len(p) for p in learn], dtype=float)
+    learn_who_t = torch.as_tensor(learn_who, dtype=torch.long, device=device)
+
+    H, E, heads, G = (int(v) for v in args.size.split(","))
+    model = A1(spec, H, E, heads, G, styles, args.style_size).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=1e-4)
+    print(f"the network: {sum(p.numel() for p in model.parameters()):,} weights")
+
+    def batch():
+        picks = rng.choice(len(data), size=args.batch, p=lengths / lengths.sum())
+        out = [[] for _ in range(7)]
+        for k in picks:
+            start = rng.integers(0, len(learn[k]) - args.window + 1)
+            for j, t in enumerate(data[k]):
+                out[j].append(t[start:start + args.window])
+        style = None
+        if model.D:
+            keep = torch.as_tensor(rng.random(len(picks)) >= args.no_style, dtype=torch.float32, device=device)
+            style = model.style_of(learn_who_t[torch.as_tensor(picks, device=device)], keep)
+        return [torch.stack(o) for o in out], style
+
+    def evaluate(own=True, steps=None):
+        """The loss and how often it is right on play it did not learn from; own: each player with their style,
+        False: every stretch with none, None: each player with the next player's style. steps: only each stretch's
+        first steps (before what it saw tells it whom it is watching)."""
+        model.eval()
+        totals, rights, n = {}, {}, 0
+        with torch.no_grad():
+            for t, row in zip(held_t, held_who):
+                pick = row if own else (-1 if own is False or row < 0 else (row + 1) % len(styles))
+                style = model.style_of(torch.as_tensor([pick], device=device)) if model.D else None
+                t = [x[:steps] for x in t] if steps else t
+                logits, _ = model(*(x.unsqueeze(0) for x in t[:5]), style=style)
+                _, each, right = losses(model, logits, t[5].unsqueeze(0), t[6].unsqueeze(0))
+                w = len(t[0])
+                for k in each:
+                    totals[k] = totals.get(k, 0) + each[k] * w
+                    rights[k] = rights.get(k, 0) + right[k] * w
+                n += w
+        model.train()
+        return {k: totals[k] / n for k in totals}, {k: rights[k] / n for k in rights}
+
+    # it learns the same play over and over: past a point it learns that play by heart and grows sure of
+    # choices it gets wrong on play it has not seen. The network kept is the one that did best on the
+    # play kept back, looked at every 10 s, not the last; it stops when that has not got better for --patience.
+    best, best_step, best_time, best_right = None, 0, time.time(), None
+    stop_file = Path(args.stop_file) if args.stop_file else None
+    # (right: of the choices that vary, those the most common choice does not already get nearly always)
+    varied = [k for k, v in (baseline(spec, np.concatenate(held)) if held else {}).items() if v < 0.99]
+    pause_file = Path(args.pause_file) if args.pause_file else None
+
+    def pausing():
+        """The pause file is there and was renewed lately (the game renews it every 10 s while it is played: one
+        left by a game that closed without removing it holds nothing up)."""
+        try:
+            return time.time() - pause_file.stat().st_mtime < 30
+        except OSError:
+            return False
+
+    def look():
+        nonlocal best, best_step, best_time, best_right
+        if not held:
+            return ""
+        loss_of, right_of = evaluate()
+        total = sum(loss_of.values())
+        if best is None or total < best[0]:
+            best, best_step, best_time = (total, {k: v.detach().clone() for k, v in model.state_dict().items()}), step, time.time()
+            keys = [k for k in right_of if k in varied] or list(right_of)
+            best_right = sum(right_of[k] for k in keys) / max(1, len(keys))
+        return f", on play kept back {total:.3f}" + ("" if best_step == step else f" (best {best[0]:.3f} at {best_step})")
+
+    end, started, step, last, said = time.time() + args.minutes * 60, time.time(), 0, time.time(), time.time()
+    status.set(state="training", device=device, message=f"{len(who)} players, {steps * spec.step / 60000:.1f} minutes of play")
+    while time.time() < end:
+        if held and args.patience and time.time() - best_time > args.patience * 60:
+            print(f"  stopped: no better on play kept back for {args.patience:g} minutes")
+            break
+        if stop_file and stop_file.exists():
+            print("  stopped: asked to (the best network so far is written)")
+            break
+        if pause_file and pausing():
+            status.set(state="paused")
+            paused = time.time()
+            while pausing() and not (stop_file and stop_file.exists()):
+                time.sleep(1)
+            paused = time.time() - paused                   # (the time paused does not count)
+            end, started, best_time, last, said = end + paused, started + paused, best_time + paused, last + paused, said + paused
+            print(f"  paused for {paused:.0f} s", flush=True)
+            status.set(state="training")
+            continue
+        (sf, sc, ef, ec, there, choice, button), style = batch()
+        logits, _ = model(sf, sc, ef, ec, there, style=style)
+        loss, _each, _right = losses(model, logits, choice, button)
+        opt.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        step += 1
+        if time.time() - last > 10:
+            last = time.time()
+            seen = look()
+            status.set(state="training", elapsed=int(time.time() - started), batches=step,
+                       right="" if best_right is None else f"{best_right:.3f}")
+            if time.time() - said > 30:
+                said = time.time()
+                print(f"  {step} batches, {time.time() - started:.0f} s: loss {loss.item():.3f}{seen}", flush=True)
+    look()
+    status.set(state="writing", elapsed=int(time.time() - started), batches=step,
+               right="" if best_right is None else f"{best_right:.3f}")
+    if best is not None and best_step != step:
+        model.load_state_dict(best[1])
+        print(f"kept the network of batch {best_step} of {step}: after it, it did worse on play it had not learned from")
+
+    base = baseline(spec, np.concatenate(held)) if held else {}
+    held_loss, held_right = evaluate() if held else ({}, {})
+    styled = any(row >= 0 for row in held_who) and model.D
+    plain_loss, plain_right = evaluate(own=False) if styled else ({}, {})
+    other_loss, _other_right = evaluate(own=None) if styled and len(styles) > 1 else ({}, {})
+    first = {name: evaluate(own=how, steps=40)[0] for name, how in (("own style", True), ("no style", False), ("another's style", None))
+             } if styled and len(styles) > 1 else {}
+    print(f"trained: {step} batches of {args.batch} x {args.window} steps in {time.time() - started:.0f} s")
+    print("on play it did not learn from, how often its likeliest choice is the player's (always the most common choice)"
+          + ("; with no style" if styled else "") + ":")
+    for k in held_right:
+        print(f"  {k:10s} {held_right[k]:.3f}  ({base.get(k, 0):.3f})" + (f"  {plain_right[k]:.3f}" if styled else ""))
+    if styled:
+        own_total, plain_total = sum(held_loss.values()), sum(plain_loss.values())
+        print(f"each player's own style: loss {own_total:.3f}, no style {plain_total:.3f}"
+              + (f", another player's style {sum(other_loss.values()):.3f}" if other_loss else ""))
+
+    net = model.to_file(spec.hash)
+    net.save(args.out)
+    # the file, worked out again by network.py, gives the trainer's answers (on the processor, in full precision:
+    # the graphics card's own arithmetic rounds more)
+    model = model.cpu().eval()
+    rows = held[0] if held else learn[0]
+    t = tensors(rows[:64], spec, "cpu")
+    # a blend of the first two styles (or none), as the engine would mix it
+    blend = ",".join(f"{s}:{w}" for s, w in zip(styles[:2], (70, 30)))
+    saved, again, hidden = network.Network(args.out), [], np.zeros(G, np.float32)
+    mixed = saved.style_vector(blend)
+    with torch.no_grad():
+        logits, _ = model(*(x.unsqueeze(0) for x in t[:5]), style=None if mixed is None else torch.as_tensor(mixed).unsqueeze(0))
+    for row in rows[:64]:
+        out, hidden = saved.forward(spec, row, hidden, mixed)
+        again.append(out)
+    worst = float(np.abs(np.stack(again) - logits[0].numpy()).max())
+    print(f"wrote {args.out}: {net.weights():,} weights; network.py gives its answers to within {worst:.1g}")
+    report = {"players": who, "steps": steps, "batches": step, "kept_batch": best_step if best is not None else step, "held_right": held_right, "always_most_common": base,
+              "held_loss": held_loss, "file_agrees": worst, "device": device, "styles": styles,
+              "held_right_no_style": plain_right, "held_loss_no_style": plain_loss, "held_loss_other_style": other_loss,
+              "held_loss_first": first}
+    Path(args.out).with_suffix(".json").write_text(json.dumps(report, indent=1))
+    if worst > 1e-3:
+        sys.exit("the file does not give the trainer's answers")
+    status.set(state="done", out=Path(args.out).name, message=f"{len(who)} players")
+
+
+if __name__ == "__main__":
+    main()

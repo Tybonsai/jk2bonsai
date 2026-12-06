@@ -457,6 +457,7 @@ vmCvar_t	cg_drawAmmoWarning;
 vmCvar_t	cg_drawCrosshair;
 vmCvar_t	cg_drawCrosshairNames;
 vmCvar_t	cg_overheadNames;
+vmCvar_t	cg_ownPlayRecording;
 vmCvar_t	cg_dynamicCrosshair;
 vmCvar_t	cg_drawRewards;
 vmCvar_t	cg_drawScores;
@@ -641,6 +642,7 @@ static cvarTable_t cvarTable[] = { // bk001129
 	{ &cg_drawCrosshair, "cg_drawCrosshair", "1", CVAR_ARCHIVE },
 	{ &cg_drawCrosshairNames, "cg_drawCrosshairNames", "1", CVAR_ARCHIVE },
 	{ &cg_overheadNames, "cg_overheadNames", "1", CVAR_ARCHIVE },	// the UI registers it too (UI_RegisterCvars)
+	{ &cg_ownPlayRecording, "cl_ai_padawanRecording", "0", CVAR_ROM },	// the engine: 1 while how you play is recorded (cl_ai_padawan.cpp)
 	{ &cg_drawScores,		  "cg_drawScores", "1", CVAR_ARCHIVE },
 	{ &cg_dynamicCrosshair, "cg_dynamicCrosshair", "1", CVAR_ARCHIVE },
 	{ &cg_drawRewards, "cg_drawRewards", "1", CVAR_ARCHIVE },
@@ -1477,6 +1479,7 @@ static void CG_RegisterGraphics( void ) {
 	}
 
 	cgs.media.balloonShader = trap_R_RegisterShader( "gfx/mp/chat_icon" );
+	cgs.media.recordingEye = trap_R_RegisterShaderNoMip( "gfx/2d/ai_padawan_eye" );
 
 	cgs.media.viewBloodShader = trap_R_RegisterShader( "viewBloodBlend" );
 

@@ -66,3 +66,6 @@ void CL_FlushMemory( qboolean disconnecting ) {
 void CL_StartHunkUsers( void ) {
 }
 
+void CL_AIPadawanTrain_NewPlay( void ) {
+}
+

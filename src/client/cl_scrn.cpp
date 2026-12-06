@@ -503,6 +503,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			CL_CGameRendering( stereoFrame );
 			SCR_DrawDemoRecording();
 			SCR_DrawNowPlaying();
+			CL_AIPadawanTrain_Draw();
 			break;
 		}
 	}

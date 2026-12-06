@@ -269,6 +269,9 @@ typedef struct itemDef_s {
 	int			cursorPos;					// cursor position in characters
 	void		*typeData;					// type specific data ptr's	
 	const char	*descText;					//	Description text
+	const char	*descTextLong;				// a longer help text, for a menu with a help panel (descWidth)
+	qboolean	engineSetting;				// what it is came from the engine's settings list: a descText
+											// of its own then replaces the list's descTextLong too
 	int			appearanceSlot;				// order of appearance
 	qhandle_t	focusPlate;					// drawn over this item's rect while it has focus, instead of the menu's
 	const char	*engineRows;				// the template row of this page of the engine's settings list (Menu_ExpandEngineRows)

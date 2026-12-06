@@ -2486,6 +2486,7 @@ void CL_Frame ( int msec ) {
 									//	of course this still doesn't work for menus...
 
 	CL_UpdateCheck_Frame();			// a newer jk2bonsai release, once the check has an answer
+	CL_AIPadawanTrain_Frame();		// training AI Padawans: how far it is, a new network to use
 	CL_Report_Frame();				// the last run's crash report, a report on its way
 	CL_KillTracker_Frame();			// its records to the disk, a while after they changed
 	CL_Names_Frame();				// names in colours of their own, when a player's changed
@@ -3068,6 +3069,7 @@ void CL_Init( void ) {
 	CL_Report_Init();				// crash, error and bug reports (and the last run's logs)
 	CL_KillTracker_Init();
 	CL_AIPadawan_Init();
+	CL_AIPadawanTrain_Init();
 
 	Com_Printf( "----- Client Initialization Complete -----\n" );
 }
@@ -3094,6 +3096,7 @@ void CL_Shutdown( void ) {
 	CL_Report_Shutdown();
 	CL_KillTracker_Shutdown();
 	CL_AIPadawan_Stop();
+	CL_AIPadawanTrain_Shutdown();		// (after the last game's end: Train After Each Game)
 	CL_AIPadawanPlayers_Shutdown();
 
 #ifdef G2_COLLISION_ENABLED

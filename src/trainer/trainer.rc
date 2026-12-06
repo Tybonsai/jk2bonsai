@@ -1,0 +1,29 @@
+#include "mv_setup.h"
+
+1 ICON "../../res/mv.ico"
+
+1 VERSIONINFO
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x28L
+FILEOS 0x4L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "000004b0"
+    BEGIN
+      VALUE "CompanyName", "jk2bonsai"
+      VALUE "FileDescription", "jk2bonsai AI Padawan trainer"
+      VALUE "FileVersion", BONSAI_VERSION
+      VALUE "InternalName", "jk2bonsaitrainer"
+      VALUE "LegalCopyright", "jk2bonsai contributors"
+      VALUE "ProductName", "jk2bonsai"
+      VALUE "ProductVersion", BONSAI_VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0, 1200
+  END
+END

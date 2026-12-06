@@ -2630,6 +2630,8 @@ void Com_Init( char *commandLine ) {
 	mv_apienabled = Cvar_Get("mv_apienabled", XSTR(MV_APILEVEL), CVAR_INIT | CVAR_VM_NOWRITE);
 	com_timestamps = Cvar_Get("com_timestamps", "1", CVAR_ARCHIVE);
 
+	AIPad_Migrate();				// older versions' AI Padawan files into their folder (after logfile: it says what it moved)
+
 	if ( com_dedicated->integer ) {
 		if ( !com_viewlog->integer ) {
 			Cvar_Set( "viewlog", "1" );

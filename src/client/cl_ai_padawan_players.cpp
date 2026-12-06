@@ -41,7 +41,7 @@ player may weigh anything up to all of it.
 #include <ctime>
 #include <cmath>
 
-#define STORE_FILE		"ai_padawan/profiles.txt"
+#define STORE_FILE		"profiles.txt"		// in the AI Padawans' folder
 #define LEAST_PLAYED	30000					// milliseconds: a session of less play is not kept
 #define OWN_KEY			"me"
 #define HOSTED_SERVER	"this computer"
@@ -125,7 +125,7 @@ static void Pl_Load( void ) {
 	pl.sessions.clear();
 	pl.answers.clear();
 	pl.scanned.clear();
-	len = FS_SV_FOpenFileRead( STORE_FILE, &f );
+	len = FS_AIPadawanOpenRead( STORE_FILE, &f );
 	if ( !f ) {
 		return;
 	}
@@ -168,7 +168,7 @@ static void Pl_Load( void ) {
 }
 
 static void Pl_Save( void ) {
-	fileHandle_t f = FS_SV_FOpenFileWrite( STORE_FILE );
+	fileHandle_t f = FS_AIPadawanOpenWrite( STORE_FILE );
 
 	if ( !f ) {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: " STORE_FILE " cannot be written\n" );
@@ -349,14 +349,13 @@ static std::string Pl_Key( const char *server, const std::string &clean ) {
 	return key;
 }
 
-// what the games this computer hosted and recorded say of who played (recordings/<name>.players)
+// what the games this computer hosted and recorded say of who played (hosted/<name>.players)
 static qboolean Pl_Scan( void ) {
 	const char	**files;
 	int			n, i;
 	qboolean	changed = qfalse;
-	const char	*gamedir = Cvar_VariableString( "fs_game" )[0] ? Cvar_VariableString( "fs_game" ) : BASEGAME;
 
-	files = FS_ListFiles( "recordings", ".players", &n );
+	files = FS_AIPadawanList( "hosted", ".players", &n );
 	for ( i = 0; i < n; i++ ) {
 		std::string	name = files[i], text, recording;
 		void		*data;
@@ -365,7 +364,7 @@ static qboolean Pl_Scan( void ) {
 		if ( std::find( pl.scanned.begin(), pl.scanned.end(), name ) != pl.scanned.end() ) {
 			continue;
 		}
-		len = FS_ReadFile( va( "recordings/%s", name.c_str() ), &data );
+		len = FS_AIPadawanReadFile( va( "hosted/%s", name.c_str() ), &data );
 		if ( len < 0 || !data ) {
 			continue;
 		}
@@ -373,7 +372,7 @@ static qboolean Pl_Scan( void ) {
 		FS_FreeFile( data );
 		pl.scanned.push_back( name );
 		changed = qtrue;
-		recording = std::string( gamedir ) + "/recordings/" + name.substr( 0, name.size() - strlen( ".players" ) ) + ".svrec";
+		recording = "hosted/" + name.substr( 0, name.size() - strlen( ".players" ) ) + ".svrec";
 		for ( size_t at = 0; at < text.size(); ) {
 			size_t						nl = text.find( '\n', at );
 			std::vector<std::string>	t = Pl_Tokens( text.substr( at, nl == std::string::npos ? std::string::npos : nl - at ) );
@@ -401,7 +400,7 @@ static qboolean Pl_Scan( void ) {
 			pl.sessions.push_back( s );
 		}
 	}
-	FS_FreeFileList( files );
+	Sys_FreeFileList( files );
 	return changed;
 }
 
@@ -461,6 +460,70 @@ static std::string Pl_Looks( const std::string &model ) {
 	return m.empty() ? "?" : m;
 }
 
+// a file's size, as people read it
+static std::string Pl_Bytes( long long bytes ) {
+	if ( bytes < 1024 * 1024 ) {
+		return va( "%i KB", (int)( ( bytes + 1023 ) / 1024 ) );
+	}
+	if ( bytes < 1024LL * 1024 * 1024 ) {
+		return va( "%.1f MB", bytes / ( 1024.0 * 1024.0 ) );
+	}
+	return va( "%.2f GB", bytes / ( 1024.0 * 1024.0 * 1024.0 ) );
+}
+
+// the files with the extension in a folder of the AI Padawans' folder, and their bytes (a game's
+// .states.svrec is counted in the bytes, not as a game)
+static int Pl_Files( const char *folder, const char *ext, long long &bytes ) {
+	const char	**files;
+	int			n, i, count = 0;
+	long long	len;
+
+	files = FS_AIPadawanList( folder, ext, &n );
+	for ( i = 0; i < n; i++ ) {
+		len = FS_AIPadawanSize( va( "%s/%s", folder, files[i] ) );
+		if ( len < 0 ) {
+			continue;
+		}
+		bytes += len;
+		if ( !strstr( files[i], ".states." ) ) {
+			count++;
+		}
+	}
+	Sys_FreeFileList( files );
+	return count;
+}
+
+// how much play there is to learn from, and the network that learned from it (ui_ai_padawanSizes)
+static void Pl_Sizes( void ) {
+	long long	own = 0, hosted = 0, nets = 0;
+	int			ownFiles, hostedFiles, netFiles, len;
+	char		name[MAX_QPATH];
+	std::string	text;
+
+	ownFiles = Pl_Files( "me", ".obs", own );
+	hostedFiles = Pl_Files( "hosted", ".svrec", hosted );
+	Pl_Files( "hosted", ".obs", hosted );				// (what a game's players saw, made from a recording)
+	netFiles = Pl_Files( "networks", ".jkpn", nets );
+	text = va( "Kept for training: your play, %i game%s (%s); games you hosted, %i (%s).", ownFiles, ownFiles == 1 ? "" : "s",
+		Pl_Bytes( own ).c_str(), hostedFiles, Pl_Bytes( hosted ).c_str() );
+	Q_strncpyz( name, Cvar_VariableString( "sv_ai_padawanNet" ), sizeof( name ) );
+	COM_StripExtension( name, name, sizeof( name ) );
+	len = 0;
+	if ( name[0] && !strchr( name, '/' ) && !strchr( name, '\\' ) && !strstr( name, ".." ) ) {
+		len = (int)FS_AIPadawanSize( va( "networks/%s.jkpn", name ) );
+	}
+	if ( len > 0 ) {
+		// (its numbers are 4 bytes each; the names and sizes around them are a few KB)
+		text += va( " Network in use: %s, %s, about %s numbers learned.", name, Pl_Bytes( len ).c_str(),
+			len >= 4000000 ? va( "%.1f million", len / 4.0e6 ) : va( "%i thousand", len / 4000 ) );
+	} else if ( netFiles ) {
+		text += va( " No network in use; %i trained here (%s).", netFiles, Pl_Bytes( nets ).c_str() );
+	} else {
+		text += " No network trained yet.";
+	}
+	Cvar_Set( "ui_ai_padawanSizes", text.c_str() );
+}
+
 static void Pl_Show( void ) {
 	int		own = 0, others = 0, othersPlayed = 0;
 	char	line[MAX_STRING_CHARS];
@@ -476,6 +539,7 @@ static void Pl_Show( void ) {
 	Com_sprintf( line, sizeof( line ), "Your own play: %s. Players in games you hosted: %i (%s).", own ? Pl_Duration( own ).c_str() : "none yet",
 		others, Pl_Duration( othersPlayed ).c_str() );
 	Cvar_Set( "ui_ai_padawanPlayers", line );
+	Pl_Sizes();
 	Cvar_Set( "ui_ai_padawanAskCount", va( "%i", pl.questions ) );
 	if ( pl.asking >= 0 ) {
 		const plSession_t	&s = pl.sessions[pl.asking];
@@ -741,6 +805,7 @@ void CL_AIPadawanPlayers_Init( void ) {
 	Cvar_Get( "ui_ai_padawanAskCount", "0", CVAR_TEMP );		// the pop-up's buttons stay hidden until it is shown
 	Cvar_Get( "ui_ai_padawanCanUndo", "0", CVAR_TEMP );
 	Cvar_Get( "ui_ai_padawanBlendText", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanSizes", "", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_players", CL_AIPadawanPlayers_f );
 }
 

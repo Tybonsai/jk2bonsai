@@ -35,6 +35,33 @@ Var JK2Edit
 Var OldDir			; a version installed before: its folder
 Var OldUninstall	; ... and its quiet uninstall command
 
+; AI Padawan training (jk2bonsaitrainer.exe) keeps files of the folder open: it is asked to stop
+; through its stop file (it keeps its best network so far), given 30 seconds, then ended with its
+; trainer. Any copy running is ended (taskkill cannot tell which folder it runs from).
+!macro StopTrainer
+	nsExec::Exec 'cmd /c tasklist /NH /FI "IMAGENAME eq jk2bonsaitrainer.exe" | find /I "jk2bonsaitrainer"'
+	Pop $R9
+	${If} $R9 == 0
+		${If} ${FileExists} "$INSTDIR\ai_padawan\training\*.*"
+			FileOpen $R8 "$INSTDIR\ai_padawan\training\stop" w
+			FileWrite $R8 "stop$\r$\n"
+			FileClose $R8
+		${EndIf}
+		StrCpy $R7 0
+		${Do}
+			Sleep 1000
+			IntOp $R7 $R7 + 1
+			${If} $R7 >= 30
+				${ExitDo}
+			${EndIf}
+			nsExec::Exec 'cmd /c tasklist /NH /FI "IMAGENAME eq jk2bonsaitrainer.exe" | find /I "jk2bonsaitrainer"'
+			Pop $R9
+		${LoopUntil} $R9 != 0
+		nsExec::Exec 'taskkill /F /T /IM jk2bonsaitrainer.exe'
+		Pop $R9
+	${EndIf}
+!macroend
+
 !define MUI_ABORTWARNING
 !define MUI_DIRECTORYPAGE_TEXT_TOP "Setup will install ${APPNAME} in the following folder. Your settings, downloads and mods will be kept in its base folder.$\r$\n$\r$\nJedi Knight II itself is not copied or changed: the next page asks where it is."
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
@@ -162,7 +189,7 @@ Function DirLeave
 	!insertmacro UnderFolder "$PROGRAMFILES64"
 	!insertmacro UnderFolder "$WINDIR"
 	${If} $R3 == 1
-		MessageBox MB_YESNO|MB_ICONEXCLAMATION "Windows does not let programs write in this folder. Installed here, ${APPNAME} keeps your settings, downloads and mods in Documents\${APPNAME} instead of its own folder.$\r$\n$\r$\nInstall here anyway?" IDYES protected_ok
+		MessageBox MB_YESNO|MB_ICONEXCLAMATION "Windows does not let programs write in this folder. Installed here, ${APPNAME} keeps your settings, downloads and mods in Documents\${APPNAME} instead of its own folder (AI Padawans' recordings stay in its ai_padawan folder).$\r$\n$\r$\nInstall here anyway?" IDYES protected_ok
 		Abort
 		protected_ok:
 	${EndIf}
@@ -224,6 +251,8 @@ Section "install"
 		Abort "$INSTDIR holds Jedi Knight II's own files: ${APPNAME} needs a folder of its own."
 	${EndIf}
 
+	!insertmacro StopTrainer
+
 	; a version installed before goes first; it keeps the base folder when it is not asked
 	${If} $OldUninstall != ""
 		ExecWait '$OldUninstall _?=$OldDir'
@@ -233,6 +262,12 @@ Section "install"
 
 	SetOutPath $INSTDIR
 	@CPACK_NSIS_FULL_INSTALL@
+
+	; AI Padawans' folder (recorded play, hosted games, trained networks): always beside the program,
+	; so the program may write in it even in a folder Windows protects (Users: modify)
+	CreateDirectory "$INSTDIR\ai_padawan"
+	nsExec::ExecToLog 'icacls "$INSTDIR\ai_padawan" /grant *S-1-5-32-545:(OI)(CI)M /T /Q'
+	Pop $R0
 
 	; where the game is, for the program
 	${If} $JK2Dir != ""
@@ -272,6 +307,8 @@ Function un.onInit
 FunctionEnd
 
 Section "uninstall"
+	!insertmacro StopTrainer
+
 	; Start menu
 	Delete "$SMPROGRAMS\${APPNAME}\${APPNAME}.lnk"
 	Delete "$SMPROGRAMS\${APPNAME}\Uninstall.lnk"
@@ -302,12 +339,21 @@ Section "uninstall"
 			keep_base:
 		${EndIf}
 	${EndIf}
+	; AI Padawans' folder: also only on a yes
+	RMDir "$INSTDIR\ai_padawan"
+	${If} $INSTDIR != ""
+	${AndIf} ${FileExists} "$INSTDIR\ai_padawan\*.*"
+		MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your AI Padawans' files: your recorded play, the games you hosted and the networks trained from them?$\r$\n$\r$\n$INSTDIR\ai_padawan$\r$\n$\r$\nYes deletes everything in that folder. No keeps it." /SD IDNO IDNO keep_ai_padawan
+		RMDir /r "$INSTDIR\ai_padawan"
+		keep_ai_padawan:
+	${EndIf}
 
 	; Always delete uninstaller as the last action
 	Delete "$INSTDIR\uninstall.exe"
 
 	; The folders go only if they are empty
 	RMDir "$INSTDIR\base"
+	RMDir "$INSTDIR\ai_padawan"
 	RMDir "$INSTDIR"
 
 	; the entry in the list of installed programs

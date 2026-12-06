@@ -11,6 +11,11 @@
 //                                                       once and the rest scroll
 //    itemDef { settingOverride <name> ... }             the menu's own words for a template's row
 //
+//  A help text (descText) stays under about 100 characters: Jedi Knight II's own pages show it on
+//  one line, shrunk to fit. Where that is too short to say what a setting does, descTextLong says
+//  it in full: a menu with a help panel (descWidth, as themes have) shows it instead, so a theme
+//  needs no words of its own for a new setting.
+//
 //  row <page> { <item keywords> }: a row says what it is (name, type, text, descText, cvar, its
 //  choices, its action), the menu how it looks; the menu adds its own click sound. A row with
 //  cvarTest and showCvar is left out by a template when its test fails as the menu loads. Rows of
@@ -227,6 +232,7 @@ row bonsai {	// the players AI Padawans learn from, and whether a name seen agai
 	type			ITEM_TYPE_BUTTON
 	text			"Players Seen..."
 	descText		"The players AI Padawans learn from: you, and those in games you host. Is a name the same player?"
+	descTextLong	"The players your AI Padawans learn from: you, and the players of the games you host with Record Games on. A name seen again may be someone else: here you say whether it is the same player."
 	action			{ open ai_padawan_players }
 }
 
@@ -235,6 +241,7 @@ row bonsai {	// games recorded for learning (src/server/sv_record.cpp); it start
 	type			ITEM_TYPE_YESNO
 	text			"Record Games:"
 	descText		"Record the games you host, for your AI Padawans to learn from. The files stay on this computer."
+	descTextLong	"Records every game you host: what each player pressed and wrote, so that your AI Padawans can learn to fight as you do. It starts with the next map. The files stay on this computer, in the game's ai_padawan/hosted folder, and are sent nowhere."
 	cvar			"sv_gameRecord"
 }
 
@@ -243,7 +250,26 @@ row bonsai {	// how this computer's player plays, on any server (src/client/cl_a
 	type			ITEM_TYPE_YESNO
 	text			"Record My Play:"
 	descText		"Record how you play on any server, for AI Padawans to learn from you. It stays on this computer."
+	descTextLong	"Records how you play on any server: what you saw and pressed, so that your AI Padawans can learn to fight as you do. Nothing is recorded while you spectate or watch a demo. The files stay on this computer, in the game's ai_padawan/me folder, and are sent nowhere."
 	cvar			"cl_ai_padawanRecord"
+}
+
+row bonsai {	// a run of the trainer when a recorded game ends (src/client/cl_ai_padawan_train.cpp)
+	name			trainaftergame
+	type			ITEM_TYPE_YESNO
+	text			"Train After Each Game:"
+	descText		"When a game you played or hosted ends, train your AI Padawans on it in the background."
+	descTextLong	"When a game you played or hosted was recorded and you leave it or close the game, your AI Padawans train on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (TRAIN in Players Seen). The new network plays them from the next map."
+	cvar			"cl_ai_padawanTrainAfterGame"
+}
+
+row bonsai {	// training waits while a game is played (src/client/cl_ai_padawan_train.cpp)
+	name			trainpause
+	type			ITEM_TYPE_YESNO
+	text			"Pause Training While Playing:"
+	descText		"Training waits while you are in a game, so the game has the whole computer."
+	descTextLong	"Training your AI Padawans uses much of the computer. With this on, it waits while you are in a game and goes on when you leave it; the time it waits does not count."
+	cvar			"cl_ai_padawanTrainPause"
 }
 
 //------------------------------------------------------------------------------------------------
@@ -464,6 +490,7 @@ row graphics {	// Dynamic: JK2MV's glow pass (r_dynamicGlow); Baked, HDR Bloom, 
 	type			ITEM_TYPE_MULTI
 	text			"Saber Glow:"
 	descText		"How lightsabers glow: the engine's glow pass, baked into the blade, HDR bloom, or a white-hot core."
+	descTextLong	"How lightsabers glow. Dynamic: the engine's glow pass over the blade. Baked: the glow is part of the blade's textures. HDR Bloom: the blade is drawn as light and bloomed. Hot Core: a white-hot core in a soft glow of the blade's colour, with a solid swing."
 	cvar			"ui_saberGlow"
 	cvarFloatList	{ "Dynamic" 1 "Baked" 0 "HDR Bloom" 2 "Hot Core" 3 }
 	action			{ uiScript saberGlow set }
@@ -815,6 +842,7 @@ row game {
 	type			ITEM_TYPE_MULTI
 	text			"Idle Animations:"
 	descText		"With New: the new idles, stances and ways of holding a weapon. Classic: Jedi Outcast's poses."
+	descTextLong	"With New: the new idles, stances and ways of holding, raising and firing a weapon. Classic: Jedi Outcast's poses."
 	cvar			"cg_animSetsIdle"
 	cvarFloatList	{ "Classic" 0 "New" 1 }
 }
@@ -823,7 +851,8 @@ row game {	// cgame: models on JK2's own skeleton against models on a mod's seco
 	name			animsetsstock
 	type			ITEM_TYPE_MULTI
 	text			"Jedi Outcast Characters:"
-	descText		"With New: Jedi Outcast's own characters play the new animations too. Classic: they move as in Jedi Outcast, while characters made for a mod's new skeleton keep the new animations."
+	descText		"With New: Jedi Outcast's characters play the new animations too. Classic: as in Jedi Outcast."
+	descTextLong	"With New: Jedi Outcast's own characters play the new animations too. Classic: they move as in Jedi Outcast, while characters made for a mod's new skeleton keep the new animations."
 	cvar			"cg_animSetsStock"
 	cvarFloatList	{ "Classic" 0 "New" 1 }
 }

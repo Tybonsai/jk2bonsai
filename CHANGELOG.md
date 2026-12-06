@@ -4,6 +4,33 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.4.0
+
+- An eye shows whose play is being recorded for AI Padawans. In a game recorded with Record Games
+  every player sees it over each player's head (bots and AI Padawans have none), to the left of the
+  name when names above heads show, else alone. While Record My Play records your own play, the
+  eye is over your head in third person; in first person it is at the top right of the screen.
+- Players Seen says how much play is kept for training (your own games, the games you hosted,
+  with their sizes) and which network is in use, with its size.
+- Everything AI Padawans record and learn from is in one folder, `ai_padawan` beside the game:
+  your own play (`me`), the games you host (`hosted`, whatever mod runs, where `recordings` of the
+  mod's folder held them), the trained networks (`networks`) and Players Seen's `profiles.txt`.
+  It is never in your documents folder, so it stays on the drive the game is installed on. The
+  game moves the files earlier versions kept elsewhere into it the first time it starts. A server
+  that allows only its own files (pure) now still finds its recordings and networks. The
+  uninstaller asks before it deletes the folder.
+- AI Padawans train from the game: TRAIN in Players Seen teaches them from everything recorded,
+  in the background. The first time it asks whether to download the trainer (Python and PyTorch:
+  about 150 MB to train on the processor, or about 2 GB to train much faster on an NVIDIA graphics
+  card). Players Seen shows how far it is, with STOP, which keeps the best network so far. An icon
+  by the clock shows it too and stays when you close the game; right-click it to stop. When it is
+  done, Windows says so and the new network plays your AI Padawans from the next map. Two
+  settings in Setup, JK2BONSAI: Train After Each Game (off) and Pause Training While Playing (off).
+  Installing an update or uninstalling first stops a training run, keeping its best network.
+- Menu themes show a setting's full help from the engine: a setting an update adds is explained
+  in full in a theme without an update of the theme. Jedi Knight II's own pages keep the help on
+  one line.
+
 ## 0.3.0
 
 - AI Padawans: characters of your own that join a game you host as bots. Setup, JK2BONSAI, AI

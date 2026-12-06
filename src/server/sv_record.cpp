@@ -19,14 +19,16 @@ server runs it as fast as the computer allows (sv_turbo). After each frame the p
 entities' states are hashed; the recording holds the hash of every frame, and the replay says where
 its own first differs.
 
-  sv_gameRecord 1    every level's game goes to recordings/<map>_<date>_<time>.svrec
+Recordings are in hosted/ of the AI Padawans' folder (fs_aiPadawanPath), whatever mod runs.
+
+  sv_gameRecord 1    every level's game goes to hosted/<map>_<date>_<time>.svrec
   sv_gameRecord 2    the same, and after each frame the states themselves (a player's playerState_t,
                      a linked entity's entityState_t; only what changed)
   gamereplay <name> [states] [observe] [quit]
                      on a dedicated server: the recording again. states: its states go to
-                     recordings/<name>.states.svrec, so a recording made with 1 gives them later.
+                     hosted/<name>.states.svrec, so a recording made with 1 gives them later.
                      observe: what each player saw and pressed, as a network is given it, goes to
-                     recordings/<name>.obs (sv_ai_padawan.cpp)
+                     hosted/<name>.obs (sv_ai_padawan.cpp)
 
 The file: "JKGR", a version, a header of text lines (the map, the layouts of the two structures, so a
 reader needs none of this source), then events: a type, a length, the event (see Rec_* below).
@@ -43,7 +45,7 @@ computer's becomes 0.0.0.0), nor a setting with "password" in its name.
 
 #define REC_MAGIC		"JKGR"
 #define REC_VERSION		1
-#define REC_FOLDER		"recordings"
+#define REC_FOLDER		"hosted"		// in the AI Padawans' folder
 #define REC_EXT			".svrec"
 
 enum {
@@ -76,6 +78,7 @@ void MV_FixSaberStealing( void );
 
 cvar_t	*sv_gameRecord;
 cvar_t	*sv_gameRecordFile;
+static cvar_t	*sv_gameRecording;
 cvar_t	*sv_turbo;
 
 // ---------------------------------------------------------------------------------------------
@@ -172,7 +175,7 @@ static const char *GetStr( reader_t &r ) {
 typedef struct {
 	fileHandle_t	f;
 	bytes_t			buf;
-	char			name[MAX_QPATH];
+	char			name[MAX_OSPATH];
 } writer_t;
 
 static void Writer_Flush( writer_t &w ) {
@@ -248,7 +251,7 @@ static qboolean Writer_Open( writer_t &w, const char *name, const char *map, int
 
 	Q_strncpyz( w.name, name, sizeof( w.name ) );
 	w.buf.clear();
-	w.f = FS_FOpenFileWrite( name );
+	w.f = FS_AIPadawanOpenWrite( name );
 	if ( !w.f ) {
 		Com_Printf( S_COLOR_YELLOW "Could not write %s\n", name );
 		return qfalse;
@@ -560,7 +563,7 @@ static struct {
 	int			depth;
 	bytes_t		data;
 	size_t		pos;
-	char		name[MAX_QPATH];
+	char		name[MAX_OSPATH];
 	int			lastFrameTime;
 	int			frames, differ, firstDiffer;
 	int			started;				// Sys_Milliseconds
@@ -649,12 +652,13 @@ static void Rec_Stop( void ) {
 	Com_Printf( "Recorded %i frames of the game to %s\n", rec.frames, rec.w.name );
 	SV_AIPadawan_RecordingEnds( rec.w.name );
 	rec.active = qfalse;
+	Cvar_Set( "sv_gameRecording", "0" );
 	rec.cvars.clear();
 }
 
 // a level starts
 static void Rec_Begin( int time ) {
-	char	name[MAX_QPATH];
+	char	name[MAX_OSPATH];
 	qtime_t	t;
 	int		n;
 
@@ -666,7 +670,7 @@ static void Rec_Begin( int time ) {
 	for ( n = 1; n < 1000; n++ ) {							// (a server without a clock starts levels within a second)
 		Com_sprintf( name, sizeof( name ), REC_FOLDER "/%s_%04i%02i%02i_%02i%02i%02i%s" REC_EXT, Cvar_VariableString( "mapname" ),
 			1900 + t.tm_year, 1 + t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, n > 1 ? va( "_%i", n ) : "" );
-		if ( FS_ReadFile( name, NULL ) <= 0 ) {
+		if ( FS_AIPadawanSize( name ) <= 0 ) {
 			break;
 		}
 	}
@@ -683,6 +687,7 @@ static void Rec_Begin( int time ) {
 	rec.cvars.clear();
 	States_Clear( rec.states );
 	Cvar_Set( "sv_gameRecordFile", name );
+	Cvar_Set( "sv_gameRecording", "1" );				// (players with this engine show an eye over every player's head)
 	Com_Printf( "Recording the game to %s\n", name );
 	SV_AIPadawan_RecordingBegins();
 	// what the level before left the game code to find (a new map starts with none; the first two are the server's own)
@@ -1263,7 +1268,7 @@ static std::string Header_Value( const std::string &header, const char *key ) {
 gamereplay <name> [states] [quit]
 */
 static void SV_GameReplay_f( void ) {
-	char		name[MAX_QPATH], map[MAX_QPATH], statesName[MAX_QPATH];
+	char		name[MAX_OSPATH], map[MAX_QPATH], statesName[MAX_OSPATH];
 	void		*buffer;
 	int			len, i, headerLen, maxclients;
 	reader_t	r;
@@ -1271,9 +1276,10 @@ static void SV_GameReplay_f( void ) {
 
 	if ( Cmd_Argc() < 2 ) {
 		Com_Printf( "Usage: gamereplay <name> [states] [observe] [quit]\n"
-			"A recorded game (sv_gameRecord) again, from " REC_FOLDER "/<name>" REC_EXT ". states: the players' and entities'\n"
-			"states after each frame go to " REC_FOLDER "/<name>.states" REC_EXT ". observe: what each player saw and\n"
-			"pressed, as a network is given it, goes to " REC_FOLDER "/<name>.obs. quit: the server quits when it ends.\n" );
+			"A recorded game (sv_gameRecord) again, from " REC_FOLDER "/<name>" REC_EXT " in the AI Padawans' folder. states:\n"
+			"the players' and entities' states after each frame go to " REC_FOLDER "/<name>.states" REC_EXT ". observe: what\n"
+			"each player saw and pressed, as a network is given it, goes to " REC_FOLDER "/<name>.obs. quit: the server quits\n"
+			"when it ends.\n" );
 		return;
 	}
 	if ( !com_dedicated->integer ) {
@@ -1285,8 +1291,10 @@ static void SV_GameReplay_f( void ) {
 		Com_Printf( "gamereplay: not a recording's name\n" );
 		return;
 	}
-	if ( !Q_stricmpn( name, REC_FOLDER "/", (int)strlen( REC_FOLDER "/" ) ) ) {
-		memmove( name, name + strlen( REC_FOLDER "/" ), strlen( name + strlen( REC_FOLDER "/" ) ) + 1 );
+	for ( const char *folder : { REC_FOLDER "/", "recordings/" } ) {			// (and the folder of older versions)
+		if ( !Q_stricmpn( name, folder, (int)strlen( folder ) ) ) {
+			memmove( name, name + strlen( folder ), strlen( name + strlen( folder ) ) + 1 );
+		}
 	}
 	COM_StripExtension( name, name, sizeof( name ) );
 
@@ -1301,7 +1309,7 @@ static void SV_GameReplay_f( void ) {
 			rp.observe = qtrue;
 		}
 	}
-	len = FS_ReadFile( va( REC_FOLDER "/%s" REC_EXT, name ), &buffer );
+	len = FS_AIPadawanReadFile( va( REC_FOLDER "/%s" REC_EXT, name ), &buffer );
 	if ( len < 12 || !buffer ) {
 		Com_Printf( "gamereplay: no recording " REC_FOLDER "/%s" REC_EXT "\n", name );
 		if ( buffer ) {
@@ -1408,6 +1416,9 @@ static void SV_GameReplay_f( void ) {
 void SV_Record_Init( void ) {
 	sv_gameRecord = Cvar_Get( "sv_gameRecord", "0", CVAR_ARCHIVE );
 	sv_gameRecordFile = Cvar_Get( "sv_gameRecordFile", "", CVAR_ROM );
+	// in the serverinfo, so that players know the game is recorded; 0 at start, whatever a config says
+	sv_gameRecording = Cvar_Get( "sv_gameRecording", "0", CVAR_ROM | CVAR_SERVERINFO );
+	Cvar_Set( "sv_gameRecording", "0" );
 	sv_turbo = Cvar_Get( "sv_turbo", "0", CVAR_TEMP );
 	Cmd_AddCommand( "gamereplay", SV_GameReplay_f );
 }
