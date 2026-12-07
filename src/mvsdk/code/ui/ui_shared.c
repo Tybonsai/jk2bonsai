@@ -3546,6 +3546,8 @@ void Item_SetMouseOver(itemDef_t *item, qboolean focus) {
 }
 
 
+static void Dropdown_Open( itemDef_t *item );
+
 qboolean Item_OwnerDraw_HandleKey(itemDef_t *item, int key) {
   // a mouse button only over the item. The item in focus gets every key, and focus stays where it
   // was while the cursor is over nothing that takes it: a click anywhere after one on the PLAYER page's
@@ -3553,6 +3555,15 @@ qboolean Item_OwnerDraw_HandleKey(itemDef_t *item, int key) {
   if ( item && ( key == A_MOUSE1 || key == A_MOUSE2 || key == A_MOUSE3 )
 	&& !Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) ) {
     return qfalse;
+  }
+  // an owner draw with a dropdown list (dropCvars and a cvar: Host Game's bot slots) opens it on a click or Enter
+  if ( item && item->typeData && ((multiDef_t *)item->typeData)->drop && item->cvar
+	&& ( key == A_MOUSE1 || key == A_ENTER || key == A_KP_ENTER ) ) {
+    if ( DC->ownerDrawDisabled && DC->ownerDrawDisabled( item->window.ownerDraw ) ) {
+      return qfalse;
+    }
+    Dropdown_Open( item );
+    return qtrue;
   }
   if (item && DC->ownerDrawHandleKey) {
     return DC->ownerDrawHandleKey(item->window.ownerDraw, item->window.ownerDrawFlags, &item->special, key);
@@ -3968,6 +3979,126 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 	return "";
 }
 
+/*
+===============
+Segmented choices
+
+A multi with the keyword segmented (after its type) shows every one of its values side by side in
+its value column, the one it has lit; a click on one picks it, and the item's action runs. Left and
+right arrows and Enter still step through them. A value the setting does not have lights none: a
+"set all" row whose settings differ (Force Rules' sides, ui_main.c UI_ForceRulesScript).
+===============
+*/
+void Item_Text_Paint( itemDef_t *item );
+
+// which of its values a multi has now: -1 if none
+static int Multi_ValueIndex( itemDef_t *item ) {
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+	float		value;
+	int			i;
+
+	if ( !multi || !item->cvar ) {
+		return -1;
+	}
+	if ( multi->strDef ) {
+		return Multi_Current( item );
+	}
+	value = DC->getCVarValue( item->cvar );
+	for ( i = 0; i < multi->count; i++ ) {
+		if ( multi->cvarValue[i] == value ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static void Multi_SetIndex( itemDef_t *item, int i ) {
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+	float		value;
+
+	if ( multi->strDef ) {
+		DC->setCVar( item->cvar, Multi_Entry( multi, i, qfalse ) );
+		return;
+	}
+	value = multi->cvarValue[i];
+	DC->setCVar( item->cvar, ( (float)( (int)value ) == value ) ? va( "%i", (int)value ) : va( "%f", value ) );
+}
+
+// where each value's segment is: its left edge and width; returns how many there are
+static int Segments_Layout( itemDef_t *item, float *x, float *w ) {
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+	float		left = Item_ValueX( item ), room = item->window.rect.x + item->window.rect.w - left;
+	float		total = 0;
+	int			i, n = multi->count;
+
+	for ( i = 0; i < n; i++ ) {			// each as wide as its label, and what is left shared alike
+		w[i] = DC->textWidth( multi->cvarList[i], item->textscale, item->iMenuFont ) + 8;
+		total += w[i];
+	}
+	for ( i = 0; i < n; i++ ) {
+		w[i] = ( total <= room ) ? w[i] + ( room - total ) / n : w[i] * room / total;
+		x[i] = left;
+		left += w[i];
+	}
+	return n;
+}
+
+// the segment under a point: -1 if none
+static int Segments_At( itemDef_t *item, float px, float py ) {
+	float	x[MAX_MULTI_CVARS], w[MAX_MULTI_CVARS];
+	int		i, n;
+
+	if ( !Rect_ContainsPoint( &item->window.rect, px, py ) ) {
+		return -1;
+	}
+	n = Segments_Layout( item, x, w );
+	for ( i = 0; i < n; i++ ) {
+		if ( px >= x[i] && px < x[i] + w[i] ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static void Item_Segments_Paint( itemDef_t *item ) {
+	static const vec4_t	dark = { 0.02f, 0.03f, 0.10f, 1.0f };
+	menuDef_t	*parent = (menuDef_t *)item->parent;
+	multiDef_t	*multi = (multiDef_t *)item->typeData;
+	float		x[MAX_MULTI_CVARS], w[MAX_MULTI_CVARS];
+	float		y = item->window.rect.y + 1, h = item->window.rect.h - 2;
+	vec4_t		fill, line, text;
+	int			i, n, current = Multi_ValueIndex( item ), hover = -1;
+
+	if ( item->text ) {
+		Item_Text_Paint( item );
+	}
+	if ( item->window.flags & WINDOW_HASFOCUS ) {
+		hover = Segments_At( item, DC->cursorx, DC->cursory );
+	}
+	n = Segments_Layout( item, x, w );
+	for ( i = 0; i < n; i++ ) {
+		const char	*label = multi->cvarList[i];
+		float		tw = DC->textWidth( label, item->textscale, item->iMenuFont );
+
+		Vector4Copy( item->window.foreColor, line );
+		if ( i == current ) {
+			Vector4Copy( parent->descColor, fill );
+			fill[3] = ( i == hover ) ? 1.0f : 0.85f;
+			Vector4Copy( dark, text );
+		} else {
+			Vector4Copy( item->window.foreColor, fill );
+			fill[3] = ( i == hover ) ? 0.22f : 0.07f;
+			Vector4Copy( item->window.foreColor, text );
+			text[3] = ( i == hover ) ? 1.0f : 0.8f;
+		}
+		line[3] = 0.3f;
+		DC->fillRect( x[i] + 1, y, w[i] - 2, h, fill );
+		DC->drawRect( x[i] + 1, y, w[i] - 2, h, 0.5f, i == current ? fill : line );
+		DC->drawText( x[i] + ( w[i] - tw ) / 2, item->textRect.y, item->textscale, text, label, 0, 0, item->textStyle,
+			item->iMenuFont );
+	}
+}
+
 static void Dropdown_Open( itemDef_t *item );
 
 // the field a menu edits the player's name in (ui_Name), where the name editor's pop-up is there to open instead
@@ -3982,6 +4113,15 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 	  int step = Item_ValueKey( item, key );	// from the keyboard, wherever the mouse is
 
 	  if ( step || ( Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS && item->cvar ) ) {
+			if ( multiPtr->segmented && !step && ( key == A_MOUSE1 || key == A_MOUSE2 || key == A_MOUSE3 ) ) {
+				int at = Segments_At( item, DC->cursorx, DC->cursory );
+
+				if ( at < 0 ) {
+					return qfalse;		// the label: nothing changes
+				}
+				Multi_SetIndex( item, at );
+				return qtrue;
+			}
 			if ( multiPtr->drop && !step && ( key == A_MOUSE1 || key == A_ENTER || key == A_KP_ENTER || key == A_MOUSE2 ) ) {
 				Dropdown_Open( item );
 				return qtrue;
@@ -4034,7 +4174,8 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 Dropdown lists
 
 A choice of many values (a multi with cvarStrList and dropList <name> or dropFiles
-"<folder>/*.<extension>") opens a list under its value instead of stepping through them: a click or Enter on
+"<folder>/*.<extension>", or an owner draw with a cvar and dropCvars, after its ownerdraw keyword: Host
+Game's bot slots) opens a list under its value instead of stepping through them: a click or Enter on
 it. The wheel, the arrow keys, Page Up/Down, Home and End move in the list; a click or Enter picks a
 value (and runs the item's action), Escape or a click anywhere else closes it. The list draws over
 every menu in the item's font, in the menu's colours; it opens above the value where there is no
@@ -4082,7 +4223,7 @@ static void Dropdown_Layout( rectDef_t *r, float *rowH, int *rows ) {
 
 	*rowH = DC->textHeight( "Ay", item->textscale, item->iMenuFont ) + 6;
 	*rows = count < DROP_ROWS ? count : DROP_ROWS;
-	r->x = Item_ValueX( item ) - 6;
+	r->x = ( item->type == ITEM_TYPE_OWNERDRAW ? item->window.rect.x + 6 : Item_ValueX( item ) ) - 6;
 	r->w = dropOpen.width + 12 + ( count > *rows ? 8 : 0 );
 	if ( r->x + r->w < right ) {
 		r->w = right - r->x;
@@ -5699,6 +5840,11 @@ void Item_Multi_Paint(itemDef_t *item) {
 		LerpColor(parent->focusColor,lowLight,newColor,Item_FocusPulse(parent));
 	} else {
 		memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
+	}
+
+	if ( item->typeData && ((multiDef_t *)item->typeData)->segmented ) {
+		Item_Segments_Paint( item );
+		return;
 	}
 
 	text = Item_Multi_Setting(item);
@@ -8187,9 +8333,15 @@ qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
 static dropDef_t *Item_DropDef( itemDef_t *item ) {
 	multiDef_t *multi;
 
+	if ( item->type == ITEM_TYPE_OWNERDRAW ) {
+		// an owner draw that shows its value its own way and picks it from a list (after ownerdraw: one dropCvars). A
+		// cvar keyword before ownerdraw gave it a text item's data, which an owner draw does not use: a list's instead
+		item->typeData = UI_Alloc( sizeof( multiDef_t ) );
+		memset( item->typeData, 0, sizeof( multiDef_t ) );
+	}
 	Item_ValidateTypeData( item );
 	multi = (multiDef_t *)item->typeData;
-	if ( !multi || item->type != ITEM_TYPE_MULTI ) {
+	if ( !multi || ( item->type != ITEM_TYPE_MULTI && item->type != ITEM_TYPE_OWNERDRAW ) ) {
 		return NULL;
 	}
 	if ( !multi->drop ) {
@@ -8198,6 +8350,20 @@ static dropDef_t *Item_DropDef( itemDef_t *item ) {
 	}
 	multi->strDef = qtrue;
 	return multi->drop;
+}
+
+// segmented: every value shows, side by side, and a click picks one ("Segmented choices")
+qboolean ItemParse_segmented( itemDef_t *item, int handle ) {
+	multiDef_t *multi;
+
+	Item_ValidateTypeData( item );
+	multi = (multiDef_t *)item->typeData;
+	if ( !multi || item->type != ITEM_TYPE_MULTI ) {
+		PC_SourceError( handle, "segmented: only a multi (after its type)" );
+		return qfalse;
+	}
+	multi->segmented = qtrue;
+	return qtrue;
 }
 
 qboolean ItemParse_dropList( itemDef_t *item, int handle ) {
@@ -8416,6 +8582,7 @@ static keywordHash_t itemParseKeywords[] = {
 	{"dropCvars",		ItemParse_dropCvars,		NULL	},
 	{"dropFiles",		ItemParse_dropFiles,		NULL	},
 	{"dropList",		ItemParse_dropList,			NULL	},
+	{"segmented",		ItemParse_segmented,		NULL	},
 	{"cvarTest",		ItemParse_cvarTest,			NULL	},
 	{"desctext",		ItemParse_descText,			NULL	},
 	{"descTextLong",	ItemParse_descTextLong,		NULL	},

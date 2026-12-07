@@ -4,6 +4,19 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.6.1
+
+- **AI PADAWANS in Setup**: a tab of its own beside JK2BONSAI, on the main menu and in the game,
+  opens the AI Padawans tab. JK2BONSAI no longer has an AI Padawans row.
+- **Force Rules shows every choice at once**: each power's row has Off, Choice, 1, 2 and 3 side by side,
+  and one click picks one. The Neutral, Light Side and Dark Side headings have the same row to set all
+  their powers at once, for example every dark power off or every neutral power at 3. A heading's row
+  is lit while all its powers have the same rule.
+- **Sabers Only left Host Game's Force Rules**: Host Game's own Lightsaber Only does that. It stays in an
+  AI Padawan's practice rules, which have no other switch for it.
+- **Host Game's bot slots open a list**: a click shows Human and every bot to pick from, instead of
+  clicking through them one at a time. The right mouse button still steps back.
+
 ## 0.6.0
 
 - **AI Padawans have a tab of their own** on the main menu and in the game's menu: Custom Padawans,

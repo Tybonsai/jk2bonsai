@@ -200,6 +200,7 @@ typedef struct multiDef_s {
 	int count;
 	qboolean strDef;
 	struct dropDef_s *drop;		// a dropdown list: more values after these (ui_shared.c, "Dropdown lists")
+	qboolean segmented;			// every value shows, side by side; a click picks one (ui_shared.c, "Segmented choices")
 } multiDef_t;
 
 typedef struct modelDef_s {
@@ -435,6 +436,8 @@ typedef struct {
 	void (*runCinematicFrame)(int handle);
 	void (*getClipboardData)(char *buf, int bufsize);
 	qboolean (*isDown)(int keynum);
+	// an owner draw that takes no input now (Host Game's closed bot slots): its dropdown list does not open; may be NULL
+	qboolean (*ownerDrawDisabled)(int ownerDraw);
 
 	float			yscale;
 	float			xscale;

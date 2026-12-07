@@ -218,14 +218,6 @@ row bonsai {	// What's New (src/client/cl_update.cpp)
 	action			{ uiScript bonsaiChangelog }
 }
 
-// (the last rows: the scripts that click this page's rows count them from the top)
-row bonsai {	// the AI Padawans' tab (ui/jk2mv/ai_padawan_tab.menu; ui_ai_padawans.c; the game code's side: g_ai_padawan.c)
-	name			ai_padawan_list
-	type			ITEM_TYPE_BUTTON
-	text			"AI Padawans..."
-	descText		"Characters of your own that fight as you do: make them, train them, see who they learn from."
-	action			{ open ai_padawan_tab }
-}
 
 // The AI Padawans' tab, its TRAINING part (ui/jk2mv/ai_padawan_tab.menu, menu ai_padawan_training): what they
 // learn from and when they train.

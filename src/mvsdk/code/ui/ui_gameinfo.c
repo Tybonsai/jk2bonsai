@@ -272,6 +272,23 @@ void UI_LoadBots( void ) {
 		UI_LoadBotsFromFile(filename);
 	}
 	trap_Print( va( "%i bots parsed\n", ui_numBots ) );
+
+	// Host Game's bot slots pick from a list (createserver.menu_patch: dropCvars "ui_botChoice"): 1 is Human, 2 on
+	// the bots, as the slots' settings ui_blueteam<n> and ui_redteam<n> count them
+	trap_Cvar_Set( "ui_botChoice1", "\\n\\Human" );
+	for ( i = 0; i < 254; i++ ) {
+		char	was[8];
+
+		if ( i < ui_numBots ) {
+			trap_Cvar_Set( va( "ui_botChoice%i", i + 2 ), va( "\\n\\%s", UI_GetBotNameByNumber( i ) ) );
+			continue;
+		}
+		trap_Cvar_VariableStringBuffer( va( "ui_botChoice%i", i + 2 ), was, sizeof( was ) );
+		if ( !was[0] ) {
+			break;		// (from a load with more bots: their settings, cleared)
+		}
+		trap_Cvar_Set( va( "ui_botChoice%i", i + 2 ), "" );
+	}
 }
 
 

@@ -4234,6 +4234,33 @@ static qboolean UI_SelectedPlayer_HandleKey(int flags, float *special, int key) 
 }
 
 
+// Host Game's bot slots: which team and number an owner draw is; qfalse if it is not one
+static qboolean UI_TeamSlot( int ownerDraw, qboolean *blue, int *num ) {
+	if ( ownerDraw >= UI_BLUETEAM1 && ownerDraw <= UI_BLUETEAM5 ) {
+		*blue = qtrue, *num = ownerDraw - UI_BLUETEAM1 + 1;
+	} else if ( ownerDraw >= UI_BLUETEAM6 && ownerDraw <= UI_BLUETEAM8 ) {
+		*blue = qtrue, *num = ownerDraw - 274;
+	} else if ( ownerDraw >= UI_REDTEAM1 && ownerDraw <= UI_REDTEAM5 ) {
+		*blue = qfalse, *num = ownerDraw - UI_REDTEAM1 + 1;
+	} else if ( ownerDraw >= UI_REDTEAM6 && ownerDraw <= UI_REDTEAM8 ) {
+		*blue = qfalse, *num = ownerDraw - 277;
+	} else {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+// a bot slot past the server's player count is closed: its list does not open (as UI_TeamMember_HandleKey)
+static qboolean UI_OwnerDrawDisabled( int ownerDraw ) {
+	qboolean	blue;
+	int			num;
+
+	if ( !UI_TeamSlot( ownerDraw, &blue, &num ) ) {
+		return qfalse;
+	}
+	return (qboolean)( ( blue ? num * 2 - 1 : num * 2 ) > trap_Cvar_VariableValue( "sv_maxClients" ) );
+}
+
 static qboolean UI_OwnerDrawHandleKey(int ownerDraw, int flags, float *special, int key) {
 	int findex, iUse = 0;
 
@@ -5085,6 +5112,38 @@ ui_ai_padawans.c) they are the practice's own instead: cl_ai_padawanPracticeForc
 cl_ai_padawanPracticeForceFixed and cl_ai_padawanPracticeSaberOnly (the engine's client/cl_ai_padawan_train.cpp
 passes them to the practice games); "set" makes them Host Game's again for the next time.
 */
+// Force Rules' sides: each one's row sets all its powers at once (forcerules.menu: ui_forceRuleAll<side>)
+static const struct {
+	const char	*name;
+	int			powers[8];
+	int			count;
+} forceRuleSides[] = {
+	{ "Neutral",	{ FP_LEVITATION, FP_SPEED, FP_PUSH, FP_PULL, FP_SEE, FP_SABERATTACK, FP_SABERDEFEND, FP_SABERTHROW }, 8 },
+	{ "Light",		{ FP_HEAL, FP_PROTECT, FP_ABSORB, FP_TELEPATHY, FP_TEAM_HEAL }, 5 },
+	{ "Dark",		{ FP_GRIP, FP_DRAIN, FP_LIGHTNING, FP_RAGE, FP_TEAM_FORCE }, 5 },
+};
+
+// each side's row shows the rule all its powers have, or none (-2) while they differ
+static void UI_ForceRulesSync( void )
+{
+	int	s, i;
+
+	for ( s = 0; s < (int)ARRAY_LEN( forceRuleSides ); s++ )
+	{
+		int	rule = (int)trap_Cvar_VariableValue( va( "ui_forceRule%i", forceRuleSides[s].powers[0] ) );
+
+		for ( i = 1; i < forceRuleSides[s].count; i++ )
+		{
+			if ( (int)trap_Cvar_VariableValue( va( "ui_forceRule%i", forceRuleSides[s].powers[i] ) ) != rule )
+			{
+				rule = -2;
+				break;
+			}
+		}
+		trap_Cvar_Set( va( "ui_forceRuleAll%s", forceRuleSides[s].name ), va( "%i", rule ) );
+	}
+}
+
 static void UI_ForceRulesScript(const char **args)
 {
 	const char	*arg = "get";
@@ -5114,12 +5173,41 @@ static void UI_ForceRulesScript(const char **args)
 			trap_Cvar_Set( va( "ui_forceRule%i", i ), ( disabled & ( 1 << i ) ) ? "-1" : va( "%i", BG_ForcePowerFixed( buf, 0, i ) ) );
 		}
 		trap_Cvar_Set( "ui_forceRulesSaberOnly", trap_Cvar_VariableValue( weapons ) ? "1" : "0" );
+		UI_ForceRulesSync();
 	}
 	else if ( !Q_stricmp( arg, "reset" ) )
 	{
 		for ( i = 0; i < NUM_FORCE_POWERS; i++ )
 		{
 			trap_Cvar_Set( va( "ui_forceRule%i", i ), "0" );
+		}
+		UI_ForceRulesSync();
+	}
+	else if ( !Q_stricmp( arg, "sync" ) )
+	{	// a power's rule changed
+		UI_ForceRulesSync();
+	}
+	else if ( !Q_stricmp( arg, "all" ) )
+	{	// a side's row: every power of that side takes its rule
+		const char	*side = "";
+		int			s, rule;
+
+		String_Parse( args, &side );
+		for ( s = 0; s < (int)ARRAY_LEN( forceRuleSides ); s++ )
+		{
+			if ( Q_stricmp( side, forceRuleSides[s].name ) )
+			{
+				continue;
+			}
+			rule = (int)trap_Cvar_VariableValue( va( "ui_forceRuleAll%s", forceRuleSides[s].name ) );
+			if ( rule < -1 || rule > FORCE_LEVEL_3 )
+			{
+				break;
+			}
+			for ( i = 0; i < forceRuleSides[s].count; i++ )
+			{
+				trap_Cvar_Set( va( "ui_forceRule%i", forceRuleSides[s].powers[i] ), va( "%i", rule ) );
+			}
 		}
 	}
 	else
@@ -5145,16 +5233,20 @@ static void UI_ForceRulesScript(const char **args)
 		fixed[NUM_FORCE_POWERS] = 0;
 		trap_Cvar_Set( disableCvar, va( "%i", disabled ) );
 		trap_Cvar_Set( fixedCvar, any ? fixed : "0" );
-		if ( trap_Cvar_VariableValue( "ui_forceRulesSaberOnly" ) )
+		// Sabers Only shows only for practice's own rules: Host Game has its own Lightsaber Only, left as it is
+		if ( !Q_stricmp( disableCvar, "cl_ai_padawanPracticeForceDisable" ) )
 		{
-			if ( !trap_Cvar_VariableValue( weapons ) )
+			if ( trap_Cvar_VariableValue( "ui_forceRulesSaberOnly" ) )
 			{
-				trap_Cvar_Set( weapons, "1" );
+				if ( !trap_Cvar_VariableValue( weapons ) )
+				{
+					trap_Cvar_Set( weapons, "1" );
+				}
 			}
-		}
-		else
-		{
-			trap_Cvar_Set( weapons, "0" );
+			else
+			{
+				trap_Cvar_Set( weapons, "0" );
+			}
 		}
 		trap_Cvar_Set( "ui_forceRulesFor", "" );
 	}
@@ -8313,6 +8405,7 @@ void _UI_Init( qboolean inGameLoad ) {
 	uiInfo.uiDC.getOverstrikeMode = &trap_Key_GetOverstrikeMode;
 	uiInfo.uiDC.startLocalSound = &trap_S_StartLocalSound;
 	uiInfo.uiDC.ownerDrawHandleKey = &UI_OwnerDrawHandleKey;
+	uiInfo.uiDC.ownerDrawDisabled = &UI_OwnerDrawDisabled;
 	uiInfo.uiDC.feederCount = &UI_FeederCount;
 	uiInfo.uiDC.feederItemImage = &UI_FeederItemImage;
 	uiInfo.uiDC.feederItemText = &UI_FeederItemText;
