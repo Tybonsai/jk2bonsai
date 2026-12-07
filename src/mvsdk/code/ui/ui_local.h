@@ -1265,6 +1265,9 @@ void trap_R_AddRefEntityToScene2( const refEntity_t *re );           // Level: 3
 #define UI_KT_GET				764		// system call: the engine's records (cl_killtracker.cpp)
 #define UI_COLOUR_SABER			317		// the colour picker for the lightsaber's colour (ui_colour.c)
 #define UI_NAMEEDIT				318		// the name editor: the name, its emoji, colours and font (ui_nameedit.c)
+#define UI_AIP_PORTRAIT			319		// a picture of a character (ui_ai_padawans.c): the item's special says whose,
+										// 0-15 an AI Padawan's (ui_ai_padawan<n>), 100-115 a saved character's (ui_profile<n>),
+										// 200 the AI Padawan whose page shows (ui_ai_padawanPageId)
 int			trap_CC_G2_InitModel( void **ghoul2Ptr, const char *fileName, int modelIndex, qhandle_t customSkin,
 				qhandle_t customShader, int modelFlags, int lodBias );
 void		trap_CC_G2_CleanModels( void **ghoul2Ptr );
@@ -1274,6 +1277,7 @@ void		trap_CC_R_CapturePortrait( int x, int y, int w, int h, const char *model )
 void		UI_CC_Script( const char **args );
 // ui_charselect.c, and what it and the creator share
 void		UI_CC_DrawHeadGrid( rectDef_t *rect );
+void		UI_AIPadawans_DrawPortrait( int which, float x, float y, float w, float h );
 void		UI_CC_DrawSelected( rectDef_t *rect );
 void		UI_CC_DrawRing( rectDef_t *rect );
 void		UI_CC_FreeSelected( void );

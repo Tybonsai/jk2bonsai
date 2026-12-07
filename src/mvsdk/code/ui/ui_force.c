@@ -129,10 +129,16 @@ void UI_DrawForceStars(rectDef_t *rect, float scale, vec4_t color, int textStyle
 	int	i,pad = 4;
 	int	xPos,width = 16;
 	int starcolor;
+	qboolean fixed = (qboolean)( UI_ForceFixed( forceindex ) != 0 );
 
 	if (val < min || val > max) 
 	{
 		val = min;
+	}
+
+	if (fixed)
+	{	//the server's level, whatever the player's choice says
+		val = UI_ForceFixed( forceindex );
 	}
 
 	if (1)	// if (val)
@@ -148,6 +154,11 @@ void UI_DrawForceStars(rectDef_t *rect, float scale, vec4_t color, int textStyle
 				vec4_t grColor = {0.2f, 0.2f, 0.2f, 1.0f};
 				trap_R_SetColor(grColor);
 			}
+			else if (fixed)
+			{	//the server's level (Force Rules): pale gold, and the stars cannot be changed
+				vec4_t fixedColor = {1.0f, 0.85f, 0.45f, 1.0f};
+				trap_R_SetColor(fixedColor);
+			}
 
 			if (val >= i)
 			{	// Draw a star.
@@ -158,7 +169,7 @@ void UI_DrawForceStars(rectDef_t *rect, float scale, vec4_t color, int textStyle
 				UI_DrawHandlePic( xPos, rect->y+6, width, width, uiForceStarShaders[starcolor][0] );
 			}
 
-			if (uiForcePowersDisabled[forceindex])
+			if (uiForcePowersDisabled[forceindex] || fixed)
 			{
 				trap_R_SetColor(NULL);
 			}
@@ -283,7 +294,79 @@ void UI_SaveForceTemplate()
 }
 
 
-// 
+// Force Rules (bg_misc.c BG_ForcePowerFixed): the level the server gives every player of a power, 0 if
+// it is the player's to choose. From the serverinfo, so only in a game; not in Holocron or Jedi Master,
+// where the game does not apply them either.
+int UI_ForceFixed( int power )
+{
+	char	info[MAX_INFO_STRING];
+	int		gametype;
+
+	info[0] = '\0';
+	trap_GetConfigString( CS_SERVERINFO, info, sizeof( info ) );
+	gametype = atoi( Info_ValueForKey( info, "g_gametype" ) );
+	if ( gametype == GT_HOLOCRON || gametype == GT_JEDIMASTER )
+	{
+		return 0;
+	}
+	return BG_ForcePowerFixed( Info_ValueForKey( info, "g_forcePowerFixed" ), atoi( Info_ValueForKey( info, "g_forcePowerDisable" ) ), power );
+}
+
+// Force Rules: the line under the force page's templates (ingame_playerforce.menu_patch, and a menu theme's own
+// force page) naming the dark side's powers the server gives everyone at a fixed level: with any power fixed
+// everyone is on the light side, whose page has no rows for them. Set only when it changes.
+void UI_ForceFixedOther( void )
+{
+	static const struct { int power; const char *name; } dark[] = {
+		{ FP_GRIP, "MENUS0_FORCE_GRIP" }, { FP_DRAIN, "MENUS0_FORCE_DRAIN" }, { FP_LIGHTNING, "MENUS0_FORCE_LIGHTNING" },
+		{ FP_RAGE, "MENUS0_DARK_RAGE" }, { FP_TEAM_FORCE, "MENUS0_FORCE_TEAM_REPLENISH" } };
+	static char	shown[256] = "-";
+	char		line[256], name[64];
+	int			i, n, len, level;
+
+	line[0] = '\0';
+	for ( i = 0, n = 0; i < (int)( sizeof( dark ) / sizeof( dark[0] ) ); i++ )
+	{
+		level = UI_ForceFixed( dark[i].power );
+		if ( !level )
+		{
+			continue;
+		}
+		name[0] = '\0';
+		trap_SP_GetStringTextString( dark[i].name, name, sizeof( name ) );
+		len = strlen( name );
+		while ( len && ( name[len - 1] == ':' || name[len - 1] == ' ' ) )
+		{	// (the page's own labels end in a colon)
+			name[--len] = '\0';
+		}
+		Q_strcat( line, sizeof( line ), va( "%s%s %i", n++ ? ", " : "The server also gives everyone ", name, level ) );
+	}
+	if ( n )
+	{
+		Q_strcat( line, sizeof( line ), "." );
+	}
+	if ( strcmp( line, shown ) )
+	{
+		Q_strncpyz( shown, line, sizeof( shown ) );
+		trap_Cvar_Set( "ui_forceFixedOther", line );
+	}
+}
+
+qboolean UI_AnyForceFixed( void )
+{
+	int	i;
+
+	for ( i = 0; i < NUM_FORCE_POWERS; i++ )
+	{
+		if ( UI_ForceFixed( i ) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+//
 extern qboolean UI_TrueJediEnabled( void );
 void UpdateForceUsed()
 {
@@ -419,6 +502,26 @@ void UpdateForceUsed()
 		}
 	}
 
+	// Force Rules: the server's fixed levels, which the player cannot change and which cost nothing; with
+	// any fixed, everyone is on the light side (the game does the same, w_force.c WP_InitForcePowers)
+	if ( UI_AnyForceFixed() )
+	{
+		uiForceSide = FORCE_LIGHTSIDE;
+		for (curpower=0;curpower<NUM_FORCE_POWERS;curpower++)
+		{
+			int level = UI_ForceFixed( curpower );
+
+			if ( level )
+			{
+				uiForcePowersRank[curpower] = level;
+			}
+			else if ( uiForcePowerDarkLight[curpower] && uiForcePowerDarkLight[curpower] != FORCE_LIGHTSIDE )
+			{
+				uiForcePowersRank[curpower] = 0;
+			}
+		}
+	}
+
 	// Make sure that we're still legal.
 	for (curpower=0;curpower<NUM_FORCE_POWERS;curpower++)
 	{	// Make sure that our ranks are within legal limits.
@@ -426,6 +529,11 @@ void UpdateForceUsed()
 			uiForcePowersRank[curpower]=0;
 		else if (uiForcePowersRank[curpower]>=NUM_FORCE_POWER_LEVELS)
 			uiForcePowersRank[curpower]=(NUM_FORCE_POWER_LEVELS-1);
+
+		if ( UI_ForceFixed( curpower ) )
+		{	// the server's: free
+			continue;
+		}
 
 		for (currank=FORCE_LEVEL_1;currank<=uiForcePowersRank[curpower];currank++)
 		{	// Check on this force power
@@ -810,6 +918,11 @@ qboolean UI_ForceSide_HandleKey(int flags, float *special, int key, int num, int
 {
 	char info[MAX_INFO_VALUE];
 
+	if (UI_AnyForceFixed())
+	{	//the server fixes some powers: everyone is on the light side (Force Rules)
+		return qfalse;
+	}
+
 	info[0] = '\0';
 	trap_GetConfigString(CS_SERVERINFO, info, sizeof(info));
 
@@ -1006,6 +1119,12 @@ qboolean UI_ForcePowerRank_HandleKey(int flags, float *special, int key, int num
 		
 		//the power is disabled on the server
 		if (uiForcePowersDisabled[forcepower])
+		{
+			return qtrue;
+		}
+
+		//the server gives everyone this power at a level of its own (Force Rules)
+		if (UI_ForceFixed(forcepower))
 		{
 			return qtrue;
 		}

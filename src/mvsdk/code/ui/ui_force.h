@@ -20,6 +20,9 @@ extern int uiSaberColorShaders[NUM_SABER_COLORS];
 extern vmCvar_t	ui_freeSaber, ui_forcePowerDisable;
 
 void UI_InitForceShaders(void);
+int UI_ForceFixed( int power );			// Force Rules: the server's fixed level of a power, or 0
+qboolean UI_AnyForceFixed( void );
+void UI_ForceFixedOther( void );		// the force page's line naming the fixed dark-side powers (ui_forceFixedOther)
 void UI_ReadLegalForce(void);
 void UI_DrawTotalForceStars(rectDef_t *rect, float scale, vec4_t color, int textStyle);
 void UI_DrawForceStars(rectDef_t *rect, float scale, vec4_t color, int textStyle, int findex, int val, int min, int max) ;

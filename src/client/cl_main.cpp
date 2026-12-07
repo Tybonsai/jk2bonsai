@@ -1414,6 +1414,20 @@ static void CL_AIPadawans_f( void ) {
 	Cbuf_ExecuteText( EXEC_NOW, "bonsaiAIPadawansPopup\n" );
 }
 
+// the AI Padawans' tab (ui/jk2mv/ai_padawan_tab.menu), as its button on the main menu or the game's menu opens it;
+// "ai_padawan_tab training" opens its Training part (the base network's TRAIN, PRACTICE and NETWORKS)
+static void CL_AIPadawanTab_f( void ) {
+	qboolean	training = (qboolean)!Q_stricmp( Cmd_Argv( 1 ), "training" );
+
+	if ( cls.state == CA_ACTIVE && uivm ) {
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
+	}
+	if ( training ) {
+		Cbuf_ExecuteText( EXEC_NOW, "ai_padawan_players show\n" );	// (what is kept, and the base network's state)
+	}
+	Cbuf_ExecuteText( EXEC_NOW, training ? "bonsaiAIPadawanTrainingPopup\n" : "bonsaiAIPadawanTabPopup\n" );
+}
+
 void CL_Configstrings_f( void ) {
 	int		i;
 	int		ofs;
@@ -3018,6 +3032,7 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("cmd", CL_ForwardToServer_f);
 	Cmd_AddCommand ("configstrings", CL_Configstrings_f);
 	Cmd_AddCommand ("ai_padawans", CL_AIPadawans_f);
+	Cmd_AddCommand( "ai_padawan_tab", CL_AIPadawanTab_f );
 	Cmd_AddCommand ("input_inject", CL_InputInject_f);		// mouse input for test scripts
 	Cmd_AddCommand ("clientinfo", CL_Clientinfo_f);
 	Cmd_AddCommand ("snd_restart", CL_Snd_Restart_f);
@@ -3121,6 +3136,7 @@ void CL_Shutdown( void ) {
 
 	Cmd_RemoveCommand ("cmd");
 	Cmd_RemoveCommand ("ai_padawans");
+	Cmd_RemoveCommand( "ai_padawan_tab" );
 	Cmd_RemoveCommand ("configstrings");
 	Cmd_RemoveCommand ("clientinfo");
 	Cmd_RemoveCommand ("snd_restart");

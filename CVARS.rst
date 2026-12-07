@@ -1246,7 +1246,104 @@ Client-Side
    How long PRACTICE plays at most (``ai_padawan_train practice``): the
    network in use plays games of its own against the stock bots, older
    versions of itself and its own blends, on servers nobody sees, and
-   learns from how they went. Setup, JK2BONSAI, Practice Time.
+   learns from how they went. A padawan's page, PRACTICE, Practice Time.
+
+..
+
+:Name: cl_ai_padawanTrainFrom
+:Values: "mostly", "only", "all"
+:Default: "mostly"
+:Description:
+   What TRAIN on a padawan's page learns from (its Train options, Learn
+   From): ``mostly`` everything recorded with its person's play weighted
+   four times, ``only`` its person's play alone, ``all`` everyone's play
+   equally.
+
+..
+
+:Name: cl_ai_padawanTrainPatience
+:Values: a number of rounds
+:Default: "3"
+:Description:
+   TRAIN on a padawan's page stops when this many rounds in a row made no
+   better network (Stop When It Stops Improving); 0: it never stops
+   early, only at its training time.
+
+..
+
+:Name: cl_ai_padawanPracticeMaps
+:Values: "played", "one", "ffa", "list"
+:Default: "played"
+:Description:
+   Where PRACTICE on a padawan's page plays (its Practice options, Maps):
+   ``played`` the maps its person plays, ``one`` the map
+   ``cl_ai_padawanPracticeMap`` names, ``ffa`` every free-for-all map,
+   ``list`` the maps ``cl_ai_padawanPracticeMapList`` names. Maps without
+   bot routes are left out of ``played`` and ``ffa``: the game's bots
+   stand still there.
+
+..
+
+:Name: cl_ai_padawanPracticeMap
+:Values: a map's name
+:Default: "ffa_bespin"
+:Description:
+   The map One Map practises on.
+
+..
+
+:Name: cl_ai_padawanPracticeMapList
+:Values: maps' names, with commas between them
+:Default: ""
+:Description:
+   The maps Your Own List practises on; a map the game does not have is
+   left out.
+
+..
+
+:Name: cl_ai_padawanPracticeStock
+:Values: "0" ... "6"
+:Default: "2"
+:Description:
+   How many of the game's own bots are in each practice game.
+
+..
+
+:Name: cl_ai_padawanPracticeSkill
+:Values: "0" ... "5"
+:Default: "0"
+:Description:
+   The game's bots' skill in practice: 0 rising as the padawan does
+   well (from where its last practice got to), 1-5 fixed.
+
+..
+
+:Name: cl_ai_padawanPracticeVsPadawans, cl_ai_padawanPracticeVsOlder, cl_ai_padawanPracticeVsNetworks
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   Its training partners in practice: the player's other padawans (their
+   newest networks), its own older versions, and the player's other
+   networks.
+
+..
+
+:Name: cl_ai_padawanPracticeForce
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   The force rules of practice games: 0 Host Game's (``g_forcePowerDisable``,
+   ``g_forcePowerFixed``, ``g_weaponDisable``), 1 its own, the three
+   below (Force Rules, SET).
+
+..
+
+:Name: cl_ai_padawanPracticeForceDisable, cl_ai_padawanPracticeForceFixed, cl_ai_padawanPracticeSaberOnly
+:Values: as g_forcePowerDisable and g_forcePowerFixed; "0", "1"
+:Default: "0"
+:Description:
+   Practice's own force rules, used when ``cl_ai_padawanPracticeForce``
+   is 1: the powers off, the fixed levels, and sabers only.
 
 ..
 
@@ -1750,6 +1847,20 @@ Server-Side
 :Default: "4"
 :Description:
    How many AI Padawans of one player can be in the game at once.
+
+..
+
+:Name: g_forcePowerFixed
+:Values: a digit for each force power, in the order of g_forcePowerDisable's bits
+:Default: "0"
+:Description:
+   Force powers every player has at a fixed level, whatever they chose:
+   0 the player's choice, 1-3 that level ("0003" fixes the fourth power,
+   Push, at 3). A fixed power costs no force points, and when any power
+   is fixed every player is on the light side. A power that
+   ``g_forcePowerDisable`` turns off stays off. In the serverinfo: the
+   force page shows the fixed powers locked. Host Game, Force Rules.
+   Takes effect from the next map.
 
 ..
 

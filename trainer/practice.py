@@ -30,6 +30,16 @@ the networks folder (practice_<date>_<time>.jkpn) with its report (.json). It se
 (its place on the map, hearing); it starts from the network given (a copy made for version 2 is widened, the new
 numbers weighed zero). Exit codes as train.py's.
 
+The options of a Custom Padawan's practice (its page in the game, the engine's Pad_PracticeArgs):
+  --maps         the maps, by commas, or *played (the maps of the recorded play of its person, --person) or *ffa (every
+                 free-for-all map); for those two only the maps with bot routes (botroutes/<map>.wnt: the stock bots
+                 stand still without them), found in the game's own files (game_maps). Maps not there are left out.
+  --stock, --skill, --skill-fixed   how many stock bots, their skill to start at, and that it stays there
+  --vs-padawans, --older, --others  its partners: the player's other padawans (the newest network of each), its older
+                 selves (its own earlier networks and the copies kept as it practises), the player's other networks
+  --force-disable, --force-fixed, --saber-only   the Force Rules of its games (Host Game's or its own:
+                 g_forcePowerDisable, g_forcePowerFixed, g_weaponDisable every weapon but the saber)
+
 Practising a network practice made carries on where that practice ended (carry_on): the stock bots at the skill
 it was kept at, no help toward opponents, held to the copy its first practice began from (so runs one after
 another stay in its players' style), its practised self the first older version it plays; its report counts the
@@ -44,6 +54,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -56,6 +67,7 @@ import observations  # noqa: E402
 import train  # noqa: E402
 
 STOCK_BOTS = ["Kyle", "Desann", "Tavion", "Lando"]          # Jedi Knight II's own bots
+SABER_ONLY = 0xFFFF & ~(1 << 2)                             # g_weaponDisable: every weapon but the saber (WP_SABER 2)
 REWARD = {"kill": 1.0, "dealt": 0.01, "taken": -0.005, "death": -1.0}
 GAMMA, LAMBDA = 0.995, 0.95
 
@@ -177,6 +189,7 @@ class Servers:
         self.engine, self.basepath, self.work = Path(engine).resolve(), Path(basepath).resolve(), Path(work).resolve()
         self.maps, self.count, self.game_minutes, self.rng = maps, count, game_minutes, rng
         self.procs = []
+        self.force = []                                     # (the Force Rules of its games: "+set" lines)
 
     def start(self, rnd, learners, stock, skill, league):
         """Starts a round: count servers, each a game. learners: [blend] for each server's AI Padawans of the network
@@ -196,7 +209,7 @@ class Servers:
                                "id", f"learn{j}", "b", blend])
                 lines.append(f'ai_padawan_add "{line}"')
             if league[k]:                                   # (an older version of it, or another network of the player's)
-                line = B.join(["", "n", "Older Self" if league[k].startswith("league_") else "Other Padawan", "m", "kyle/default",
+                line = B.join(["", "n", "Older Self" if league[k].startswith(("league_", "older_")) else "Other Padawan", "m", "kyle/default",
                                "c1", "1", "c2", "1", "s", "4", "id", "league",
                                "b", random_blend(self.styles, self.rng), "net", league[k]])
                 lines.append(f'ai_padawan_add "{line}"')
@@ -211,7 +224,7 @@ class Servers:
                    "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "10",
                    "+set", "g_gametype", "0", "+set", "fraglimit", "0", "+set", "timelimit", "0", "+set", "sv_gameRecord", "0",
                    "+set", "sv_ai_padawanNet", "current", "+set", "sv_ai_padawanTemp", "1", "+set", "sv_ai_padawanObs", "2",
-                   "+set", "sv_ai_padawanObsFile", obs, "+exec", "practice"]
+                   "+set", "sv_ai_padawanObsFile", obs, *self.force, "+exec", "practice"]
             flags = 0
             if os.name == "nt":
                 flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
@@ -342,16 +355,114 @@ def no_better_than_guessing(report):
     return int(sum(r for r, _ in pairs) / len(pairs) * 100 + 0.5) <= int(sum(b for _, b in pairs) / len(pairs) * 100 + 0.5)
 
 
-def other_networks(nets, leave_out, most=8):
+def game_maps(basepath, data=None):
+    """What the game's own files have: (the maps, the maps with bot routes, the free-for-all maps of the arenas'
+    files), names in lower case. The game writes them for a practice it starts (<data>/training/maps.txt, the
+    engine's Pad_WriteMaps: it knows where Jedi Knight II's own data is); else base/*.pk3 and loose files in base/."""
+    listed = Path(data) / "training" / "maps.txt" if data else None
+    if listed and listed.exists():
+        bsps, routes, ffa = set(), set(), set()
+        for line in listed.read_text(encoding="latin-1").splitlines():
+            t = line.split()
+            if len(t) == 3:
+                bsps.add(t[0].lower())
+                if t[1] == "1":
+                    routes.add(t[0].lower())
+                if t[2] == "1":
+                    ffa.add(t[0].lower())
+        return bsps, routes, ffa
+    base = Path(basepath) / "base"
+    names, texts = [], []
+    for pk3 in sorted(base.glob("*.pk3")):
+        try:
+            with zipfile.ZipFile(pk3) as z:
+                for n in z.namelist():
+                    low = n.lower()
+                    names.append(low)
+                    if low.startswith("scripts/") and (low.endswith(".arena") or low == "scripts/arenas.txt"):
+                        texts.append(z.read(n).decode("latin-1"))
+        except (OSError, zipfile.BadZipFile):
+            continue
+    for folder in ("maps", "botroutes", "scripts"):
+        for f in (base / folder).glob("*") if (base / folder).is_dir() else []:
+            low = f"{folder}/{f.name.lower()}"
+            names.append(low)
+            if folder == "scripts" and (low.endswith(".arena") or low == "scripts/arenas.txt"):
+                texts.append(f.read_text(encoding="latin-1"))
+    bsps = {n[5:-4] for n in names if n.startswith("maps/") and n.endswith(".bsp") and "/" not in n[5:]}
+    routes = {n[10:-4] for n in names if n.startswith("botroutes/") and n.endswith(".wnt")}
+    ffa = set()
+    for text in texts:
+        for entry in re.findall(r"\{([^}]*)\}", text):
+            m = re.search(r'\bmap\s+"([^"]+)"', entry, re.I)
+            t = re.search(r'\btype\s+"([^"]*)"', entry, re.I)
+            if m and (not t or "ffa" in t.group(1).lower().split()):
+                ffa.add(m.group(1).lower())
+    return bsps, routes, ffa
+
+
+def played_maps(data, person):
+    """The maps of the recorded play of a player (a Players Seen id; "me" this computer's player), the most played
+    first; everyone's when there is none of theirs."""
+    sessions, players = corpus.read_store(data)
+    mine = [sessions[s] for p in players if p.id == person for s in p.sessions if s in sessions]
+    if person == "me":
+        mine += [s for s in sessions.values() if s.kind == "own" and s not in mine]
+    played = {}
+    for s in mine or list(sessions.values()):
+        path = corpus.obs_of(data, s)
+        try:
+            m = observations.Observations(path).info.get("map", "").lower() if path else ""
+        except (OSError, ValueError):
+            m = ""
+        if m:
+            played[m] = played.get(m, 0) + max(1, s.played)
+    return sorted(played, key=lambda m: -played[m])
+
+
+def practice_maps(args, data):
+    """The maps a practice plays on (--maps, the docstring above): (maps, a line for the log)."""
+    want = (args.maps or "ffa_bespin").lower()
+    bsps, routes, ffa = game_maps(args.basepath, data) if args.basepath else (set(), set(), set())
+    if want in ("*played", "*ffa"):
+        found = played_maps(data, args.person or "me") if want == "*played" else sorted(ffa)
+        maps = [m for m in found if m in bsps and m in routes]
+        left = [m for m in found if m not in maps]
+        what = "the maps of its person's play" if want == "*played" else "the free-for-all maps"
+        if not maps:
+            maps = ["ffa_bespin"]
+            return maps, f"{what}: none with bot routes{' (' + ', '.join(left) + ')' if left else ''}, so ffa_bespin"
+        return maps, f"{what}{'; left out, no bot routes: ' + ', '.join(left) if left else ''}"
+    maps = [m.strip() for m in want.split(",") if m.strip()]
+    gone = [m for m in maps if bsps and m not in bsps]
+    maps = [m for m in maps if m not in gone] or ["ffa_bespin"]
+    no_routes = [m for m in maps if bsps and m not in routes]
+    return maps, ("; not found, left out: " + ", ".join(gone) if gone else "") + \
+        ("; no bot routes (the stock bots stand still there): " + ", ".join(no_routes) if no_routes else "")
+
+
+def other_networks(nets, leave_out, most=8, padawan="", pads=True, older=True, others=True):
     """The player's other networks (the NETWORKS list), to play against: copies made from other recordings and earlier
     practised ones each fight in their own way, where the network's own AI Padawans are near clones of it. Left out: the
     ones in leave_out (the network practised and the copy it is held to) and those no better than guessing; a practised
     one counts (its report has nothing to be right about). The newest few; any version of what a bot sees (the server
-    plays a network made for an older one as it was made). Returns ([path], {name: why left out})."""
-    keep, out = [], {}
+    plays a network made for an older one as it was made). Returns ([path], {name: why left out}).
+    The partners of a Custom Padawan's practice choose among them: its own older networks (pad_<padawan>_..., older),
+    the other padawans' (pad_<id>_..., the newest of each, pads) and the player's other networks (others)."""
+    keep, out, pad_seen = [], {}, set()
     for path in sorted(nets.glob("*.jkpn"), key=lambda p: p.stat().st_mtime, reverse=True):
         if path.name in leave_out:
             continue
+        stem = path.stem
+        own = bool(padawan) and stem.startswith(f"pad_{padawan}_")
+        pad = stem.startswith("pad_") and not own
+        if (own and not older) or (pad and not pads) or (not own and not pad and not others):
+            continue
+        if pad:
+            who = stem.split("_")[1] if stem.count("_") >= 2 else stem
+            if who in pad_seen:
+                continue                                    # (another padawan: its newest network only)
+            pad_seen.add(who)
         try:
             report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -389,8 +500,9 @@ def practice(args, status):
     (work / "networks").mkdir(parents=True)
     stop_file = Path(args.stop_file) if args.stop_file else None
     pause_file = Path(args.pause_file) if args.pause_file else None
-    maps = args.maps.split(",") if args.maps else ["ffa_bespin"]
+    maps, maps_why = practice_maps(args, data)
     count = args.servers or max(1, min(6, (os.cpu_count() or 4) // 2 - 1))
+    fixed = args.force_fixed if args.force_fixed and set(args.force_fixed) <= set("0123") else "0"
 
     def stopping():
         return bool(stop_file and stop_file.exists())
@@ -403,6 +515,11 @@ def practice(args, status):
 
     log(f"practice: from {start.name}, {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
         f"learning on {device}")
+    if maps_why:
+        log(f"  the maps: {maps_why.lstrip('; ')}")
+    if args.force_disable or fixed.strip("0") or args.saber_only or args.skill_fixed:
+        log(f"  Force Rules: powers off {args.force_disable}, fixed {fixed}{', sabers only' if args.saber_only else ''}"
+            + (f"; the stock bots stay at skill {was['skill']}" if args.skill_fixed else ""))
     if was["prev"]:
         log(f"  carrying on: {was['runs']} practice{'' if was['runs'] == 1 else 's'} before, {was['rounds']} rounds; "
             f"the stock bots at skill {was['skill']}; held to {was['teacher'].name}")
@@ -412,25 +529,31 @@ def practice(args, status):
     # version of what a bot sees this engine makes, and the model is made for that
     shutil.copy2(start, work / "networks" / "current.jkpn")
     servers = Servers(args.engine, args.basepath, work, maps, count, args.game_minutes, rng)
+    servers.force = ["+set", "g_forcePowerDisable", str(args.force_disable), "+set", "g_forcePowerFixed", fixed,
+                     "+set", "g_weaponDisable", str(SABER_ONLY if args.saber_only else 0)]
     servers.styles = []
     blends_own = own_blends(args.basepath)
     model = teacher = critic = opt = spec = None
     human = []
     skill, perf = was["skill"], None
     league, league_score = [], {}
-    if was["prev"]:                                         # (its practised self: the first older version it plays)
+    if was["prev"] and args.older:                          # (its practised self: the first older version it plays)
         shutil.copy2(start, work / "networks" / "league_0.jkpn")
         league.append("league_0")
     # the player's other networks: opponents too, met more often the more they beat it, as its older versions are
-    others, left_out = other_networks(nets, {start.name, was["teacher"].name}) if args.others else ([], {})
+    # (a padawan's own earlier networks are its older selves too: older_<name>)
+    others, left_out = other_networks(nets, {start.name, was["teacher"].name}, padawan=args.padawan or "",
+                                      pads=bool(args.vs_padawans), older=bool(args.older), others=bool(args.others))
+    mine = f"pad_{args.padawan}_" if args.padawan else None
     for path in others:
-        shutil.copy2(path, work / "networks" / f"other_{path.stem}.jkpn")
-    others = [f"other_{path.stem}" for path in others]
+        shutil.copy2(path, work / "networks" / f"{'older' if mine and path.stem.startswith(mine) else 'other'}_{path.stem}.jkpn")
+    others = [f"{'older' if mine and path.stem.startswith(mine) else 'other'}_{path.stem}" for path in others]
     met = {}
     if others or left_out:
-        log(f"  the other networks it plays: {', '.join(o[6:] for o in others) or 'none'}"
+        log(f"  the other networks it plays: {', '.join(o.split('_', 1)[1] for o in others) or 'none'}"
             + (f"; left out: {', '.join(f'{n} ({why})' for n, why in left_out.items())}" if left_out else ""))
     best, report_rounds = None, []
+    versus, first_score = {}, None                         # (for the padawan's page: how it does against each, at the start)
     began, paused_for, rnd, steps_total = time.time(), 0.0, 0, 0
 
     def elapsed():
@@ -530,8 +653,8 @@ def practice(args, status):
             if mine:
                 sc = sum(s["kills"] - s["deaths"] for s in mine) / max(sum(s["minutes"] for s in mine), 1e-6)
                 league_score[name] = 0.7 * league_score.get(name, sc) + 0.3 * sc
-                if name.startswith("other_"):
-                    met[name[6:]] = met.get(name[6:], 0.0) + sum(s["minutes"] for s in mine)
+                if name.startswith(("other_", "older_")):
+                    met[name.split("_", 1)[1]] = met.get(name.split("_", 1)[1], 0.0) + sum(s["minutes"] for s in mine)
         row = {"round": rnd, "skill": skill, "score": round(score, 3), "avg": round(perf, 3), "minutes": round(minutes, 1),
                "kills": stats["kills"], "deaths": stats["deaths"], "dealt_per_min": round(stats["dealt"] / max(minutes, 1e-6), 1),
                "kl": round(stats["kl"], 4), "entropy": round(stats["entropy"], 3), "value_loss": round(stats["value_loss"], 4),
@@ -544,15 +667,17 @@ def practice(args, status):
         at_skill = [r for r in report_rounds if r["skill"] == skill]
         if len(at_skill) >= 3 and (best is None or skill > best["skill"] or (skill == best["skill"] and perf > best["avg"])):
             best = {"skill": skill, "avg": perf, "round": rnd, "state": {k: v.detach().clone() for k, v in model.state_dict().items()}}
-        # the stock bots' skill follows how it does
-        if len(at_skill) >= 4 and perf > args.promote and skill < 5:
+        # the stock bots' skill follows how it does (unless it is to stay: --skill-fixed)
+        if args.skill_fixed:
+            pass
+        elif len(at_skill) >= 4 and perf > args.promote and skill < 5:
             skill += 1
             perf = None
         elif len(at_skill) >= 4 and perf is not None and perf < -args.promote * 2 and skill > 1 and (best is None or skill > 1):
             skill -= 1
             perf = None
         # its older versions
-        if rnd % args.league_every == 0:
+        if args.older and rnd % args.league_every == 0:
             name = f"league_{rnd}"
             model.to_file(spec.hash).save(work / "networks" / f"{name}.jkpn")
             league.append(name)
@@ -561,8 +686,20 @@ def practice(args, status):
                 (work / "networks" / f"{old}.jkpn").unlink(missing_ok=True)
                 league_score.pop(old, None)
         model.to_file(spec.hash).save(work / "networks" / "current.jkpn")
+        # for the padawan's page (the game's Pad_ShowPage): the maps of the round, the score at the start, the best so far
+        # and how it does against each opponent: the stock bots, its older selves, the player's other networks by name
+        if first_score is None:
+            first_score = score
+        for seq in stats["per_seq"]:
+            lg = seq["league"] or ""
+            who = ("its older selves" if lg.startswith(("league_", "older_")) else lg[6:] if lg.startswith("other_") else lg) or "the stock bots"
+            sc = (seq["kills"] - seq["deaths"]) / max(seq["minutes"], 1e-6)
+            versus[who] = sc if who not in versus else 0.7 * versus[who] + 0.3 * sc
+        maps = ", ".join(sorted({g["map"] for g in games if g.get("map")}))
         status.set(state="training", elapsed=int(elapsed()), batches=rnd, rounds=rnd, skill=skill,
-                   score=f"{perf if perf is not None else score:.2f}", right="")
+                   score=f"{perf if perf is not None else score:+.2f}", right="", map=maps, first=f"{first_score:+.2f}",
+                   best=f"{best['avg']:+.2f} at skill {best['skill']} (round {best['round']})" if best is not None else "",
+                   versus=", ".join(f"{who} {sc:+.2f}" for who, sc in sorted(versus.items(), key=lambda kv: kv[0] != "the stock bots")))
 
     if model is None:
         raise RuntimeError("no round finished in the time given")
@@ -584,9 +721,13 @@ def practice(args, status):
               "total_hours": round(total_steps * spec.step / 3600000, 1),
               # the player's other networks it played: minutes of its AI Padawans' play in games with each, and how it did
               # against them at the end (kills less deaths a minute); those left out and why
-              "others": {o[6:]: {"minutes": round(met.get(o[6:], 0.0), 1),
-                                 "score": round(league_score[o], 3) if o in league_score else None} for o in others},
-              "others_left_out": left_out}
+              "others": {o.split("_", 1)[1]: {"minutes": round(met.get(o.split("_", 1)[1], 0.0), 1),
+                                              "score": round(league_score[o], 3) if o in league_score else None} for o in others},
+              "others_left_out": left_out,
+              # the options it practised with (the padawan's page: Pad_PracticeArgs)
+              "options": {"maps": servers.maps, "stock": args.stock, "skill_fixed": bool(args.skill_fixed),
+                          "vs_padawans": bool(args.vs_padawans), "older": bool(args.older), "others": bool(args.others),
+                          "force_disable": args.force_disable, "force_fixed": fixed, "saber_only": bool(args.saber_only)}}
     out.with_suffix(".json").write_text(json.dumps(report, indent=1))
     log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play"
         + (f" ({report['total_rounds']} rounds, {report['total_hours']:g} hours in {report['runs']} practices)" if was["prev"] else ""))

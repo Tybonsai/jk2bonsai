@@ -219,24 +219,17 @@ row bonsai {	// What's New (src/client/cl_update.cpp)
 }
 
 // (the last rows: the scripts that click this page's rows count them from the top)
-row bonsai {	// the player's AI Padawans (ui_ai_padawans.c; the game code's side: g_ai_padawan.c)
+row bonsai {	// the AI Padawans' tab (ui/jk2mv/ai_padawan_tab.menu; ui_ai_padawans.c; the game code's side: g_ai_padawan.c)
 	name			ai_padawan_list
 	type			ITEM_TYPE_BUTTON
 	text			"AI Padawans..."
-	descText		"Characters of your own that join a game you host as bots, looking as you made them."
-	action			{ open ai_padawans }
+	descText		"Characters of your own that fight as you do: make them, train them, see who they learn from."
+	action			{ open ai_padawan_tab }
 }
 
-row bonsai {	// the players AI Padawans learn from, and whether a name seen again is the same player (src/client/cl_ai_padawan_players.cpp)
-	name			ai_padawan_players
-	type			ITEM_TYPE_BUTTON
-	text			"Players Seen..."
-	descText		"The players AI Padawans learn from: you, and those in games you host. Is a name the same player?"
-	descTextLong	"The players your AI Padawans learn from: you, and the players of the games you host with Record Games on. A name seen again may be someone else: here you say whether it is the same player."
-	action			{ open ai_padawan_players }
-}
-
-row bonsai {	// games recorded for learning (src/server/sv_record.cpp); it starts with the next map
+// The AI Padawans' tab, its TRAINING part (ui/jk2mv/ai_padawan_tab.menu, menu ai_padawan_training): what they
+// learn from and when they train.
+row aipadawans {	// games recorded for learning (src/server/sv_record.cpp); it starts with the next map
 	name			gamerecord
 	type			ITEM_TYPE_YESNO
 	text			"Record Games:"
@@ -245,7 +238,7 @@ row bonsai {	// games recorded for learning (src/server/sv_record.cpp); it start
 	cvar			"sv_gameRecord"
 }
 
-row bonsai {	// how this computer's player plays, on any server (src/client/cl_ai_padawan.cpp)
+row aipadawans {	// how this computer's player plays, on any server (src/client/cl_ai_padawan.cpp)
 	name			myplayrecord
 	type			ITEM_TYPE_YESNO
 	text			"Record My Play:"
@@ -254,16 +247,16 @@ row bonsai {	// how this computer's player plays, on any server (src/client/cl_a
 	cvar			"cl_ai_padawanRecord"
 }
 
-row bonsai {	// a run of the trainer when a recorded game ends (src/client/cl_ai_padawan_train.cpp)
+row aipadawans {	// a run of the trainer when a recorded game ends (src/client/cl_ai_padawan_train.cpp)
 	name			trainaftergame
 	type			ITEM_TYPE_YESNO
 	text			"Train After Each Game:"
 	descText		"When a game you played or hosted ends, train your AI Padawans on it in the background."
-	descTextLong	"When a game you played or hosted was recorded and you leave it or close the game, your AI Padawans train on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (TRAIN in Players Seen). The new network plays them from the next map."
+	descTextLong	"When a game you played or hosted was recorded and you leave it or close the game, your AI Padawans train on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (TRAIN in the AI Padawans tab's Training part). The new network plays them from the next map."
 	cvar			"cl_ai_padawanTrainAfterGame"
 }
 
-row bonsai {	// training waits while a game is played (src/client/cl_ai_padawan_train.cpp)
+row aipadawans {	// training waits while a game is played (src/client/cl_ai_padawan_train.cpp)
 	name			trainpause
 	type			ITEM_TYPE_YESNO
 	text			"Pause Training While Playing:"
@@ -272,14 +265,137 @@ row bonsai {	// training waits while a game is played (src/client/cl_ai_padawan_
 	cvar			"cl_ai_padawanTrainPause"
 }
 
-row bonsai {	// how long PRACTICE plays (src/client/cl_ai_padawan_train.cpp)
+// A Custom Padawan's practice options (ui/jk2mv/ai_padawan_options.menu, menu ai_padawan_practice: PRACTICE on its
+// page). The engine passes them to the trainer (src/client/cl_ai_padawan_train.cpp, Pad_PracticeArgs; trainer/practice.py).
+row aipractice {	// how long PRACTICE plays (Players Seen's PRACTICE too)
 	name			practiceminutes
 	type			ITEM_TYPE_MULTI
 	text			"Practice Time:"
-	descText		"How long PRACTICE has your AI Padawans play games of their own, at most."
-	descTextLong	"PRACTICE (in Players Seen) has your AI Padawans play games against the game's own bots, against older versions of themselves, against your other networks (those in NETWORKS) and against one another, on servers nobody sees, and learn from how the games went. This is how long it plays, at most; STOP ends it sooner, keeping the network you have."
+	descText		"How long it plays games of its own, at most. It keeps the best it reached."
+	descTextLong	"PRACTICE has an AI Padawan play games of its own on servers nobody sees and learn from how they went. This is how long it plays, at most; STOP ends it sooner, keeping the network it had. At the end it keeps the network of the round that did best against the strongest stock bots it reached."
 	cvar			"cl_ai_padawanPracticeMinutes"
 	cvarFloatList	{ "15 Minutes" 15 "30 Minutes" 30 "1 Hour" 60 "2 Hours" 120 "4 Hours" 240 }
+}
+
+row aipractice {	// where it practises
+	name			practicemaps
+	type			ITEM_TYPE_MULTI
+	text			"Maps:"
+	descText		"Where it practises: its person's maps, one map, every free-for-all map or your own list."
+	descTextLong	"Where it practises. The Maps Its Person Plays: those of the play recorded of the player it copies. One Map: the one chosen below. All Free-For-All Maps: every map the game has for free for all. My Own List: the maps you write below. A map without bot routes is marked: the stock bots stand still there, so the first two leave such maps out."
+	cvar			"cl_ai_padawanPracticeMaps"
+	cvarStrList		{ "The Maps Its Person Plays", "played", "One Map", "one", "All Free-For-All Maps", "ffa", "My Own List", "list" }
+}
+
+row aipractice {	// One Map: the free-for-all maps (ui_ai_padawanMap<n>, ui_ai_padawans.c)
+	name			practicemap
+	group			practicemapdetail
+	type			ITEM_TYPE_MULTI
+	text			"Map:"
+	descText		"The map it practises on. One marked (no bot routes) has none: the stock bots stand still there."
+	cvar			"ui_ai_padawanPracMapPick"
+	dropCvars		"ui_ai_padawanMap" 64 "n"
+	cvarTest		"cl_ai_padawanPracticeMaps"
+	showCvar		{ "one" }
+}
+
+row aipractice {	// My Own List
+	name			practicemaplist
+	group			practicemapdetail
+	type			ITEM_TYPE_EDITFIELD
+	text			"My Maps:"
+	descText		"The maps' file names, with commas between them: ffa_bespin, ffa_deathstar"
+	cvar			"cl_ai_padawanPracticeMapList"
+	maxChars		200
+	maxPaintChars	28
+	cvarTest		"cl_ai_padawanPracticeMaps"
+	showCvar		{ "list" }
+}
+
+row aipractice {
+	name			practicestock
+	type			ITEM_TYPE_MULTI
+	text			"Stock Bots:"
+	descText		"How many of the game's own bots play in each of its games."
+	descTextLong	"How many of the game's own bots (Kyle, Desann, Tavion, Lando) play in each of its practice games, beside its own AI Padawans and its partners."
+	cvar			"cl_ai_padawanPracticeStock"
+	cvarFloatList	{ "None" 0 "1" 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 }
+}
+
+row aipractice {
+	name			practiceskill
+	type			ITEM_TYPE_MULTI
+	text			"Their Skill:"
+	descText		"The stock bots' skill: rising as it does better, or one that stays."
+	descTextLong	"Rising: the stock bots start where its last practice left them (2 the first time) and get stronger as it beats them, weaker when it loses badly. A fixed skill stays as it is the whole practice."
+	cvar			"cl_ai_padawanPracticeSkill"
+	cvarFloatList	{ "Rising As It Does Better" 0 "1, Fixed" 1 "2, Fixed" 2 "3, Fixed" 3 "4, Fixed" 4 "5, Fixed" 5 }
+}
+
+row aipractice {	// its training partners
+	name			practicevspadawans
+	type			ITEM_TYPE_YESNO
+	text			"Your Other Padawans:"
+	descText		"Your other AI Padawans play in its games too, each with its newest network."
+	cvar			"cl_ai_padawanPracticeVsPadawans"
+}
+
+row aipractice {
+	name			practicevsolder
+	type			ITEM_TYPE_YESNO
+	text			"Its Older Selves:"
+	descText		"Its own earlier networks play in its games, and copies of it kept as it practises."
+	cvar			"cl_ai_padawanPracticeVsOlder"
+}
+
+row aipractice {
+	name			practicevsnets
+	type			ITEM_TYPE_YESNO
+	text			"Your Other Networks:"
+	descText		"The networks of NETWORKS (in Training) play in its games too, those better than guessing."
+	cvar			"cl_ai_padawanPracticeVsNetworks"
+}
+
+row aipractice {	// Force Rules: Host Game's, or its own (SET: the Force Rules pop-up for those)
+	name			practiceforce
+	type			ITEM_TYPE_MULTI
+	text			"Force Rules:"
+	descText		"The Force in its games: as Host Game's Force Rules are, or rules of its own. SET changes them."
+	descTextLong	"Which force powers its games have, at which level, and whether only sabers are used: the same as Host Game's Force Rules, or rules of its own for practice. SET opens the rules chosen here."
+	cvar			"cl_ai_padawanPracticeForce"
+	cvarFloatList	{ "Host Game's" 0 "Its Own" 1 }
+	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules ; ", "Opens the Force Rules chosen: Host Game's, or practice's own."
+}
+
+// A Custom Padawan's training options (ui/jk2mv/ai_padawan_options.menu, menu ai_padawan_trainopts: TRAIN on its page;
+// Pad_TrainArgs, trainer/train.py).
+row aitrain {
+	name			trainminutes
+	type			ITEM_TYPE_MULTI
+	text			"Training Time:"
+	descText		"How long it trains at most. It stops sooner when it has learned all it can."
+	cvar			"cl_ai_padawanTrainMinutes"
+	cvarFloatList	{ "5 Minutes" 5 "10 Minutes" 10 "20 Minutes" 20 "30 Minutes" 30 "1 Hour" 60 }
+}
+
+row aitrain {
+	name			trainfrom
+	type			ITEM_TYPE_MULTI
+	text			"It Learns From:"
+	descText		"Its person's play alone, mostly theirs with everyone's beside it, or everyone's alike."
+	descTextLong	"What it learns from, of the play recorded on this computer. Mostly Its Person: everyone's, its person's four times as much (the most it can learn without copying their mistakes). Its Person Alone: only theirs, closest to them when there is a lot of it. Everyone Alike: every player's play the same."
+	cvar			"cl_ai_padawanTrainFrom"
+	cvarStrList		{ "Mostly Its Person", "mostly", "Its Person Alone", "only", "Everyone Alike", "all" }
+}
+
+row aitrain {
+	name			trainpatience
+	type			ITEM_TYPE_MULTI
+	text			"Stop When It Stops Improving:"
+	descText		"It stops when play it has not learned from is copied no better for this long."
+	descTextLong	"Some of the play is kept back and never learned from: how well it copies that says what it learned. When that has not got better for this long, it stops, keeping the best it reached. Never: it trains the whole time."
+	cvar			"cl_ai_padawanTrainPatience"
+	cvarFloatList	{ "After 2 Minutes" 2 "After 3 Minutes" 3 "After 5 Minutes" 5 "After 10 Minutes" 10 "Never" 0 }
 }
 
 //------------------------------------------------------------------------------------------------

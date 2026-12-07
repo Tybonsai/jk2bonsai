@@ -24,6 +24,16 @@ computer.
   ai_padawan_players list              every player and their sessions
   ai_padawan_players blend [new]       the chosen AI Padawan's blend (ui_ai_padawanBlend) in words
                                        (ui_ai_padawanBlendText); new: another, drawn at random
+  ai_padawan_players people [<page>|next|prev]
+                                       the people a new AI Padawan can copy (ADD in the AI Padawans tab,
+                                       ui/jk2mv/ai_padawan_add.menu), a page of 8: this computer's player
+                                       first, then the others, the longest played first.
+                                       ui_ai_padawanPerson<i> says who (name, where, how long),
+                                       ui_ai_padawanPersonRow<i> 1 where there is one (0: none),
+                                       ui_ai_padawanPersonOn<i> 1 for the one chosen, ui_ai_padawanPeoplePage
+                                       which page ("1-8 of 12"), ui_ai_padawanPeopleMore 1 with more pages
+  ai_padawan_players pick <i>          the person of row i of the page: ui_ai_padawanAddWho (their id),
+                                       ui_ai_padawanAddWhoName (their name)
 
 A blend is whose style an AI Padawan plays in (the server's sv_ai_padawan.cpp): players by their
 profile ids with weights, "me:55,s3:30,-:15", "-" no player's (how people play in general). A new
@@ -584,6 +594,95 @@ static void Pl_Show( void ) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// the people a new AI Padawan can copy
+
+#define PEOPLE_PAGE		8
+
+static int	plPeoplePage;
+
+// this computer's player first (there even with no play recorded yet), then the others, the longest played first
+static std::vector<plProfile_t> Pl_People( void ) {
+	std::vector<plProfile_t>	people;
+	plProfile_t					me = {};
+
+	me.id = me.key = OWN_KEY;
+	me.name = "You";
+	for ( const plProfile_t &p : pl.profiles ) {
+		if ( p.id == OWN_KEY ) {
+			me = p;
+		} else {
+			people.push_back( p );
+		}
+	}
+	std::stable_sort( people.begin(), people.end(), []( const plProfile_t &a, const plProfile_t &b ) { return a.played > b.played; } );
+	people.insert( people.begin(), me );
+	return people;
+}
+
+static void Pl_ShowPeople( void ) {
+	std::vector<plProfile_t>	people = Pl_People();
+	std::string					chosen = Cvar_VariableString( "ui_ai_padawanAddWho" );
+	int							pages = ( (int)people.size() + PEOPLE_PAGE - 1 ) / PEOPLE_PAGE;
+
+	plPeoplePage = Com_Clampi( 0, pages - 1, plPeoplePage );
+	for ( int i = 0; i < PEOPLE_PAGE; i++ ) {
+		size_t at = (size_t)( plPeoplePage * PEOPLE_PAGE + i );
+
+		if ( at >= people.size() ) {
+			Cvar_Set( va( "ui_ai_padawanPerson%i", i ), "" );
+			Cvar_Set( va( "ui_ai_padawanPersonRow%i", i ), "0" );
+			Cvar_Set( va( "ui_ai_padawanPersonOn%i", i ), "0" );
+			continue;
+		}
+		const plProfile_t	&p = people[at];
+		std::string			text;
+
+		if ( p.id == OWN_KEY ) {
+			text = p.played ? "You: " + Pl_Duration( p.played ) + " of your play" : "You: none of your play recorded yet";
+		} else {
+			std::string where = p.key.substr( 0, p.key.find( ';' ) );
+
+			text = p.name + ", in games " + ( where == HOSTED_SERVER ? std::string( "you hosted" ) : "on " + where ) + ": "
+				+ Pl_Duration( p.played );
+		}
+		Cvar_Set( va( "ui_ai_padawanPerson%i", i ), text.c_str() );
+		Cvar_Set( va( "ui_ai_padawanPersonRow%i", i ), "1" );
+		Cvar_Set( va( "ui_ai_padawanPersonOn%i", i ), p.id == chosen ? "1" : "0" );
+	}
+	Cvar_Set( "ui_ai_padawanPeoplePage", va( "%i-%i of %i", plPeoplePage * PEOPLE_PAGE + 1,
+		std::min( (int)people.size(), ( plPeoplePage + 1 ) * PEOPLE_PAGE ), (int)people.size() ) );
+	Cvar_Set( "ui_ai_padawanPeopleMore", pages > 1 ? "1" : "0" );
+}
+
+// a person in words, for a padawan's page: "you, 10 minutes of your play recorded", "Kenobi, 99 minutes of their play
+// recorded" (a person no longer known: "a player forgotten")
+std::string CL_AIPadawanPlayers_Person( const char *id ) {
+	Pl_Load();
+	Pl_Derive();
+	for ( const plProfile_t &p : Pl_People() ) {
+		if ( p.id == id ) {
+			if ( p.id == OWN_KEY ) {
+				return p.played ? "you, " + Pl_Duration( p.played ) + " of your play recorded" : "you (none of your play recorded yet)";
+			}
+			return p.name + ", " + Pl_Duration( p.played ) + " of their play recorded";
+		}
+	}
+	return "a player forgotten";
+}
+
+static void Pl_Pick( int i ) {
+	std::vector<plProfile_t>	people = Pl_People();
+	size_t						at = (size_t)( plPeoplePage * PEOPLE_PAGE + i );
+
+	if ( i < 0 || i >= PEOPLE_PAGE || at >= people.size() ) {
+		return;
+	}
+	Cvar_Set( "ui_ai_padawanAddWho", people[at].id.c_str() );
+	Cvar_Set( "ui_ai_padawanAddWhoName", people[at].id == OWN_KEY ? "" : people[at].name.c_str() );
+	Pl_ShowPeople();
+}
+
+// ---------------------------------------------------------------------------------------------
 // blends
 
 // a number from 0 up to 1, of its own sequence (rand() is left alone: what a recorded game replays may use it)
@@ -788,8 +887,19 @@ static void CL_AIPadawanPlayers_f( void ) {
 	} else if ( !Q_stricmp( what, "blend" ) ) {
 		Pl_Blend( (qboolean)!Q_stricmp( Cmd_Argv( 2 ), "new" ) );
 		return;
+	} else if ( !Q_stricmp( what, "people" ) ) {
+		const char *page = Cmd_Argv( 2 );
+
+		plPeoplePage = !Q_stricmp( page, "next" ) ? plPeoplePage + 1 : !Q_stricmp( page, "prev" ) ? plPeoplePage - 1
+			: page[0] ? atoi( page ) - 1 : plPeoplePage;
+		Pl_ShowPeople();
+		return;
+	} else if ( !Q_stricmp( what, "pick" ) ) {
+		Pl_Pick( atoi( Cmd_Argv( 2 ) ) );
+		return;
 	} else if ( what[0] && Q_stricmp( what, "show" ) ) {
-		Com_Printf( "ai_padawan_players [show | answer <same | notsame | unsure | always> | undo | list | blend [new]]\n" );
+		Com_Printf( "ai_padawan_players [show | answer <same | notsame | unsure | always> | undo | list | blend [new] | people [<page> | next "
+			"| prev] | pick <row>]\n" );
 	}
 	Pl_Show();
 	if ( !what[0] ) {
@@ -806,6 +916,15 @@ void CL_AIPadawanPlayers_Init( void ) {
 	Cvar_Get( "ui_ai_padawanCanUndo", "0", CVAR_TEMP );
 	Cvar_Get( "ui_ai_padawanBlendText", "", CVAR_TEMP );
 	Cvar_Get( "ui_ai_padawanSizes", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanAddWho", "me", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanAddWhoName", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanPeoplePage", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanPeopleMore", "0", CVAR_TEMP );
+	for ( int i = 0; i < PEOPLE_PAGE; i++ ) {
+		Cvar_Get( va( "ui_ai_padawanPerson%i", i ), "", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanPersonRow%i", i ), "0", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanPersonOn%i", i ), "0", CVAR_TEMP );
+	}
 	Cmd_AddCommand( "ai_padawan_players", CL_AIPadawanPlayers_f );
 }
 

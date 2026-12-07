@@ -1,5 +1,16 @@
 ORI_HASH 2718634206
 
+LINES_REPLACE 707 [
+			type				ITEM_TYPE_BUTTON
+			text				"Force Rules..."
+			descText			"Which force powers are off, each player's choice, or fixed at a level for everyone."
+			// (was the cvar g_forcePowerDisable: Force Rules sets it, a power at a time)
+]
+
+LINES_REPLACE 727 [
+				open			forcerules ;
+]
+
 LINES_INSERT 1045 [
 		// ouned: server version
 		itemDef

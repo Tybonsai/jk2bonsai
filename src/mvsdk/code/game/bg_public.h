@@ -1018,6 +1018,8 @@ typedef struct
 extern saberMoveData_t	saberMoveData[LS_MOVE_MAX];
 
 qboolean BG_LegalizedForcePowers(char *powerOut, int maxRank, qboolean freeSaber, int teamForce, int gametype, int fpDisabled);
+int BG_ForcePowerFixed(const char *fixed, int fpDisabled, int power);
+qboolean BG_AnyForcePowerFixed(const char *fixed, int fpDisabled);
 
 //BG anim utility functions:
 qboolean BG_InSpecialJump( int anim );

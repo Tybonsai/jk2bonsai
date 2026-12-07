@@ -179,6 +179,46 @@ int WeaponAttackAnim[WP_NUM_WEAPONS] =
 
 /*
 ================
+BG_ForcePowerFixed
+
+The server's fixed force levels (g_forcePowerFixed, which the serverinfo carries): a digit a power,
+in the order of forcePowers_t. 1 to 3 is the level every player has, whatever they chose, at no cost
+to their points; 0, or no digit, leaves the power to each player. A power the server switches off
+(fpDisabled, g_forcePowerDisable) stays off whatever is fixed. The game (WP_InitForcePowers) gives the
+levels; the force page (ui_force.c) shows them locked.
+================
+*/
+int BG_ForcePowerFixed(const char *fixed, int fpDisabled, int power)
+{
+	if (!fixed || power < 0 || power >= NUM_FORCE_POWERS || (fpDisabled & (1 << power)) || (int)strlen(fixed) <= power)
+	{
+		return 0;
+	}
+	if (fixed[power] < '1' || fixed[power] > '3')
+	{
+		return 0;
+	}
+	return fixed[power] - '0';
+}
+
+// Whether any power is fixed: then every player is on the light side (light and dark powers alike are
+// given as fixed; the side decides only what is left to choose).
+qboolean BG_AnyForcePowerFixed(const char *fixed, int fpDisabled)
+{
+	int i;
+
+	for (i = 0; i < NUM_FORCE_POWERS; i++)
+	{
+		if (BG_ForcePowerFixed(fixed, fpDisabled, i))
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/*
+================
 BG_LegalizedForcePowers
 
 The magical function to end all functions.

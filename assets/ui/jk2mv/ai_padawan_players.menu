@@ -4,13 +4,9 @@
 //  own and those of the games it hosted with Record Games on. A name seen again may be another person: the
 //  pop-up asks whether it is the same player (the engine sets the cvars ui_ai_padawanAsk*, and the buttons
 //  answer with ai_padawan_players answer). Opened by Setup, JK2BONSAI, Players Seen or the console command
-//  ai_padawan_players. Under what was seen: how much play is kept for training and the network in use
-//  (ui_ai_padawanSizes), and TRAIN, which trains a new network from it in the background (ai_padawan_train,
-//  src/client/cl_ai_padawan_train.cpp), and PRACTICE, which has the network in use play games of its own and
-//  learn from them (ai_padawan_train practice): how far it is (ui_ai_padawanTrain), STOP while it runs, and the
-//  first time the question whether to download the trainer (ui_ai_padawanTrainMode: train, stop, stopping, ask, asknv).
-//  NETWORKS opens the second menu of this file, ai_padawan_networks: the networks made, which one plays (USE),
-//  DELETE and PRUNE (src/client/cl_ai_padawan_nets.cpp).
+//  ai_padawan_players. The base network's TRAIN, PRACTICE and NETWORKS are in the tab's Training part
+//  (ai_padawan_tab.menu, ai_padawan_training). NETWORKS opens the second menu of this file, ai_padawan_networks:
+//  the networks made, which one plays (USE), DELETE and PRUNE (src/client/cl_ai_padawan_nets.cpp).
 //
 //----------------------------------------------------------------------------------------------
 {
@@ -64,7 +60,7 @@
 		{
 			name			screenTitle
 			dialogPart		title
-			text			"Players Seen"
+			text			"AI Padawans"
 			style			WINDOW_STYLE_SHADER
 			background		"gfx/menus/menu_blendbox"
 			rect			10 5 500 20
@@ -78,20 +74,140 @@
 			decoration
 		}
 
-		// what they learn from
+		// the tab strip: the three parts of the AI Padawans' tab (ai_padawan_tab.menu, ai_padawan_players.menu)
+
 		itemDef
 		{
-			name			about
-			dialogPart		text
-			text			"AI Padawans learn from your own play and from the players of games you host. A name seen again may be someone else: you say."
-			rect			20 30 480 34
-			font			2
+			name			tab_tabButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			20 30 156 24
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			tab_tab
+			dialogPart		button
+			text			"CUSTOM PADAWANS"
+			descText		"Your AI Padawans: each copies a player and has a network of its own."
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
 			textscale		0.55
-			textalign		ITEM_ALIGN_LEFT
-			textalignx		0
-			textaligny		0
-			forecolor		1 1 1 0.75
-			autowrapped
+			rect			20 30 156 24
+			textalignx		78
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav" ;
+				open		ai_padawan_tab ;
+				close		ai_padawan_players
+			}
+
+			mouseEnter
+			{
+				show		tab_tabButton
+			}
+
+			mouseExit
+			{
+				hide		tab_tabButton
+			}
+		}
+
+		itemDef
+		{
+			name			tab_trainingButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			182 30 156 24
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			tab_training
+			dialogPart		button
+			text			"TRAINING"
+			descText		"What your AI Padawans learn from: the recordings, and when they train."
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		0.55
+			rect			182 30 156 24
+			textalignx		78
+			textaligny		4
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav" ;
+				open		ai_padawan_training ;
+				close		ai_padawan_players
+			}
+
+			mouseEnter
+			{
+				show		tab_trainingButton
+			}
+
+			mouseExit
+			{
+				hide		tab_trainingButton
+			}
+		}
+
+		itemDef
+		{
+			name			tab_players_well
+			dialogPart		well
+			style			WINDOW_STYLE_FILLED
+			rect			344 30 156 24
+			backcolor		.2 .25 .55 .55
+			border			1
+			bordersize		1
+			bordercolor		.65 .65 1 .8
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			tab_players
+			dialogPart		text
+			text			"PLAYERS SEEN"
+			rect			344 30 156 24
+			font			3
+			textscale		0.55
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		78
+			textaligny		4
+			forecolor		1 .85 .45 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			tab_players_line
+			style			WINDOW_STYLE_FILLED
+			rect			352 51 140 2
+			backcolor		1 .85 .45 1
 			visible			1
 			decoration
 		}
@@ -111,426 +227,6 @@
 			autowrapped
 			visible			1
 			decoration
-		}
-
-		// how much there is to learn from, and the network that learned
-		itemDef
-		{
-			name			sizes
-			dialogPart		text
-			cvar			"ui_ai_padawanSizes"
-			rect			20 96 480 34
-			font			2
-			textscale		0.55
-			textalign		ITEM_ALIGN_LEFT
-			textalignx		0
-			textaligny		0
-			forecolor		1 1 1 0.75
-			autowrapped
-			visible			1
-			decoration
-		}
-
-		// training a new network from all of this (src/client/cl_ai_padawan_train.cpp): how far it is, and its buttons
-		itemDef
-		{
-			name			trainLine
-			dialogPart		text
-			cvar			"ui_ai_padawanTrain"
-			rect			20 130 480 34
-			font			2
-			textscale		0.55
-			textalign		ITEM_ALIGN_LEFT
-			textalignx		0
-			textaligny		0
-			forecolor		1 1 1 1
-			autowrapped
-			visible			1
-			decoration
-		}
-
-		itemDef
-		{
-			name			trainButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			20 164 140 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			trainText
-			dialogPart		button
-			text			"TRAIN"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			20 164 140 28
-			textalignx		70
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "train" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train"
-			}
-
-			mouseEnter
-			{
-				show		trainButton
-			}
-
-			mouseExit
-			{
-				hide		trainButton
-			}
-		}
-
-		itemDef
-		{
-			name			practiceButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			166 164 160 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			practiceText
-			dialogPart		button
-			text			"PRACTICE"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			166 164 160 28
-			textalignx		80
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "train" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train practice"
-			}
-
-			mouseEnter
-			{
-				show		practiceButton
-			}
-
-			mouseExit
-			{
-				hide		practiceButton
-			}
-		}
-
-		itemDef
-		{
-			name			networksButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			340 164 160 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			networksText
-			dialogPart		button
-			text			"NETWORKS"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			340 164 160 28
-			textalignx		80
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "train" ; "stop" ; "stopping" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				open		ai_padawan_networks
-			}
-
-			mouseEnter
-			{
-				show		networksButton
-			}
-
-			mouseExit
-			{
-				hide		networksButton
-			}
-		}
-
-		itemDef
-		{
-			name			stopButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			20 164 140 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			stopText
-			dialogPart		button
-			text			"STOP"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			20 164 140 28
-			textalignx		70
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "stop" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train stop"
-			}
-
-			mouseEnter
-			{
-				show		stopButton
-			}
-
-			mouseExit
-			{
-				hide		stopButton
-			}
-		}
-
-		itemDef
-		{
-			name			downloadButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			20 164 140 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			downloadText
-			dialogPart		button
-			text			"DOWNLOAD"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			20 164 140 28
-			textalignx		70
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "ask" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train cpu"
-			}
-
-			mouseEnter
-			{
-				show		downloadButton
-			}
-
-			mouseExit
-			{
-				hide		downloadButton
-			}
-		}
-
-		itemDef
-		{
-			name			processorButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			20 164 140 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			processorText
-			dialogPart		button
-			text			"PROCESSOR"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			20 164 140 28
-			textalignx		70
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "asknv" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train cpu"
-			}
-
-			mouseEnter
-			{
-				show		processorButton
-			}
-
-			mouseExit
-			{
-				hide		processorButton
-			}
-		}
-
-		itemDef
-		{
-			name			nvidiaButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			166 164 160 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			nvidiaText
-			dialogPart		button
-			text			"NVIDIA CARD"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			166 164 160 28
-			textalignx		80
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "asknv" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train cuda"
-			}
-
-			mouseEnter
-			{
-				show		nvidiaButton
-			}
-
-			mouseExit
-			{
-				hide		nvidiaButton
-			}
-		}
-
-		itemDef
-		{
-			name			cancelButton
-			dialogPart		buttonback
-			group			none
-			style			WINDOW_STYLE_SHADER
-			rect			360 164 140 28
-			background		"gfx/menus/menu_buttonback"
-			forecolor		1 1 1 1
-			decoration
-			visible			0
-		}
-
-		itemDef
-		{
-			name			cancelText
-			dialogPart		button
-			text			"CANCEL"
-			type			ITEM_TYPE_BUTTON
-			style			WINDOW_STYLE_FILLED
-			font			3
-			textscale		0.6
-			rect			360 164 140 28
-			textalignx		70
-			textaligny		4
-			textalign		ITEM_ALIGN_CENTER
-			forecolor		0.65 0.65 1 1
-			visible			1
-			cvarTest		"ui_ai_padawanTrainMode"
-			showCvar		{ "ask" ; "asknv" }
-
-			action
-			{
-				play		"sound/interface/button1.wav"
-				exec		"ai_padawan_train cancel"
-			}
-
-			mouseEnter
-			{
-				show		cancelButton
-			}
-
-			mouseExit
-			{
-				hide		cancelButton
-			}
 		}
 
 		// the question
@@ -1059,7 +755,7 @@
 		{
 			name			listEmpty
 			dialogPart		text
-			text			"No network yet: TRAIN in Players Seen makes one."
+			text			"No network yet: TRAIN in the Training part makes one."
 			rect			24 54 470 16
 			font			2
 			textscale		0.55

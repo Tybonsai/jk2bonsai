@@ -1022,6 +1022,7 @@ extern	vmCvar_t	g_useWhileThrowing;
 extern	vmCvar_t	g_forceRegenTime;
 extern	vmCvar_t	g_spawnInvulnerability;
 extern	vmCvar_t	g_forcePowerDisable;
+extern	vmCvar_t	g_forcePowerFixed;
 extern	vmCvar_t	g_weaponDisable;
 
 extern	vmCvar_t	g_allowDuelSuicide;

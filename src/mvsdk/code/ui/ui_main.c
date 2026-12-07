@@ -1388,7 +1388,12 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	UI_ParseMenu("ui/jk2mv/edit_name.menu");			// the name editor (ui_nameedit.c)
 	UI_ParseMenu("ui/jk2mv/profiles.menu");				// asks before a profile or the custom character is forgotten (ui_profiles.c)
 	UI_ParseMenu("ui/jk2mv/sabercolor.menu");			// the lightsaber's colour (ui_colour.c)
+	UI_ParseMenu("ui/jk2mv/forcerules.menu");			// Force Rules, from Host Game (UI_ForceRulesScript)
 	UI_ParseMenu("ui/jk2mv/ai_padawans.menu");				// the player's AI Padawans (ui_ai_padawans.c)
+	UI_ParseMenu("ui/jk2mv/ai_padawan_tab.menu");			// the AI Padawans' tab: Custom Padawans and Training
+	UI_ParseMenu("ui/jk2mv/ai_padawan_add.menu");			// ... and ADD's pop-up: who a new one copies, its looks
+	UI_ParseMenu("ui/jk2mv/ai_padawan_page.menu");			// ... and a padawan's page
+	UI_ParseMenu("ui/jk2mv/ai_padawan_options.menu");		// ... and the options of its runs (TRAIN, PRACTICE)
 	UI_ParseMenu("ui/jk2mv/ai_padawan_players.menu");		// the players they learn from (src/client/cl_ai_padawan_players.cpp)
 	if ( theme && UI_FileExists( "ui/mvtheme/dialog.menu" ) ) {
 		UI_ParseMenu("ui/mvtheme/dialog.menu");			// the theme's look for them: menu dialogStyle
@@ -1687,7 +1692,17 @@ static void UI_DrawForceSide(rectDef_t *rect, float scale, vec4_t color, int tex
 	info[0] = '\0';
 	trap_GetConfigString(CS_SERVERINFO, info, sizeof(info));
 
-	if (atoi( Info_ValueForKey( info, "g_forceBasedTeams" ) ))
+	UI_ForceFixedOther();	//(the line naming the fixed dark-side powers, which the light side's page has no rows for)
+
+	if (UI_AnyForceFixed())
+	{	//the server fixes some powers (Force Rules): everyone is on the light side
+		uiForceSide = FORCE_LIGHTSIDE;
+		val = FORCE_LIGHTSIDE;
+		color[0] = 0.2f;
+		color[1] = 0.2f;
+		color[2] = 0.2f;
+	}
+	else if (atoi( Info_ValueForKey( info, "g_forceBasedTeams" ) ))
 	{
 		switch((int)(trap_Cvar_VariableValue("ui_myteam")))
 		{
@@ -3386,6 +3401,9 @@ static void UI_OwnerDraw(float x, float y, float w, float h, float text_x, float
 	case UI_NAMEEDIT:
 		UI_NameEdit_Draw( x, y, w, h );
 		break;
+	case UI_AIP_PORTRAIT:
+		UI_AIPadawans_DrawPortrait( (int)special, x, y, w, h );
+		break;
 	case UI_JEDI_NONJEDI:
       UI_DrawJediNonJedi(&rect, scale, color, textStyle, uiJediNonJedi, 0, 1, iMenuFont);
       break;
@@ -5055,6 +5073,93 @@ void UI_GetVideoSetup ( void )
 	trap_Cvar_Set("ui_r_aspectratio", UI_Cvar_VariableString("r_aspectratio"));
 }
 
+/*
+Force Rules (ui/jk2mv/forcerules.menu), opened from Host Game: a choice a power, ui_forceRule0 to 17 in
+the order of forcePowers_t (-1 off, 0 each player's own choice, 1 to 3 the level every player has), and
+Sabers Only, ui_forceRulesSaberOnly. Under them the server's settings: g_forcePowerDisable (a bit a power
+off), g_forcePowerFixed (a digit a power, bg_misc.c BG_ForcePowerFixed) and g_weaponDisable
+(g_duelWeaponDisable in a duel; BEGIN's weaponDisable script makes it every weapon but the saber).
+"get" reads the settings into the choices, "set" writes them back, "reset" makes every power each
+player's own choice again. With ui_forceRulesFor "practice" (the AI Padawans' practice options' SET,
+ui_ai_padawans.c) they are the practice's own instead: cl_ai_padawanPracticeForceDisable,
+cl_ai_padawanPracticeForceFixed and cl_ai_padawanPracticeSaberOnly (the engine's client/cl_ai_padawan_train.cpp
+passes them to the practice games); "set" makes them Host Game's again for the next time.
+*/
+static void UI_ForceRulesScript(const char **args)
+{
+	const char	*arg = "get";
+	const char	*weapons = ( ui_netGameType.integer == GT_TOURNAMENT ) ? "g_duelWeaponDisable" : "g_weaponDisable";
+	const char	*disableCvar = "g_forcePowerDisable", *fixedCvar = "g_forcePowerFixed";
+	char		buf[64];
+	char		fixed[NUM_FORCE_POWERS + 1];
+	int			i;
+
+	trap_Cvar_VariableStringBuffer( "ui_forceRulesFor", buf, sizeof( buf ) );
+	if ( !Q_stricmp( buf, "practice" ) )
+	{
+		weapons = "cl_ai_padawanPracticeSaberOnly";
+		disableCvar = "cl_ai_padawanPracticeForceDisable";
+		fixedCvar = "cl_ai_padawanPracticeForceFixed";
+	}
+	String_Parse( args, &arg );
+	if ( !Q_stricmp( arg, "get" ) )
+	{
+		int	disabled;
+
+		trap_Cvar_VariableStringBuffer( disableCvar, buf, sizeof( buf ) );
+		disabled = atoi( buf );
+		trap_Cvar_VariableStringBuffer( fixedCvar, buf, sizeof( buf ) );
+		for ( i = 0; i < NUM_FORCE_POWERS; i++ )
+		{
+			trap_Cvar_Set( va( "ui_forceRule%i", i ), ( disabled & ( 1 << i ) ) ? "-1" : va( "%i", BG_ForcePowerFixed( buf, 0, i ) ) );
+		}
+		trap_Cvar_Set( "ui_forceRulesSaberOnly", trap_Cvar_VariableValue( weapons ) ? "1" : "0" );
+	}
+	else if ( !Q_stricmp( arg, "reset" ) )
+	{
+		for ( i = 0; i < NUM_FORCE_POWERS; i++ )
+		{
+			trap_Cvar_Set( va( "ui_forceRule%i", i ), "0" );
+		}
+	}
+	else
+	{
+		int			disabled = 0;
+		qboolean	any = qfalse;
+
+		for ( i = 0; i < NUM_FORCE_POWERS; i++ )
+		{
+			int	rule = (int)trap_Cvar_VariableValue( va( "ui_forceRule%i", i ) );
+
+			fixed[i] = '0';
+			if ( rule < 0 )
+			{
+				disabled |= ( 1 << i );
+			}
+			else if ( rule >= FORCE_LEVEL_1 && rule <= FORCE_LEVEL_3 )
+			{
+				fixed[i] = (char)( '0' + rule );
+				any = qtrue;
+			}
+		}
+		fixed[NUM_FORCE_POWERS] = 0;
+		trap_Cvar_Set( disableCvar, va( "%i", disabled ) );
+		trap_Cvar_Set( fixedCvar, any ? fixed : "0" );
+		if ( trap_Cvar_VariableValue( "ui_forceRulesSaberOnly" ) )
+		{
+			if ( !trap_Cvar_VariableValue( weapons ) )
+			{
+				trap_Cvar_Set( weapons, "1" );
+			}
+		}
+		else
+		{
+			trap_Cvar_Set( weapons, "0" );
+		}
+		trap_Cvar_Set( "ui_forceRulesFor", "" );
+	}
+}
+
 static void UI_RunMenuScript(const char **args)
 {
 	const char *name, *name2;
@@ -5360,6 +5465,10 @@ static void UI_RunMenuScript(const char **args)
 		else if (Q_stricmp(name, "saberColor") == 0)
 		{
 			UI_SaberColorScript( args );
+		}
+		else if (Q_stricmp(name, "forceRules") == 0)
+		{
+			UI_ForceRulesScript( args );
 		}
 		else if (Q_stricmp(name, "saberGlow") == 0)
 		{	// one Saber Glow setting for what were two that fight each other: JK2MV's dynamic glow

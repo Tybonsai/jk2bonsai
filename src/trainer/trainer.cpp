@@ -5,7 +5,18 @@ keeps going when the game quits.
 
   jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>] [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>]
                              [--python <python.exe>] [--manifest <runtime.txt>] [--data <folder>] [--trainer <folder>]
-                             [--get-only] [--no-icon]
+                             [--get-only] [--no-icon] [--padawan <id>] [--person <player>] [--args "<train.py options>"]
+                             [--queued]
+
+A Custom Padawan's own run (--padawan, its id): its network is named after it (pad_<id>_<date>_<time>),
+the status says whose it is, a copy run carries on from --from and learns most from --person; --args
+passes the run's options (maps, stock bots, training partners, patience) to train.py as they are.
+
+The queue (training/queue.txt): one run at a time. The game writes each run it asks for there, a line
+of the arguments above, and starts this program with --queued if it is not running; this program runs
+the queue's first, then the next, until it is empty (read again after each run, so a run asked for while
+one goes waits its turn, also with the game closed). The game's STOP ends the run going (the next one
+starts); the icon's Stop ends it and empties the queue.
 
 Two kinds of run (--kind): copy (TRAIN, 5 minutes by default) learns from the players' play; practice
 (PRACTICE, 60 minutes by default) has the network --from (a name in networks/) play games on servers
@@ -51,6 +62,7 @@ writing, done (out: the new network's file in networks/), nothing (nothing to le
 #define WIDEN( x )			WIDEN2( x )
 #define WM_TRAY				( WM_APP + 1 )
 #define WM_FINISHED			( WM_APP + 2 )
+#define WM_RUNDONE			( WM_APP + 3 )		// a run ended and another of the queue starts: its notice
 #define ID_STOP				101
 #define ID_OPEN				102
 #define TIMER_STATUS		1
@@ -59,9 +71,11 @@ writing, done (out: the new network's file in networks/), nothing (nothing to le
 static std::wstring			installDir, dataDir, trainerDir, pythonExe, manifestPath, gpu = L"cpu";
 static double				minutes;				// --minutes; 0: the kind's own
 static std::wstring			kind = L"copy", fromNet, gameBase;	// --basepath: the game's folder (its base folder); by default this one
+static std::wstring			padawan, person, trainArgs;	// --padawan, --person: a Custom Padawan's own run; --args: train.py's options
 static bool					getOnly;			// --get-only: the runtime, no training (tests)
 static bool					noIcon;				// --no-icon: no icon and no notice (tests)
 static std::atomic<bool>	cancelDownload( false );
+static std::atomic<bool>	stopAll( false );		// the icon's Stop: this run and the queue
 static HWND					window;
 static NOTIFYICONDATAW		tray;
 static UINT					taskbarCreated;		// Explorer started again: the icon is added again
@@ -204,6 +218,9 @@ static void Status( const char *state, const std::string &message, long long don
 
 	v["state"] = state;
 	v["kind"] = kind == L"practice" ? "practice" : "copy";
+	if ( !padawan.empty() ) {
+		v["padawan"] = Utf8( padawan );
+	}
 	v["message"] = message;
 	v["pid"] = std::to_string( GetCurrentProcessId() );
 	if ( total ) {
@@ -483,6 +500,78 @@ static std::wstring Quote( const std::wstring &s ) {
 	return L"\"" + s + L"\"";
 }
 
+// One of a run's arguments (on the command line, or a line of the queue): qtrue if it was one, i moved past its value.
+static bool RunArg( const std::wstring &a, const std::wstring &next, int &i ) {
+	std::wstring *to = a == L"--from" ? &fromNet : a == L"--padawan" ? &padawan : a == L"--person" ? &person
+		: a == L"--args" ? &trainArgs : NULL;
+
+	if ( next.empty() ) {
+		return false;
+	}
+	if ( to ) {
+		*to = next;
+	} else if ( a == L"--minutes" ) {
+		minutes = _wtof( next.c_str() ) > 0 ? _wtof( next.c_str() ) : minutes;
+	} else if ( a == L"--kind" ) {
+		kind = next == L"practice" ? L"practice" : L"copy";
+	} else {
+		return false;
+	}
+	i++;
+	return true;
+}
+
+// The queue (training/queue.txt): a run a line, in the arguments of a run (--kind, --minutes, --from, --padawan,
+// --person, --args "<train.py's options>"), written by the game. Takes the first as the next run; false if none.
+static bool NextQueued( void ) {
+	std::wstring	path = dataDir + L"\\training\\queue.txt";
+	std::string		text = ReadText( path ), first, rest;
+	size_t			at = 0;
+
+	while ( at < text.size() && first.empty() ) {
+		size_t nl = text.find( '\n', at );
+
+		first = text.substr( at, nl == std::string::npos ? std::string::npos : nl - at );
+		while ( !first.empty() && ( first.back() == '\r' || first.back() == ' ' ) ) {
+			first.pop_back();
+		}
+		at = nl == std::string::npos ? text.size() : nl + 1;
+	}
+	if ( first.empty() ) {
+		DeleteFileW( path.c_str() );
+		return false;
+	}
+	rest = text.substr( at );
+	if ( rest.find_first_not_of( " \r\n" ) == std::string::npos ) {
+		DeleteFileW( path.c_str() );
+	} else {
+		WriteText( path, rest );
+	}
+	kind = L"copy";
+	minutes = 0;
+	fromNet.clear();
+	padawan.clear();
+	person.clear();
+	trainArgs.clear();
+	cancelDownload = false;
+
+	int		argc;
+	LPWSTR	*argv = CommandLineToArgvW( ( L"queue " + Wide( first ) ).c_str(), &argc );
+
+	for ( int i = 1; argv && i < argc; i++ ) {
+		RunArg( argv[i], i + 1 < argc ? argv[i + 1] : L"", i );
+	}
+	if ( argv ) {
+		LocalFree( argv );
+	}
+	if ( minutes <= 0 ) {
+		minutes = kind == L"practice" ? 60 : 5;
+	}
+	return true;
+}
+
+// Runs one run (the settings of the run: kind, minutes, fromNet, padawan, person, trainArgs); its end said in
+// endTitle and endText.
 static void Work( void ) {
 	std::string							why;
 	std::wstring						training = dataDir + L"\\training", log = training + L"\\train.log";
@@ -501,21 +590,18 @@ static void Work( void ) {
 		Status( cancelDownload ? "stopped" : "failed", why );
 		endTitle = L"AI Padawans: training did not start";
 		endText = Wide( why );
-		PostMessageW( window, WM_FINISHED, 0, 0 );
 		return;
 	}
 	if ( getOnly ) {
 		Status( "ready", "" );
 		endTitle = L"AI Padawans: the trainer is ready";
 		endText = L"It was downloaded.";
-		PostMessageW( window, WM_FINISHED, 0, 0 );
 		return;
 	}
 	if ( cancelDownload ) {
 		Status( "stopped", "" );
 		endTitle = L"AI Padawans: training stopped";
 		endText = L"It was stopped before it began.";
-		PostMessageW( window, WM_FINISHED, 0, 0 );
 		return;
 	}
 	Status( "starting", "" );
@@ -523,6 +609,18 @@ static void Work( void ) {
 		+ L" --out-dir " + Quote( dataDir + L"\\networks" ) + L" --status " + Quote( training + L"\\status.txt" )
 		+ L" --stop-file " + Quote( training + L"\\stop" ) + L" --pause-file " + Quote( training + L"\\pause" )
 		+ L" --minutes " + std::to_wstring( minutes ) + L" --kind " + kind;
+	if ( !padawan.empty() ) {
+		cmd += L" --padawan " + Quote( padawan );		// a Custom Padawan's own run: its file is named after it
+	}
+	if ( !person.empty() && kind != L"practice" ) {
+		cmd += L" --person " + Quote( person );
+	}
+	if ( !fromNet.empty() && kind != L"practice" ) {
+		cmd += L" --from " + Quote( fromNet );			// (copy: carry on from the padawan's own network)
+	}
+	if ( !trainArgs.empty() ) {
+		cmd += L" " + trainArgs;						// the run's options (maps, bots, partners, ...), as train.py takes them
+	}
 	if ( kind == L"practice" ) {
 		// the practice servers: this program's engine, with the game's own folder for the maps
 		cmd += L" --engine " + Quote( installDir + L"\\jk2bonsai.exe" ) + L" --basepath "
@@ -547,7 +645,6 @@ static void Work( void ) {
 		Status( "failed", why );
 		endTitle = L"AI Padawans: training failed";
 		endText = Wide( why );
-		PostMessageW( window, WM_FINISHED, 0, 0 );
 		return;
 	}
 	// in a job that ends when this program does: train.py, and the practice servers it starts (which would
@@ -569,6 +666,12 @@ static void Work( void ) {
 
 	st = ReadStatus();
 	if ( code == 0 && st["state"] == "done" ) {
+		// training/finished.txt: "<padawan or -> <network file>" a line, each run's new network, which the game
+		// takes up (and empties) whenever it reads it: the status is the next run's a moment later
+		std::wstring	finished = training + L"\\finished.txt";
+		std::string		line = ( padawan.empty() ? std::string( "-" ) : Utf8( padawan ) ) + " " + st["out"] + "\n";
+
+		WriteText( finished, ReadText( finished ) + line );
 		endTitle = kind == L"practice" ? L"AI Padawans: practice is over, a new network is ready" : L"AI Padawans: a new network is ready";
 		endText = L"Your AI Padawans play with it from the next map (" + Wide( st["out"] ) + L").";
 	} else if ( code == 2 ) {
@@ -585,7 +688,6 @@ static void Work( void ) {
 		endTitle = kind == L"practice" ? L"AI Padawans: practice failed" : L"AI Padawans: training failed";
 		endText = Wide( st["message"] ) + L" (ai_padawan\\training\\train.log)";
 	}
-	PostMessageW( window, WM_FINISHED, 0, 0 );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -661,10 +763,24 @@ static LRESULT CALLBACK WndProc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp ) {
 	case WM_COMMAND:
 		if ( LOWORD( wp ) == ID_STOP ) {
 			cancelDownload = true;
+			stopAll = true;
+			DeleteFileW( ( dataDir + L"\\training\\queue.txt" ).c_str() );	// (the runs waiting too)
 			WriteText( dataDir + L"\\training\\stop", "stop\n" );
 			SetTip( L"jk2bonsai: stopping training (the network in use stays)" );
 		} else if ( LOWORD( wp ) == ID_OPEN ) {
 			ShellExecuteW( NULL, L"open", dataDir.c_str(), NULL, NULL, SW_SHOWNORMAL );
+		}
+		return 0;
+	case WM_RUNDONE:
+		if ( std::pair<std::wstring, std::wstring> *said = (std::pair<std::wstring, std::wstring> *)lp ) {
+			if ( !noIcon ) {
+				tray.uFlags = NIF_INFO;
+				tray.dwInfoFlags = NIIF_INFO;
+				wcsncpy_s( tray.szInfoTitle, said->first.c_str(), _TRUNCATE );
+				wcsncpy_s( tray.szInfo, said->second.c_str(), _TRUNCATE );
+				Shell_NotifyIconW( NIM_MODIFY, &tray );
+			}
+			delete said;
 		}
 		return 0;
 	case WM_FINISHED:
@@ -708,6 +824,7 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	MSG			msg;
 	HANDLE		once;
 	bool		train = false;
+	bool		queuedFirst = false;		// --queued: the first run is the queue's first (the game asks for every run so)
 
 	_set_invalid_parameter_handler( InvalidParameter );
 	GetModuleFileNameW( NULL, exe, MAX_PATH );
@@ -718,22 +835,17 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	for ( int i = 1; i < argc; i++ ) {
 		std::wstring a = argv[i], next = i + 1 < argc ? argv[i + 1] : L"";
 
-		if ( a == L"train" ) {
+		if ( RunArg( a, next, i ) ) {
+			continue;
+		} else if ( a == L"train" ) {
 			train = true;
+		} else if ( a == L"--queued" ) {
+			queuedFirst = true;
 		} else if ( a == L"--gpu" && !next.empty() ) {
 			gpu = next == L"cuda" ? L"cuda" : L"cpu";
 			i++;
-		} else if ( a == L"--minutes" && !next.empty() ) {
-			minutes = _wtof( next.c_str() ) > 0 ? _wtof( next.c_str() ) : minutes;
-			i++;
-		} else if ( a == L"--kind" && !next.empty() ) {
-			kind = next == L"practice" ? L"practice" : L"copy";
-			i++;
 		} else if ( a == L"--basepath" && !next.empty() ) {
 			gameBase = next;
-			i++;
-		} else if ( a == L"--from" && !next.empty() ) {
-			fromNet = next;
 			i++;
 		} else if ( a == L"--python" && !next.empty() ) {
 			pythonExe = next;
@@ -793,15 +905,25 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	}
 	SetTimer( window, TIMER_STATUS, 1000, NULL );
 
-	std::thread worker( [] {
-		try {
-			Work();
-		} catch ( const std::exception &e ) {	// said as a failure, not a crash with nothing said
-			Status( "failed", std::string( "the trainer helper went wrong: " ) + e.what() );
-			endTitle = L"AI Padawans: training went wrong";
-			endText = Wide( e.what() );
-			PostMessageW( window, WM_FINISHED, 0, 0 );
+	// one run after another: the one asked for, then each of the queue's (training/queue.txt), the queue read
+	// again after each run, so a run asked for while one goes is the next
+	std::thread worker( [queuedFirst] {
+		bool more = !queuedFirst || NextQueued();
+
+		while ( more ) {
+			try {
+				Work();
+			} catch ( const std::exception &e ) {	// said as a failure, not a crash with nothing said
+				Status( "failed", std::string( "the trainer helper went wrong: " ) + e.what() );
+				endTitle = L"AI Padawans: training went wrong";
+				endText = Wide( e.what() );
+			}
+			more = !getOnly && !stopAll && NextQueued();
+			if ( more ) {								// this run's notice now; the next one starts
+				PostMessageW( window, WM_RUNDONE, 0, (LPARAM)new std::pair<std::wstring, std::wstring>( endTitle, endText ) );
+			}
 		}
+		PostMessageW( window, WM_FINISHED, 0, 0 );
 	} );
 	while ( GetMessageW( &msg, NULL, 0, 0 ) > 0 ) {
 		TranslateMessage( &msg );

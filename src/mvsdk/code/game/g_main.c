@@ -56,6 +56,7 @@ vmCvar_t	g_useWhileThrowing;
 vmCvar_t	g_forceRegenTime;
 vmCvar_t	g_spawnInvulnerability;
 vmCvar_t	g_forcePowerDisable;
+vmCvar_t	g_forcePowerFixed;
 vmCvar_t	g_weaponDisable;
 vmCvar_t	g_duelWeaponDisable;
 vmCvar_t	g_allowDuelSuicide;
@@ -203,6 +204,8 @@ static cvarTable_t		gameCvarTable[] = {
 	{ &g_spawnInvulnerability, "g_spawnInvulnerability", "3000", CVAR_ARCHIVE, 0, qtrue  },
 
 	{ &g_forcePowerDisable, "g_forcePowerDisable", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH, 0, qtrue  },
+	// force levels every player has, a digit a power (bg_misc.c BG_ForcePowerFixed): Force Rules in Host Game
+	{ &g_forcePowerFixed, "g_forcePowerFixed", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH, 0, qtrue  },
 	{ &g_weaponDisable, "g_weaponDisable", "0", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH, 0, qtrue  },
 	{ &g_duelWeaponDisable, "g_duelWeaponDisable", "1", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_LATCH, 0, qtrue  },
 

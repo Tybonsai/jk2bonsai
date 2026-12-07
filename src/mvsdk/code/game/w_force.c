@@ -152,6 +152,7 @@ void WP_InitForcePowers( gentity_t *ent )
 	char readBuf[256];
 	int lastFPKnown = -1;
 	qboolean didEvent = qfalse;
+	qboolean fixedRules;
 
 	if (!maxRank)
 	{ //if server has no max rank, default to max (50)
@@ -288,10 +289,41 @@ void WP_InitForcePowers( gentity_t *ent )
 		}
 	}
 
+	// Force Rules (g_forcePowerFixed, bg_misc.c BG_ForcePowerFixed): a fixed power costs the player
+	// nothing, so their own levels of the fixed powers are left out before their points are counted (the
+	// fixed levels are given below), and every player is on the light side
+	fixedRules = (qboolean)( g_gametype.integer != GT_HOLOCRON && g_gametype.integer != GT_JEDIMASTER
+		&& BG_AnyForcePowerFixed( g_forcePowerFixed.string, g_forcePowerDisable.integer ) );
+	if ( fixedRules )
+	{
+		int dashes = 0, power = 0;
+
+		for ( i = 0; forcePowers[i] && forcePowers[i] != '\n'; i++ )
+		{
+			if ( dashes < 2 )
+			{	// the rank and the side
+				if ( forcePowers[i] == '-' )
+				{
+					dashes++;
+				}
+				continue;
+			}
+			if ( power < NUM_FORCE_POWERS && BG_ForcePowerFixed( g_forcePowerFixed.string, g_forcePowerDisable.integer, power ) )
+			{
+				forcePowers[i] = '0';
+			}
+			power++;
+		}
+	}
+
 	//rww - parse through the string manually and eat out all the appropriate data
 	i = 0;
 
-	if (g_forceBasedTeams.integer)
+	if (fixedRules)
+	{
+		warnClient = !(BG_LegalizedForcePowers(forcePowers, maxRank, HasSetSaberOnly(), FORCE_LIGHTSIDE, g_gametype.integer, g_forcePowerDisable.integer));
+	}
+	else if (g_forceBasedTeams.integer)
 	{
 		if (ent->client->sess.sessionTeam == TEAM_RED)
 		{
@@ -355,6 +387,20 @@ void WP_InitForcePowers( gentity_t *ent )
 		i_r++;
 	}
 	//THE POWERS
+
+	if ( fixedRules )
+	{	// the server's fixed levels, whatever the player chose
+		for ( i_r = 0; i_r < NUM_FORCE_POWERS; i_r++ )
+		{
+			int level = BG_ForcePowerFixed( g_forcePowerFixed.string, g_forcePowerDisable.integer, i_r );
+
+			if ( level )
+			{
+				ent->client->ps.fd.forcePowerLevel[i_r] = level;
+				ent->client->ps.fd.forcePowersKnown |= (1 << i_r);
+			}
+		}
+	}
 
 	if (HasSetSaberOnly())
 	{

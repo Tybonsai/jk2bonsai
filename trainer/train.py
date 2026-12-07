@@ -219,6 +219,14 @@ class A1(nn.Module):
         return net
 
 
+def network_path(data, name):
+    """A network given by name (in the folder's networks/, with or without .jkpn) or as a file; None if there is none."""
+    for p in (Path(name), Path(data or ".") / "networks" / name, Path(data or ".") / "networks" / f"{name}.jkpn"):
+        if p.is_file():
+            return str(p)
+    return None
+
+
 def stretches(rows, spec):
     """A player's unbroken stretches of play (a gap is a death's wait, a spectator's time, another level)."""
     breaks = np.nonzero(np.diff(rows["time"]) > spec.step * 2)[0] + 1
@@ -326,21 +334,39 @@ def main():
     ap.add_argument("--minutes", type=float, help="how long to train at most (copy: 5, practice: 60)")
     ap.add_argument("--kind", choices=("copy", "practice"), default="copy",
                     help="copy: learn from the players' play (the default); practice: learn from rewards in games (practice.py)")
+    cu = ap.add_argument_group("a Custom Padawan's own network (the game's padawan page)")
+    cu.add_argument("--padawan", help="the run is for this Custom Padawan (its id): the file is named pad_<id>_<date>_<time>.jkpn "
+                    "and the status says whose it is")
+    cu.add_argument("--person", help="copy: the player the padawan copies (a Players Seen id): their play is learned from more")
+    cu.add_argument("--person-only", action="store_true", help="copy: learn from --person's play alone (none recorded: "
+                    "from everyone's)")
+    cu.add_argument("--person-weight", type=float, default=4.0,
+                    help="how much more the person's play is learned from than another's (1: everyone equally)")
     pr = ap.add_argument_group("practice (--kind practice, practice.py)")
     pr.add_argument("--engine", help="the game's program (jk2bonsai.exe), which runs the practice games")
     pr.add_argument("--basepath", help="the game's folder (its base folder has the maps)")
-    pr.add_argument("--from", dest="from_net", help="the network to practise (a name in networks/ or a file; default the newest)")
-    pr.add_argument("--maps", help="the maps to practise on, by commas (default ffa_bespin)")
+    pr.add_argument("--from", dest="from_net", help="the network to practise (a name in networks/ or a file; default the newest); "
+                    "copy: the network to carry on from (a Custom Padawan's own), else a new one")
+    pr.add_argument("--maps", help="the maps to practise on, by commas, or *played (the maps of --person's recorded play) or "
+                    "*ffa (every free-for-all map): those two only with bot routes (default ffa_bespin)")
     pr.add_argument("--servers", type=int, default=0, help="games at once (default: by the processor's cores, at most 6)")
     pr.add_argument("--game-minutes", type=float, default=2.0, help="minutes of each game")
     pr.add_argument("--learners", type=int, default=3, help="AI Padawans of the network being learned in each game")
     pr.add_argument("--stock", type=int, default=2, help="stock bots in each game")
     pr.add_argument("--skill", type=int, help="the stock bots' skill to start at (1 to 5; default 2, or the skill a network "
                     "practised already was kept at)")
+    pr.add_argument("--skill-fixed", action="store_true", help="the stock bots stay at the skill they start at")
     pr.add_argument("--promote", type=float, default=0.3, help="kills less deaths a minute that raise the stock bots' skill")
     pr.add_argument("--league-every", type=int, default=10, help="rounds between the older versions kept to play against")
     pr.add_argument("--others", type=int, default=1, help="1: the player's other networks (networks/, not those no better "
-                    "than guessing) are opponents too; 0: only its own older versions")
+                    "than guessing, not Custom Padawans') are opponents too")
+    pr.add_argument("--vs-padawans", type=int, default=1, help="1: the player's other Custom Padawans (the newest network of "
+                    "each) are opponents too")
+    pr.add_argument("--older", type=int, default=1, help="1: its older selves are opponents too (its own earlier networks, "
+                    "the copies kept every --league-every rounds)")
+    pr.add_argument("--force-disable", type=int, default=0, help="the practice games' g_forcePowerDisable (a bit a power off)")
+    pr.add_argument("--force-fixed", default="0", help="their g_forcePowerFixed (a digit a power: the level every player has)")
+    pr.add_argument("--saber-only", type=int, default=0, help="1: sabers only (g_weaponDisable every weapon but the saber)")
     pr.add_argument("--lr", type=float, default=1e-4)
     pr.add_argument("--epochs", type=int, default=3)
     pr.add_argument("--clip", type=float, default=0.2)
@@ -362,9 +388,12 @@ def main():
     if args.minutes is None:
         args.minutes = 60.0 if args.kind == "practice" else 5.0
     if not args.out:
-        args.out = str(Path(args.out_dir) / time.strftime(("practice" if args.kind == "practice" else "padawan") + "_%Y%m%d_%H%M%S.jkpn"))
+        prefix = f"pad_{args.padawan}" if args.padawan else "practice" if args.kind == "practice" else "padawan"
+        args.out = str(Path(args.out_dir) / time.strftime(prefix + "_%Y%m%d_%H%M%S.jkpn"))
     status = Status(args.status, args.minutes)
     status.v["kind"] = args.kind
+    if args.padawan:
+        status.v["padawan"] = args.padawan
     if args.stop_file:
         Path(args.stop_file).unlink(missing_ok=True)       # (one left by an earlier run)
     try:
@@ -430,7 +459,39 @@ def train(args, status):
     learn_who_t = torch.as_tensor(learn_who, dtype=torch.long, device=device)
 
     H, E, heads, G = (int(v) for v in args.size.split(","))
-    model = A1(spec, H, E, heads, G, styles, args.style_size).to(device)
+    start = network_path(args.data, args.from_net) if args.from_net else None
+    if start:
+        # carrying on from a network (a Custom Padawan's own): its weights, and its styles of the players it knew
+        # (a player new since gets a style of their own to learn)
+        old = A1.from_network(start, spec)
+        H, E, heads, G = old.H, old.E, old.heads, old.G
+        model = A1(spec, H, E, heads, G, styles, old.D or args.style_size)
+        mine = model.state_dict()
+        mine.update({k: v for k, v in old.state_dict().items() if k != "style.weight" and k in mine and mine[k].shape == v.shape})
+        model.load_state_dict(mine)
+        if model.D and old.D == model.D:
+            with torch.no_grad():
+                for i, s in enumerate(model.styles):
+                    if s in old.styles:
+                        model.style.weight[i] = old.style.weight[old.styles.index(s)]
+        print(f"carrying on from {Path(start).name}" + (f" (styles of {len(set(old.styles) & set(styles))} players known)" if styles else ""))
+        model = model.to(device)
+    else:
+        model = A1(spec, H, E, heads, G, styles, args.style_size).to(device)
+    if args.person and args.person in styles and args.person_only:
+        # its person's play alone
+        row = styles.index(args.person)
+        lengths = lengths * (np.array(learn_who) == row)
+        if lengths.sum() <= 0:
+            raise NothingToLearn(f"{args.person} has no stretch of play long enough to learn from alone yet")
+        print(f"  {args.person}'s play alone is learned from")
+    elif args.person and args.person in styles and args.person_weight != 1:
+        # its person's play is learned from more (each stretch is picked by its length times this)
+        row = styles.index(args.person)
+        lengths = lengths * np.where(np.array(learn_who) == row, args.person_weight, 1.0)
+        print(f"  {args.person}'s play is learned from {args.person_weight:g} times as much")
+    elif args.person:
+        print(f"  {args.person} has no play recorded yet: learning from everyone alike")
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=1e-4)
     print(f"the network: {sum(p.numel() for p in model.parameters()):,} weights")
 
@@ -576,7 +637,9 @@ def train(args, status):
     report = {"players": who, "steps": steps, "batches": step, "kept_batch": best_step if best is not None else step, "held_right": held_right, "always_most_common": base,
               "held_loss": held_loss, "file_agrees": worst, "device": device, "styles": styles,
               "held_right_no_style": plain_right, "held_loss_no_style": plain_loss, "held_loss_other_style": other_loss,
-              "held_loss_first": first}
+              "held_loss_first": first, "kind": "copy", "from": Path(start).stem if start else None,
+              "padawan": args.padawan, "person": args.person,
+              "person_weight": args.person_weight, "person_only": bool(args.person_only), "patience": args.patience}
     Path(args.out).with_suffix(".json").write_text(json.dumps(report, indent=1))
     if worst > 1e-3:
         sys.exit("the file does not give the trainer's answers")

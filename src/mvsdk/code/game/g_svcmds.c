@@ -380,6 +380,33 @@ void	Svcmd_ForceTeam_f( void ) {
 	SetTeam( &g_entities[cl - level.clients], str );
 }
 
+/*
+=================
+Svcmd_ForcePowers_f
+
+forcelevels: each player's force side and levels as the game gave them (a digit a power, in the order
+of forcePowers_t), after the server's rules (g_forcePowerDisable, g_forcePowerFixed: w_force.c
+WP_InitForcePowers). For a server's admin, and the tests of Force Rules.
+=================
+*/
+static void Svcmd_ForcePowers_f( void ) {
+	int		i, p;
+	char	levels[NUM_FORCE_POWERS + 1];
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		gclient_t *cl = &level.clients[i];
+
+		if ( cl->pers.connected != CON_CONNECTED ) {
+			continue;
+		}
+		for ( p = 0; p < NUM_FORCE_POWERS; p++ ) {
+			levels[p] = (char)( '0' + Com_Clampi( 0, 9, cl->ps.fd.forcePowerLevel[p] ) );
+		}
+		levels[NUM_FORCE_POWERS] = 0;
+		G_Printf( "forcelevels %i side %i levels %s %s\n", i, cl->ps.fd.forceSide, levels, cl->pers.netname );
+	}
+}
+
 char	*ConcatArgs( int start );
 
 /*
@@ -395,6 +422,11 @@ qboolean	ConsoleCommand( void ) {
 
 	if ( Q_stricmp (cmd, "entitylist") == 0 ) {
 		Svcmd_EntityList_f();
+		return qtrue;
+	}
+
+	if ( Q_stricmp (cmd, "forcelevels") == 0 ) {
+		Svcmd_ForcePowers_f();
 		return qtrue;
 	}
 

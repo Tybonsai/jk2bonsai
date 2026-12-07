@@ -351,6 +351,26 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiAIPadawanTabPopup" ) == 0 )
+	{ // the console command ai_padawan_tab (src/client/cl_main.cpp): the AI Padawans' tab; in game the engine opened the menus first
+		if ( Menus_FindByName( "ai_padawan_tab" ) )
+		{
+			trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+			Menus_ActivateByName( "ai_padawan_tab" );
+		}
+		return qtrue;
+	}
+
+	if ( Q_stricmp (cmd, "bonsaiAIPadawanTrainingPopup" ) == 0 )
+	{ // the console command ai_padawan_tab training (src/client/cl_main.cpp): the tab's Training part
+		if ( Menus_FindByName( "ai_padawan_training" ) )
+		{
+			trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+			Menus_ActivateByName( "ai_padawan_training" );
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "bonsaiPlayersPopup" ) == 0 )
 	{ // the console command ai_padawan_players (src/client/cl_ai_padawan_players.cpp); in game the engine opened the menus first
 		if ( Menus_FindByName( "ai_padawan_players" ) )

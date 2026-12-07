@@ -15,13 +15,36 @@ A run is of one of two kinds (status.txt's kind): TRAIN copies the players' play
 network in use play games against the stock bots, older versions of itself and its own blends, on
 servers without a window, and learn from how they went (docs/ai-padawan-practice.md).
 
-  ai_padawan_train              train now (asks first if the trainer was never downloaded)
-  ai_padawan_train practice     practise now (the same question first)
+A Custom Padawan (its line, ui_ai_padawan<n>, ui_mvsdk's ui_ai_padawans.c) has a network of its own,
+its "net" (networks/pad_<id>_<date>_<time>.jkpn): made when it is created, a copy of the base network
+(the newest TRAIN made for everyone, else the one in use, else the newest practised), then trained
+toward the player it copies ("who", a Players Seen id; "me" for this computer's player) and practised.
+Its earlier versions stay in networks/ as its history. Spawn sends its "net": each padawan in a game
+plays its own.
+
+One run goes at a time. Each run asked for is a line of training/queue.txt (the helper's arguments of
+a run); the helper is started with --queued when it is not running and runs the queue's runs one after
+the other, also with the game closed. Each run's new network is a line of training/finished.txt
+("<padawan or -> <file>"), which the game takes up when it reads it: a padawan's becomes its "net".
+ui_ai_padawanRun<n> says what the padawan of line n is doing: Idle, Waiting (2nd in line), Training 40%,
+Practising: round 12, skill 3; ui_ai_padawanRowBusy<n> 1 when not Idle (the list shows it in another
+colour); ui_ai_padawanRowName<n> its name and ui_ai_padawanRow<n> 1 (0: no padawan
+there), for the AI Padawans tab's list.
+
+  ai_padawan_train              train now, everyone's network (asks first if the trainer was never downloaded)
+  ai_padawan_train practice     practise now, the network in use (the same question first)
+  ai_padawan_train padawan <id> train|practice   a padawan's run (it waits its turn if one goes)
   ai_padawan_train cpu|cuda     the answer: download the trainer for the processor or an NVIDIA
-                                graphics card, then train (or practise, if that was asked)
-  ai_padawan_train cancel       no download
-  ai_padawan_train stop         stop: nothing is written, the network in use stays
+                                graphics card, then run what waits
+  ai_padawan_train cancel       no download (and nothing waits)
+  ai_padawan_train stop [<id>]  stop the run going (the next waiting one starts); with a padawan's
+                                id: its run, going or waiting
+  ai_padawan_train takeout <id> a padawan's waiting runs out of the queue
+  ai_padawan_train queue        what waits
   ai_padawan_train status       what training/status.txt says
+  ai_padawan_own <id>           a padawan's network and its history
+  ai_padawan_own <id> new [<network>]   a new network of its own: a copy of the base network (or of that one)
+  ai_padawan_own <id> use <network>     it plays that one from its next game (one of its history)
 
   cl_ai_padawanTrainAfterGame   1: a run starts when a game you played or hosted ends (on leaving
                                 it, or closing the game), if the trainer is there
@@ -35,8 +58,11 @@ servers without a window, and learn from how they went (docs/ai-padawan-practice
 */
 #include "client.h"
 
+#include <algorithm>
+#include <ctime>
 #include <map>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -45,6 +71,13 @@ servers without a window, and learn from how they went (docs/ai-padawan-practice
 #define TRAIN_STATUS	"training/status.txt"
 #define TRAIN_PAUSE		"training/pause"
 #define TRAIN_STOP		"training/stop"
+#define TRAIN_QUEUE		"training/queue.txt"
+#define TRAIN_FINISHED	"training/finished.txt"
+#define TRAIN_FINISHED_TAKEN "training/finished.taken"
+#define TRAIN_MAPS		"training/maps.txt"
+#define TRAIN_LAUNCH_MSEC 5000
+#define PAD_MAX			16				// (ui_ai_padawans.c's AI_PADAWAN_MAX and AI_PADAWAN_SIZE)
+#define PAD_LINE		1024
 #define TRAIN_READ_MSEC	500
 #define TRAIN_PAUSE_MSEC 10000
 #define TRAIN_SHOW_MSEC	5000
@@ -70,7 +103,13 @@ static struct {
 	std::string	announced;			// the network told about on the screen
 	int			shownAt;			// cls.realtime it was told; 0: nothing to tell
 	char		shown[128];
+	int			launched;			// cls.realtime the helper was last started
+	std::string	runPadawan;			// the padawan the run going is for ("" everyone's)
+	qboolean	gaveOwn;			// the padawans without a network of their own were given one (once a start)
+	int			pageNext;			// cls.realtime of the next look at the page's files (its network, history)
 } tr;
+
+static void Train_Set( const char *name, const char *value );
 
 // ---------------------------------------------------------------------------------------------
 
@@ -209,26 +248,76 @@ static float Train_Minutes( qboolean practice ) {
 	return cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f;
 }
 
-// starts the helper; it says how far it is in the status from then on. practice: a practice run, from
-// the network in use (the newest, when none is)
-static qboolean Train_Start( qboolean practice ) {
+// ---------------------------------------------------------------------------------------------
+// the queue (training/queue.txt): a run a line, in the helper's arguments of a run (src/trainer/trainer.cpp)
+
+static std::vector<std::string> Train_QueueLines( void ) {
+	std::vector<std::string>	lines;
+	void						*data;
+	int							len = FS_AIPadawanReadFile( TRAIN_QUEUE, &data );
+
+	if ( len > 0 && data ) {
+		std::string text( (const char *)data, len );
+
+		for ( size_t at = 0; at < text.size(); ) {
+			size_t		nl = text.find( '\n', at );
+			std::string	line = text.substr( at, nl == std::string::npos ? std::string::npos : nl - at );
+
+			at = nl == std::string::npos ? text.size() : nl + 1;
+			while ( !line.empty() && ( line.back() == '\r' || line.back() == ' ' ) ) {
+				line.pop_back();
+			}
+			if ( !line.empty() ) {
+				lines.push_back( line );
+			}
+		}
+	}
+	if ( data ) {
+		FS_FreeFile( data );
+	}
+	return lines;
+}
+
+static void Train_WriteQueue( const std::vector<std::string> &lines ) {
+	fileHandle_t f;
+
+	if ( lines.empty() ) {
+		FS_AIPadawanRemove( TRAIN_QUEUE );
+		return;
+	}
+	f = FS_AIPadawanOpenWrite( TRAIN_QUEUE );
+	if ( f ) {
+		for ( const std::string &l : lines ) {
+			FS_Printf( f, "%s\n", l.c_str() );
+		}
+		FS_FCloseFile( f );
+	}
+}
+
+// the padawan a run of the queue is for ("" for everyone's)
+static std::string Train_LinePadawan( const std::string &line ) {
+	size_t at = line.find( "--padawan " );
+
+	if ( at == std::string::npos ) {
+		return "";
+	}
+	at += 10;
+	return line.substr( at, line.find( ' ', at ) - at );
+}
+
+// starts the helper on the queue; it says how far it is in the status from then on
+static qboolean Train_Launch( void ) {
 #ifdef _WIN32
 	char				folder[MAX_OSPATH], cmd[MAX_OSPATH * 4];
 	STARTUPINFOA		si;
 	PROCESS_INFORMATION	pi;
 	const char			*gpu = !Q_stricmp( cl_ai_padawanTrainGpu->string, "cuda" ) ? "cuda" : "cpu";
-	const char			*net = Cvar_VariableString( "sv_ai_padawanNet" );
 
+	tr.launched = cls.realtime;
 	Train_ProgramFolder( folder, sizeof( folder ) );
-	Com_sprintf( cmd, sizeof( cmd ), "\"%sjk2bonsaitrainer.exe\" train --kind %s --gpu %s --minutes %g --data \"%s\"", folder,
-		practice ? "practice" : "copy", gpu, Train_Minutes( practice ), FS_AIPadawanRoot() );
-	if ( practice ) {
-		// the servers it plays on: the game's own data (fs_basepath), and the network in use to start from
-		Q_strcat( cmd, sizeof( cmd ), va( " --basepath \"%s\"", Cvar_VariableString( "fs_basepath" ) ) );
-		if ( net[0] && !strchr( net, '"' ) ) {
-			Q_strcat( cmd, sizeof( cmd ), va( " --from \"%s\"", net ) );
-		}
-	}
+	// the practice servers play on the game's own data (fs_basepath)
+	Com_sprintf( cmd, sizeof( cmd ), "\"%sjk2bonsaitrainer.exe\" train --queued --gpu %s --data \"%s\" --basepath \"%s\"", folder,
+		gpu, FS_AIPadawanRoot(), Cvar_VariableString( "fs_basepath" ) );
 	if ( cl_ai_padawanTrainPython->string[0] ) {
 		Q_strcat( cmd, sizeof( cmd ), va( " --python \"%s\"", cl_ai_padawanTrainPython->string ) );
 	}
@@ -243,18 +332,764 @@ static qboolean Train_Start( qboolean practice ) {
 	}
 	CloseHandle( pi.hThread );
 	CloseHandle( pi.hProcess );
-	Com_Printf( "AI Padawans: %s, up to %g minutes, in the background (the icon by the clock)\n",
-		practice ? "practising" : "training", Train_Minutes( practice ) );
 	tr.running = qtrue;
-	tr.newPlay = qfalse;
 	tr.nextRead = cls.realtime + 2000;		// (the helper writes its first status)
 	Cvar_Set( "ui_ai_padawanTrainMode", "stop" );
-	Cvar_Set( "ui_ai_padawanTrain", practice ? "Practice is starting." : "Training is starting." );
 	return qtrue;
 #else
 	Com_Printf( "Training from the game is on Windows; elsewhere run trainer/train.py --data %s\n", FS_AIPadawanRoot() );
 	return qfalse;
 #endif
+}
+
+// a run into the queue (line: its arguments); the helper is started if it is not running (after the download
+// question, the first time). One run goes at a time (D3): the others wait their turn.
+static qboolean Train_Queue( const std::string &line, qboolean practice, const char *what ) {
+	std::vector<std::string> lines = Train_QueueLines();
+
+	lines.push_back( line );
+	Train_WriteQueue( lines );
+	tr.newPlay = qfalse;
+	if ( tr.running ) {
+		Com_Printf( "AI Padawans: %s waits its turn (%i in line)\n", what, (int)lines.size() );
+		return qtrue;
+	}
+	if ( !Train_Ready() ) {
+#ifdef _WIN32
+		tr.asking = Train_HasNvidia() ? 2 : 1;		// (the queue waits for the answer)
+		tr.askedPractice = practice;
+		return qtrue;
+#endif
+	}
+	tr.asking = 0;
+	if ( !Train_Launch() ) {
+		return qfalse;
+	}
+	Com_Printf( "AI Padawans: %s, in the background (the icon by the clock)\n", what );
+	Cvar_Set( "ui_ai_padawanTrain", practice ? "Practice is starting." : "Training is starting." );
+	return qtrue;
+}
+
+// TRAIN or PRACTICE for everyone (Players Seen): practice carries on from the network in use
+static qboolean Train_Start( qboolean practice ) {
+	const char	*net = Cvar_VariableString( "sv_ai_padawanNet" );
+	std::string	line = va( "--kind %s --minutes %g", practice ? "practice" : "copy", Train_Minutes( practice ) );
+
+	if ( practice && net[0] && !strchr( net, '"' ) && !strchr( net, ' ' ) ) {
+		line += va( " --from %s", net );
+	}
+	return Train_Queue( line, practice, va( "%s, up to %g minutes", practice ? "practising" : "training", Train_Minutes( practice ) ) );
+}
+
+// ---------------------------------------------------------------------------------------------
+// the Custom Padawans' own networks (their lines: ui_ai_padawan0 to 15, ui_mvsdk's ui_ai_padawans.c; "net" the
+// network it plays with, "who" the player it copies)
+
+static const char *Pad_Line( int n ) {
+	return Cvar_VariableString( va( "ui_ai_padawan%i", n ) );
+}
+
+static int Pad_Find( const char *id ) {
+	for ( int n = 0; id[0] && n < PAD_MAX && Pad_Line( n )[0]; n++ ) {
+		if ( !Q_stricmp( Info_ValueForKey( Pad_Line( n ), "id" ), id ) ) {
+			return n;
+		}
+	}
+	return -1;
+}
+
+static std::string Pad_Value( int n, const char *key ) {
+	return Info_ValueForKey( Pad_Line( n ), key );
+}
+
+static void Pad_SetValue( int n, const char *key, const char *value ) {
+	char line[PAD_LINE];
+
+	Q_strncpyz( line, Pad_Line( n ), sizeof( line ) );
+	if ( Info_SetValueForKey( line, key, value ) ) {
+		Cvar_Set( va( "ui_ai_padawan%i", n ), line );
+	}
+}
+
+// the player a padawan copies: "me" (this computer's player) unless it says another
+static std::string Pad_Who( int n ) {
+	std::string who = Pad_Value( n, "who" );
+
+	return who.empty() ? "me" : who;
+}
+
+static bool Pad_NetThere( const std::string &name ) {
+	return !name.empty() && FS_AIPadawanSize( va( "networks/%s.jkpn", name.c_str() ) ) > 0;
+}
+
+// the networks of the folder whose names start so, newest first (the names end in the date and time)
+static std::vector<std::string> Pad_Networks( const char *prefix ) {
+	std::vector<std::string>	names;
+	int							count;
+	const char					**files = FS_AIPadawanList( "networks", ".jkpn", &count );
+
+	for ( int i = 0; i < count; i++ ) {
+		char stem[MAX_QPATH];
+
+		COM_StripExtension( files[i], stem, sizeof( stem ) );
+		if ( !Q_stricmpn( stem, prefix, (int)strlen( prefix ) ) ) {
+			names.push_back( stem );
+		}
+	}
+	if ( files ) {
+		Sys_FreeFileList( files );
+	}
+	std::sort( names.begin(), names.end(), []( const std::string &a, const std::string &b ) { return a > b; } );
+	return names;
+}
+
+// the network a new padawan starts from (D2): the newest TRAIN made for everyone, else the one in use, else the
+// newest practised one; "" if there is none yet
+static std::string Pad_BaseNetwork( void ) {
+	std::vector<std::string>	base = Pad_Networks( "padawan_" ), practised;
+	std::string					inUse = Cvar_VariableString( "sv_ai_padawanNet" );
+
+	if ( !base.empty() ) {
+		return base[0];
+	}
+	if ( Pad_NetThere( inUse ) ) {
+		return inUse;
+	}
+	practised = Pad_Networks( "practice_" );
+	return practised.empty() ? "" : practised[0];
+}
+
+// a padawan's first network: a copy of from (the base network if ""), named after it; its name, or "" if none
+static std::string Pad_NewNetwork( int n, std::string from ) {
+	std::string		id = Pad_Value( n, "id" ), to;
+	void			*data;
+	int				len;
+	fileHandle_t	f;
+	char			stamp[32];
+	time_t			now = time( NULL );
+
+	if ( from.empty() ) {
+		from = Pad_BaseNetwork();
+	}
+	if ( id.empty() || !Pad_NetThere( from ) ) {
+		return "";
+	}
+	strftime( stamp, sizeof( stamp ), "%Y%m%d_%H%M%S", localtime( &now ) );
+	to = va( "pad_%s_%s", id.c_str(), stamp );
+	len = FS_AIPadawanReadFile( va( "networks/%s.jkpn", from.c_str() ), &data );
+	if ( len <= 0 || !data ) {
+		return "";
+	}
+	f = FS_AIPadawanOpenWrite( va( "networks/%s.jkpn", to.c_str() ) );
+	if ( !f ) {
+		FS_FreeFile( data );
+		return "";
+	}
+	len = FS_Write( data, len, f ) == len ? len : -1;
+	FS_FCloseFile( f );
+	FS_FreeFile( data );
+	if ( len < 0 ) {
+		FS_AIPadawanRemove( va( "networks/%s.jkpn", to.c_str() ) );
+		return "";
+	}
+	f = FS_AIPadawanOpenWrite( va( "networks/%s.json", to.c_str() ) );		// (its report: where it came from)
+	if ( f ) {
+		FS_Printf( f, "{\"kind\": \"start\", \"from\": \"%s\", \"padawan\": \"%s\", \"person\": \"%s\"}\n", from.c_str(), id.c_str(),
+			Pad_Who( n ).c_str() );
+		FS_FCloseFile( f );
+	}
+	Pad_SetValue( n, "net", to.c_str() );
+	return to;
+}
+
+// each padawan without a network of its own (one made before they had them, 0.5.x): a copy of the network it played
+// with (sv_ai_padawanNet), else of the base network, as its first; none there: it plays the network in use until it trains
+static void Pad_GiveOwn( void ) {
+	std::string inUse = Cvar_VariableString( "sv_ai_padawanNet" );
+
+	for ( int n = 0; n < PAD_MAX && Pad_Line( n )[0]; n++ ) {
+		if ( Pad_Value( n, "net" ).empty() && !Pad_Value( n, "id" ).empty() ) {
+			std::string made = Pad_NewNetwork( n, Pad_NetThere( inUse ) ? inUse : "" );
+
+			if ( !made.empty() ) {
+				Com_Printf( "AI Padawans: %s has a network of its own now, %s (a copy of the one it played with)\n",
+					Pad_Value( n, "n" ).c_str(), made.c_str() );
+			}
+		}
+	}
+}
+
+// a setting's value kept to what may go on the trainer's command line: letters, digits and _ - . , * (nothing that
+// could end the quoted --args or start another option)
+static std::string Pad_Clean( const char *value ) {
+	std::string out;
+
+	for ( const char *c = value; *c; c++ ) {
+		if ( *c == '-' && ( out.empty() || out.back() == ',' ) ) {
+			continue;				// (no word starting with - : the trainer would take it for an option)
+		}
+		if ( isalnum( (unsigned char)*c ) || strchr( "_-.,*", *c ) ) {
+			out += *c;
+		}
+	}
+	return out;
+}
+
+static int Pad_Clamp( const char *cvar, int low, int high ) {
+	int v = Cvar_VariableIntegerValue( cvar );
+
+	return v < low ? low : v > high ? high : v;
+}
+
+// The game's maps, for a practice to choose from (trainer/practice.py, game_maps: the trainer sees only the game's
+// folder, not where Jedi Knight II's own data is): a line a map, "<map> <bot routes 0|1> <free for all 0|1>", free for
+// all as the arenas' files say (scripts/*.arena; a map none names counts as free for all, as the menus have it).
+static void Pad_WriteMaps( void ) {
+	std::map<std::string, int>	ffa;		// the arenas' maps: 1 free for all
+	const char					**files;
+	int							count;
+	fileHandle_t				f;
+
+	files = FS_ListFiles( "scripts", ".arena", &count );
+	for ( int i = 0; files && i <= count; i++ ) {
+		const char	*name = i < count ? va( "scripts/%s", files[i] ) : "scripts/arenas.txt";
+		void		*data;
+		int			len = FS_ReadFile( name, &data );
+
+		if ( len <= 0 || !data ) {
+			continue;
+		}
+		std::string text( (const char *)data, len );
+		FS_FreeFile( data );
+		for ( size_t at = text.find( '{' ); at != std::string::npos; at = text.find( '{', at + 1 ) ) {
+			size_t		end = text.find( '}', at );
+			std::string	entry = text.substr( at, end == std::string::npos ? std::string::npos : end - at ), map, type;
+
+			std::transform( entry.begin(), entry.end(), entry.begin(), ::tolower );
+			for ( const char *key : { "map", "type" } ) {
+				size_t k = entry.find( std::string( key ) + " " ), q1, q2;
+
+				while ( k != std::string::npos && k > 0 && !isspace( (unsigned char)entry[k - 1] ) && entry[k - 1] != '{' ) {
+					k = entry.find( std::string( key ) + " ", k + 1 );
+				}
+				if ( k == std::string::npos || ( q1 = entry.find( '"', k ) ) == std::string::npos
+					|| ( q2 = entry.find( '"', q1 + 1 ) ) == std::string::npos ) {
+					continue;
+				}
+				( *key == 'm' ? map : type ) = entry.substr( q1 + 1, q2 - q1 - 1 );
+			}
+			if ( !map.empty() ) {
+				ffa[map] = type.empty() || ( " " + type + " " ).find( " ffa " ) != std::string::npos;
+			}
+		}
+	}
+	if ( files ) {
+		FS_FreeFileList( files );
+	}
+	files = FS_ListFiles( "maps", ".bsp", &count );
+	f = FS_AIPadawanOpenWrite( TRAIN_MAPS );
+	for ( int i = 0; f && files && i < count; i++ ) {
+		char map[MAX_QPATH];
+
+		if ( strchr( files[i], '/' ) || strchr( files[i], '\\' ) ) {
+			continue;
+		}
+		COM_StripExtension( files[i], map, sizeof( map ) );
+		Q_strlwr( map );
+		FS_Printf( f, "%s %i %i\n", map, FS_ReadFile( va( "botroutes/%s.wnt", map ), NULL ) > 0,
+			ffa.count( map ) ? ffa[map] : 1 );
+	}
+	if ( f ) {
+		FS_FCloseFile( f );
+	}
+	if ( files ) {
+		FS_FreeFileList( files );
+	}
+}
+
+// a padawan's practice options (the practice pop-up, ui/jk2mv/ai_padawan_options.menu: the settings list's page
+// aipractice) as train.py takes them (trainer/practice.py): where, the stock bots, its partners, the Force Rules
+static std::string Pad_PracticeArgs( void ) {
+	std::string	mode = Cvar_VariableString( "cl_ai_padawanPracticeMaps" ), maps, fixed;
+	int			disabled, saber;
+
+	if ( mode == "one" ) {
+		maps = Pad_Clean( Cvar_VariableString( "cl_ai_padawanPracticeMap" ) );
+	} else if ( mode == "list" ) {
+		maps = Pad_Clean( Cvar_VariableString( "cl_ai_padawanPracticeMapList" ) );
+	} else if ( mode == "ffa" ) {
+		maps = "*ffa";				// (every free-for-all map with bot routes: practice.py reads the game's files)
+	}
+	if ( maps.empty() || maps.find_first_not_of( ",*" ) == std::string::npos ) {
+		maps = "*played";			// (the maps of its person's recorded play)
+	}
+	// Force Rules: Host Game's (Force Rules there: g_forcePowerDisable, g_forcePowerFixed, g_weaponDisable), or its own
+	if ( Cvar_VariableIntegerValue( "cl_ai_padawanPracticeForce" ) ) {
+		disabled = Cvar_VariableIntegerValue( "cl_ai_padawanPracticeForceDisable" );
+		fixed = Cvar_VariableString( "cl_ai_padawanPracticeForceFixed" );
+		saber = Cvar_VariableIntegerValue( "cl_ai_padawanPracticeSaberOnly" ) != 0;
+	} else {
+		disabled = Cvar_VariableIntegerValue( "g_forcePowerDisable" );
+		fixed = Cvar_VariableString( "g_forcePowerFixed" );
+		saber = Cvar_VariableIntegerValue( "g_weaponDisable" ) != 0;
+	}
+	if ( fixed.empty() || fixed.find_first_not_of( "0123" ) != std::string::npos ) {
+		fixed = "0";
+	}
+	std::string a = va( "--maps %s --stock %i", maps.c_str(), Pad_Clamp( "cl_ai_padawanPracticeStock", 0, 6 ) );
+	if ( Cvar_VariableIntegerValue( "cl_ai_padawanPracticeSkill" ) > 0 ) {
+		a += va( " --skill %i --skill-fixed", Pad_Clamp( "cl_ai_padawanPracticeSkill", 1, 5 ) );
+	}
+	a += va( " --vs-padawans %i --older %i --others %i", Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsPadawans" ) != 0,
+		Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsOlder" ) != 0, Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsNetworks" ) != 0 );
+	a += va( " --force-disable %i --force-fixed %s --saber-only %i", disabled, fixed.c_str(), saber );
+	return a;
+}
+
+// a padawan's training options (the train pop-up: the settings list's page aitrain) as train.py takes them: what it
+// learns from (its person's play alone, mostly, or everyone's alike) and when it stops
+static std::string Pad_TrainArgs( void ) {
+	std::string from = Cvar_VariableString( "cl_ai_padawanTrainFrom" );
+	std::string a = from == "only" ? "--person-only" : from == "all" ? "--person-weight 1" : "--person-weight 4";
+
+	return a + va( " --patience %i", Pad_Clamp( "cl_ai_padawanTrainPatience", 0, 60 ) );
+}
+
+// a padawan's run into the queue: TRAIN carries on from its own network toward the player it copies,
+// PRACTICE carries on from its own network; each with its options (the pop-ups TRAIN and PRACTICE open first)
+static void Pad_Run( int n, qboolean practice ) {
+	std::string	id = Pad_Value( n, "id" ), net = Pad_Value( n, "net" ), who = Pad_Who( n ), name = Pad_Value( n, "n" );
+	char		clean[64];
+
+	Q_strncpyz( clean, name.c_str(), sizeof( clean ) );
+	Q_CleanStr( clean, qfalse );
+	for ( const std::string &l : Train_QueueLines() ) {
+		if ( !Q_stricmp( Train_LinePadawan( l ).c_str(), id.c_str() ) ) {
+			Com_Printf( "AI Padawans: %s waits its turn already (ai_padawan_train takeout %s takes it out)\n", clean, id.c_str() );
+			return;
+		}
+	}
+	if ( tr.running && !Q_stricmp( tr.runPadawan.c_str(), id.c_str() ) ) {
+		Com_Printf( "AI Padawans: %s is training already\n", clean );
+		return;
+	}
+	if ( !Pad_NetThere( net ) ) {
+		net = Pad_NewNetwork( n, "" );			// (none yet, or it went: the base network's copy; none at all: from scratch)
+	}
+	std::string line = va( "--kind %s --minutes %g --padawan %s", practice ? "practice" : "copy", Train_Minutes( practice ), id.c_str() );
+
+	if ( who.find_first_of( " \"" ) == std::string::npos ) {
+		line += " --person " + who;			// (practice: its person's maps)
+	}
+	if ( !net.empty() ) {
+		line += " --from " + net;
+	}
+	line += " --args \"" + ( practice ? Pad_PracticeArgs() : Pad_TrainArgs() ) + "\"";
+	if ( practice ) {
+		Pad_WriteMaps();
+	}
+	Train_Queue( line, practice, va( "%s %s, up to %g minutes", practice ? "practice of" : "training of", clean, Train_Minutes( practice ) ) );
+}
+
+// a new network a run made (training/finished.txt, "<padawan or -> <file>" a line): a padawan's is its own at
+// once (from its next game); everyone's plays from the next map
+static void Train_TakeFinished( void ) {
+	std::string	from, taken;
+	void		*data;
+	int			len;
+
+	if ( FS_AIPadawanSize( TRAIN_FINISHED ) < 0 ) {
+		return;
+	}
+	from = FS_AIPadawanPath( TRAIN_FINISHED );
+	taken = FS_AIPadawanPath( TRAIN_FINISHED_TAKEN );
+	remove( taken.c_str() );
+	if ( rename( from.c_str(), taken.c_str() ) ) {		// (the helper writes a new one meanwhile, never into this)
+		return;
+	}
+	len = FS_AIPadawanReadFile( TRAIN_FINISHED_TAKEN, &data );
+	std::string text = len > 0 && data ? std::string( (const char *)data, len ) : "";
+	if ( data ) {
+		FS_FreeFile( data );
+	}
+	FS_AIPadawanRemove( TRAIN_FINISHED_TAKEN );
+	for ( size_t at = 0; at < text.size(); ) {
+		size_t		nl = text.find( '\n', at ), sp;
+		std::string	l = text.substr( at, nl == std::string::npos ? std::string::npos : nl - at ), who, net;
+
+		at = nl == std::string::npos ? text.size() : nl + 1;
+		while ( !l.empty() && ( l.back() == '\r' || l.back() == ' ' ) ) {
+			l.pop_back();
+		}
+		if ( ( sp = l.find( ' ' ) ) == std::string::npos ) {
+			continue;
+		}
+		who = l.substr( 0, sp );
+		net = l.substr( sp + 1, l.rfind( '.' ) > sp ? l.rfind( '.' ) - sp - 1 : std::string::npos );
+		if ( who == "-" ) {
+			if ( Q_stricmp( net.c_str(), cl_ai_padawanTrainApplied->string ) ) {
+				tr.pending = net;
+				if ( tr.announced != net ) {
+					tr.announced = net;
+					Q_strncpyz( tr.shown, "AI Padawans: a new network is ready, it plays them from the next map", sizeof( tr.shown ) );
+					tr.shownAt = cls.realtime;
+					Com_Printf( "AI Padawans: training made the network %s; it plays them from the next map\n", net.c_str() );
+				}
+			}
+			continue;
+		}
+		int n = Pad_Find( who.c_str() );
+
+		if ( n >= 0 && Pad_NetThere( net ) ) {
+			char clean[64];
+
+			Q_strncpyz( clean, Pad_Value( n, "n" ).c_str(), sizeof( clean ) );
+			Q_CleanStr( clean, qfalse );
+			Pad_SetValue( n, "net", net.c_str() );
+			Q_strncpyz( tr.shown, va( "AI Padawans: %s has a new network, from its next game", clean ), sizeof( tr.shown ) );
+			tr.shownAt = cls.realtime;
+			Com_Printf( "AI Padawans: %s plays the network %s from its next game\n", clean, net.c_str() );
+		}
+	}
+}
+
+// each padawan's row in the tab's list: its name (ui_ai_padawanRowName<n>) and what it is doing (ui_ai_padawanRun<n>):
+// Idle, Waiting (2nd in line), Training 40%, Practising: round 12, skill 3; "" for a row with no padawan
+std::string	CL_AIPadawanPlayers_Person( const char *id );		// (cl_ai_padawan_players.cpp)
+bool		CL_AIPadawanNets_Remove( const std::string &name );	// (cl_ai_padawan_nets.cpp)
+
+// what a padawan is doing: Idle, Waiting (2nd in line), Training 40%, Practising: round 12, skill 3; run says which
+// (0 idle, 1 waiting, 2 running)
+static std::string Pad_State( const std::string &id, std::map<std::string, std::string> &v, const std::vector<std::string> &lines, int *run ) {
+	*run = 0;
+	if ( tr.running && !Q_stricmp( v["padawan"].c_str(), id.c_str() ) ) {
+		double el = atof( v["elapsed"].c_str() ), mins = atof( v["minutes"].c_str() );
+
+		*run = 2;
+		if ( v["kind"] == "practice" ) {
+			return va( "Practising: round %i%s", atoi( v["rounds"].c_str() ), v["skill"].empty() ? "" : va( ", skill %s", v["skill"].c_str() ) );
+		}
+		return va( "Training %i%%", mins > 0 ? Com_Clampi( 0, 100, (int)( el / ( mins * 60 ) * 100 ) ) : 0 );
+	}
+	for ( size_t i = 0; i < lines.size(); i++ ) {
+		if ( !Q_stricmp( Train_LinePadawan( lines[i] ).c_str(), id.c_str() ) ) {
+			int place = (int)i + ( tr.running ? 2 : 1 );
+
+			*run = 1;
+			return i == 0 && !tr.running ? "Waiting" : va( "Waiting (%i%s in line)", place, place == 2 ? "nd" : place == 3 ? "rd" : "th" );
+		}
+	}
+	return "Idle";
+}
+
+static std::string Pad_Named( std::string text );
+
+// a network's date in words: pad_<id>_20261206_221005 is 6 Dec 2026, 22:10
+static std::string Pad_NetDate( const std::string &name ) {
+	static const char	*months[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+	size_t				at = name.size() >= 15 ? name.size() - 15 : std::string::npos;
+	int					y, mo, d, h, mi, s;
+
+	if ( at == std::string::npos || sscanf( name.c_str() + at, "%4d%2d%2d_%2d%2d%2d", &y, &mo, &d, &h, &mi, &s ) != 6 || mo < 1 || mo > 12 ) {
+		return name;
+	}
+	return va( "%i %s %i, %02i:%02i", d, months[mo - 1], y, h, mi );
+}
+
+// what made a network, from its report (networks/<name>.json): "a copy of the base network", "training", "practice"
+static std::string Pad_NetKind( const std::string &name ) {
+	fileHandle_t	f;
+	int				len = FS_AIPadawanOpenRead( va( "networks/%s.json", name.c_str() ), &f );
+	std::string		text;
+	size_t			at;
+
+	if ( !f ) {
+		return "";
+	}
+	if ( len > 0 && len < 1 << 20 ) {
+		text.resize( len );
+		FS_Read( &text[0], len, f );
+	}
+	FS_FCloseFile( f );
+	at = text.find( "\"kind\"" );
+	if ( at == std::string::npos ) {
+		return "";
+	}
+	at = text.find( '"', text.find( ':', at ) + 1 );
+	std::string kind = at == std::string::npos ? "" : text.substr( at + 1, text.find( '"', at + 1 ) - at - 1 ), from;
+
+	if ( kind == "start" && ( at = text.find( "\"from\"" ) ) != std::string::npos
+		&& ( at = text.find( '"', text.find( ':', at ) + 1 ) ) != std::string::npos ) {
+		from = text.substr( at + 1, text.find( '"', at + 1 ) - at - 1 );
+	}
+	if ( kind == "start" ) {		// (a copy: of the base network, or of the network chosen in ADD)
+		return from.empty() || !Q_stricmpn( from.c_str(), "padawan_", 8 ) ? "a copy of the base network"
+			: !Q_stricmpn( from.c_str(), "practice_", 9 ) ? "a copy of a practised network of " + Pad_NetDate( from )
+			: !Q_stricmpn( from.c_str(), "pad_", 4 ) ? ( Pad_Named( from ) == from ? std::string( "a copy of a former padawan's network" )
+				: "a copy of a network of " + Pad_Named( from ) + "'s" ) : "a copy of " + from;
+	}
+	return kind == "practice" ? "practice" : kind == "copy" ? "training" : kind;
+}
+
+// the networks practice names (pad_<id>_<date>_<time>) as the padawans they are of
+static std::string Pad_Named( std::string text ) {
+	for ( int n = 0; n < PAD_MAX && Pad_Line( n )[0]; n++ ) {
+		std::string	mark = "pad_" + Pad_Value( n, "id" ) + "_";
+		char		clean[64];
+		size_t		at;
+
+		Q_strncpyz( clean, Pad_Value( n, "n" ).c_str(), sizeof( clean ) );
+		Q_CleanStr( clean, qfalse );
+		while ( mark.size() > 5 && ( at = text.find( mark ) ) != std::string::npos ) {
+			size_t end = at + mark.size();
+
+			while ( end < text.size() && ( isdigit( (unsigned char)text[end] ) || text[end] == '_' ) ) {
+				end++;
+			}
+			text.replace( at, end - at, clean );
+		}
+	}
+	return text;
+}
+
+#define PAD_STARTS		24			// networks ADD offers to start a padawan from
+
+// ADD's Starts From list (ai_padawan_add.menu; uiScript ai_padawan addOpen runs ai_padawan_own starts): the base network
+// first, then every network the folder has, the newest first (TRAIN's for everyone, practice's, the padawans' own, those
+// of 0.5.x), so none is lost to a new padawan: ui_ai_padawanStart<i>, "\n\<what it is>\net\<name>" (net empty: the base
+// network); ui_ai_padawanAddStart the one chosen (uiScript ai_padawan add passes it: ai_padawan_own <id> new <name>)
+static void Pad_ShowStarts( void ) {
+	std::vector<std::string>	all = Pad_Networks( "" );
+	std::string					base = Pad_BaseNetwork(), inUse = Cvar_VariableString( "sv_ai_padawanNet" );
+	int							i = 1;
+
+	// the newest first: the names end in the date and time, whatever comes before
+	std::sort( all.begin(), all.end(), []( const std::string &a, const std::string &b ) {
+		return ( a.size() >= 15 ? a.substr( a.size() - 15 ) : a ) > ( b.size() >= 15 ? b.substr( b.size() - 15 ) : b );
+	} );
+	Cvar_Set( "ui_ai_padawanStart0", base.empty() ? "\\n\\None yet: it plays with the network in use until it trains\\net\\"
+		: va( "\\n\\The base network (%s)\\net\\", Pad_NetDate( base ).c_str() ) );
+	for ( const std::string &name : all ) {
+		std::string	kind = Pad_NetKind( name ), label;
+
+		if ( i >= PAD_STARTS || name.find_first_of( "\\;\"" ) != std::string::npos ) {
+			continue;
+		}
+		std::string	whose = Pad_Named( name );		// (unchanged: of a padawan no longer there)
+
+		label = Pad_NetDate( name ) + ( Q_stricmpn( name.c_str(), "pad_", 4 ) ? "" : whose == name ? ", a former padawan's" : ", " + whose + "'s" )
+			+ ( kind.empty() ? "" : ", " + kind ) + ( name == inUse ? " (in use)" : "" );
+		for ( char &c : label ) {
+			if ( c == '\\' || c == ';' || c == '"' ) {
+				c = ' ';
+			}
+		}
+		Cvar_Set( va( "ui_ai_padawanStart%i", i++ ), va( "\\n\\%s\\net\\%s", label.c_str(), name.c_str() ) );
+	}
+	for ( ; i < PAD_STARTS; i++ ) {
+		Cvar_Set( va( "ui_ai_padawanStart%i", i ), "" );
+	}
+	Cvar_Set( "ui_ai_padawanAddStart", "0" );
+}
+
+#define PAGE_HISTORY	6			// networks a padawan's page lists
+#define PAGE_PROGRESS	4			// lines of progress
+
+// the padawan's page (ui/jk2mv/ai_padawan_page.menu), for the one shown (ui_ai_padawanPageId): ui_ai_padawanPageName,
+// ...Who (the person it copies), ...Net (its network), ...State and ...Run (idle, wait, run, or ask while the download
+// question is asked: which buttons and parts show),
+// ...Prog<i> (while it runs), ...Hist<i> with ...HistRow<i> and ...HistUse<i> (1: USE shows), ...HistNet<i> (the name)
+static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full ) {
+	static const char	*runs[3] = { "idle", "wait", "run" };
+	std::string			id = Cvar_VariableString( "ui_ai_padawanPageId" ), net;
+	int					n = id.empty() ? -1 : Pad_Find( id.c_str() ), run, i;
+	std::string			prog[PAGE_PROGRESS];
+
+	if ( n < 0 ) {
+		Train_Set( "ui_ai_padawanPageRun", "none" );
+		return;
+	}
+	net = Pad_Value( n, "net" );
+	Train_Set( "ui_ai_padawanPageName", Pad_Value( n, "n" ).c_str() );
+	Train_Set( "ui_ai_padawanPageState", Pad_State( id, v, Train_QueueLines(), &run ).c_str() );
+	Train_Set( "ui_ai_padawanPageRun", tr.asking ? "ask" : runs[run] );		// (ask: the download question shows there)
+	if ( run == 2 ) {
+		int el = atoi( v["elapsed"].c_str() ) / 60, mins = (int)atof( v["minutes"].c_str() );
+
+		if ( v["kind"] == "practice" ) {
+			prog[0] = va( "Practising for %i of %i minutes: %i round%s of games played.", el, mins, atoi( v["rounds"].c_str() ),
+				atoi( v["rounds"].c_str() ) == 1 ? "" : "s" );
+			if ( !v["map"].empty() || !v["skill"].empty() ) {
+				prog[1] = va( "The map now: %s. The stock bots' skill: %s.", v["map"].empty() ? "-" : v["map"].c_str(),
+					v["skill"].empty() ? "-" : v["skill"].c_str() );
+			}
+			if ( !v["score"].empty() ) {
+				prog[2] = va( "Score (kills less deaths a minute): %s now, %s at the start%s%s.", v["score"].c_str(),
+					v["first"].empty() ? "-" : v["first"].c_str(), v["best"].empty() ? "" : "; the best so far: ", v["best"].c_str() );
+			}
+			if ( !v["versus"].empty() ) {
+				prog[3] = "Against each: " + Pad_Named( v["versus"] ) + ".";
+			}
+		} else {
+			int right = v["right"].empty() ? -1 : (int)( atof( v["right"].c_str() ) * 100 + 0.5f );
+
+			prog[0] = va( "Training for %i of %i minutes on what was recorded of %s.", el, mins, Pad_Who( n ) == "me" ? "you" : "its person" );
+			if ( right >= 0 ) {
+				prog[1] = va( "It does what its person did %i%% of the time.", right );
+			}
+		}
+	}
+	for ( i = 0; i < PAGE_PROGRESS; i++ ) {
+		Train_Set( va( "ui_ai_padawanPageProg%i", i ), prog[i].c_str() );
+	}
+	if ( !full ) {
+		return;
+	}
+	// what changes only now and then: who it copies, its network and their history (files looked at)
+	Train_Set( "ui_ai_padawanPageWho", ( "It copies " + CL_AIPadawanPlayers_Person( Pad_Who( n ).c_str() ) + "." ).c_str() );
+	if ( !Pad_NetThere( net ) ) {
+		Train_Set( "ui_ai_padawanPageNet", "Its network: none of its own yet; it plays with the network in use." );
+	} else {
+		std::string kind = Pad_NetKind( net );
+
+		// (6 Dec 2026, 23:19, a copy of the base network / made by practice)
+		Train_Set( "ui_ai_padawanPageNet", va( "Its network: %s%s%s.", Pad_NetDate( net ).c_str(), kind.empty() ? ""
+			: !Q_stricmpn( kind.c_str(), "a copy", 6 ) ? ", " : ", made by ", kind.c_str() ) );
+	}
+	std::vector<std::string> history = Pad_Networks( va( "pad_%s_", id.c_str() ) );
+
+	for ( i = 0; i < PAGE_HISTORY; i++ ) {
+		bool			there = run != 2 && !tr.asking && i < (int)history.size();	// (its progress or the question shows there)
+		bool			inUse = there && !Q_stricmp( history[i].c_str(), net.c_str() );
+		std::string		kind = there ? Pad_NetKind( history[i] ) : "";
+
+		Train_Set( va( "ui_ai_padawanHist%i", i ), there ? va( "%s%s%s%s", Pad_NetDate( history[i] ).c_str(), kind.empty() ? "" : ", ",
+			kind.c_str(), inUse ? "  (in use)" : "" ) : "" );
+		Train_Set( va( "ui_ai_padawanHistRow%i", i ), there ? "1" : "0" );
+		Train_Set( va( "ui_ai_padawanHistUse%i", i ), there && !inUse ? "1" : "0" );
+		Train_Set( va( "ui_ai_padawanHistNet%i", i ), there ? history[i].c_str() : "" );
+	}
+	Train_Set( "ui_ai_padawanHistMore", run != 2 && (int)history.size() > PAGE_HISTORY ? va( "and %i older", (int)history.size() - PAGE_HISTORY ) : "" );
+}
+
+static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
+	std::vector<std::string>	lines = Train_QueueLines();
+	bool						ended = false;		// (the list ends at the first empty line, as ui_ai_padawans.c reads it)
+
+	for ( int n = 0; n < PAD_MAX; n++ ) {
+		std::string	id, text;
+
+		ended = ended || !Pad_Line( n )[0];
+		id = ended ? "" : Pad_Value( n, "id" );
+		if ( id.empty() ) {
+			Train_Set( va( "ui_ai_padawanRun%i", n ), "" );
+			Train_Set( va( "ui_ai_padawanRowName%i", n ), "" );
+			Train_Set( va( "ui_ai_padawanRow%i", n ), "0" );
+			Train_Set( va( "ui_ai_padawanRowBusy%i", n ), "0" );
+			continue;
+		}
+		Train_Set( va( "ui_ai_padawanRow%i", n ), "1" );
+		int run;
+
+		Train_Set( va( "ui_ai_padawanRowName%i", n ), Pad_Value( n, "n" ).c_str() );
+		text = Pad_State( id, v, lines, &run );
+		Train_Set( va( "ui_ai_padawanRun%i", n ), text.c_str() );
+		Train_Set( va( "ui_ai_padawanRowBusy%i", n ), run ? "1" : "0" );
+	}
+}
+
+// ai_padawan_own <id> [new [network] | history | use <network>]: a padawan's own networks
+static void Pad_Own( void ) {
+	const char	*id = Cmd_Argv( 1 ), *what = Cmd_Argv( 2 );
+	int			n = Pad_Find( id );
+	std::string	net;
+
+	if ( !Q_stricmp( id, "starts" ) ) {
+		Pad_ShowStarts();			// (ADD's Starts From list)
+		return;
+	}
+	if ( !Q_stricmp( id, "page" ) && !Q_stricmp( what, "use" ) ) {
+		// USE on the page: the network of its history's row
+		std::string name = Cvar_VariableString( va( "ui_ai_padawanHistNet%i", Com_Clampi( 0, PAGE_HISTORY - 1, atoi( Cmd_Argv( 3 ) ) ) ) );
+
+		if ( !name.empty() ) {
+			Cbuf_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s use %s\n", Cvar_VariableString( "ui_ai_padawanPageId" ), name.c_str() ) );
+		}
+		return;
+	}
+	if ( n < 0 ) {
+		Com_Printf( "ai_padawan_own <padawan's id> [new [network] | history | use <network> | page | delete], ai_padawan_own page use "
+			"<row>: no AI Padawan has the id \"%s\"\n", id );
+		return;
+	}
+	net = Pad_Value( n, "net" );
+	if ( !Q_stricmp( what, "page" ) ) {
+		std::map<std::string, std::string> v = Train_ReadStatus();
+
+		Cvar_Set( "ui_ai_padawanPageId", id );
+		Pad_ShowPage( v, qtrue );
+		tr.pageNext = cls.realtime + 1000;
+		return;
+	}
+	if ( !Q_stricmp( what, "delete" ) ) {
+		// the padawan and its networks (to the Recycle Bin); a run of it is stopped or taken out first
+		std::vector<std::string>	nets = Pad_Networks( va( "pad_%s_", id ) );
+		std::string					name = Pad_Value( n, "n" );
+		int							gone = 0, count;
+		char						clean[64];
+
+		if ( tr.running && !Q_stricmp( tr.runPadawan.c_str(), id ) ) {
+			Com_Printf( "AI Padawans: it trains now: STOP it first (ai_padawan_train stop %s)\n", id );
+			return;
+		}
+		Cbuf_ExecuteText( EXEC_NOW, va( "ai_padawan_train takeout %s\n", id ) );
+		for ( const std::string &h : nets ) {
+			gone += CL_AIPadawanNets_Remove( h ) ? 1 : 0;
+		}
+		for ( count = 0; count < PAD_MAX && Pad_Line( count )[0]; count++ ) {
+		}
+		for ( int k = n; k < count - 1; k++ ) {
+			Cvar_Set( va( "ui_ai_padawan%i", k ), Pad_Line( k + 1 ) );
+		}
+		Cvar_Set( va( "ui_ai_padawan%i", count - 1 ), "" );
+		if ( (int)Cvar_VariableValue( "ui_ai_padawan" ) >= count - 1 ) {
+			Cvar_Set( "ui_ai_padawan", va( "%i", count > 1 ? count - 2 : 0 ) );
+		}
+		Cvar_Set( "ui_ai_padawanPageId", "" );
+		Q_strncpyz( clean, name.c_str(), sizeof( clean ) );
+		Q_CleanStr( clean, qfalse );
+		Com_Printf( "AI Padawans: %s is deleted; %i network%s went to the Recycle Bin\n", clean, gone, gone == 1 ? "" : "s" );
+		return;
+	}
+	if ( !Q_stricmp( what, "new" ) ) {
+		std::string made = Pad_NewNetwork( n, Cmd_Argv( 3 ) );
+
+		Com_Printf( made.empty() ? "AI Padawans: no network to start it from yet: it plays with the network in use until it trains\n"
+			: "AI Padawans: its own network is %s\n", made.c_str() );
+	} else if ( !Q_stricmp( what, "use" ) ) {
+		if ( !Pad_NetThere( Cmd_Argv( 3 ) ) ) {
+			Com_Printf( "AI Padawans: there is no network %s\n", Cmd_Argv( 3 ) );
+			return;
+		}
+		Pad_SetValue( n, "net", Cmd_Argv( 3 ) );
+		Com_Printf( "AI Padawans: it plays %s from its next game\n", Cmd_Argv( 3 ) );
+	} else {
+		std::vector<std::string> history = Pad_Networks( va( "pad_%s_", Pad_Value( n, "id" ).c_str() ) );
+
+		Com_Printf( "%s: copies %s, plays %s\n", Pad_Value( n, "n" ).c_str(), Pad_Who( n ).c_str(), net.empty() ? "the network in use" : net.c_str() );
+		for ( const std::string &h : history ) {
+			Com_Printf( "  %s%s\n", h.c_str(), !Q_stricmp( h.c_str(), net.c_str() ) ? "  IN USE" : "" );
+		}
+	}
+}
+
+static void CL_AIPadawanOwn_f( void ) {
+	std::map<std::string, std::string> v;
+
+	Pad_Own();
+	v = Train_ReadStatus();
+	Pad_ShowStates( v );		// (the list's rows at once: a padawan made or deleted, a network used)
+	tr.nextRead = 0;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -315,6 +1150,14 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 		text = va( "%s is starting.", Run );
 	} else if ( Train_Going( s ) ) {
 		text = va( "The last %s ended without finishing (the trainer was closed). %s starts again.", run, practice ? "PRACTICE" : "TRAIN" );
+	} else if ( s == "done" && !v["out"].empty() && !Q_stricmpn( v["out"].c_str(), "pad_", 4 ) ) {
+		// a padawan's run (its page, the queue): its own next network, which plays that padawan, not the base network
+		std::string	net = v["out"].substr( 0, v["out"].rfind( '.' ) );
+		std::string	who = Pad_Named( net );
+
+		text = who == net ? va( "The last %s was of a padawan no longer there.", run )
+			: va( "The last %s was %s's: it made its next network (%s)%s, which plays %s.", run, who.c_str(), Pad_NetDate( net ).c_str(),
+				practice ? "" : right >= 0 ? va( " with %i%% of its choices right", right ) : "", who.c_str() );
 	} else if ( s == "done" && !v["out"].empty() ) {
 		std::string	net = v["out"].substr( 0, v["out"].rfind( '.' ) );
 		qboolean	inUse = (qboolean)( !Q_stricmp( Cvar_VariableString( "sv_ai_padawanNet" ), net.c_str() ) );
@@ -368,6 +1211,22 @@ void CL_AIPadawanTrain_Frame( void ) {
 #else
 	tr.running = qfalse;
 #endif
+	tr.runPadawan = tr.running ? v["padawan"] : "";
+
+	// runs that ended (also while the game was closed): their networks
+	Train_TakeFinished();
+
+	// padawans from before they had networks of their own (0.5.x): the one they played with becomes their first
+	if ( !tr.gaveOwn ) {
+		tr.gaveOwn = qtrue;
+		Pad_GiveOwn();
+	}
+
+	// runs waiting and no helper (it was closed, or a run was asked for as one ended): it is started again
+	if ( !tr.running && !tr.asking && ( !tr.launched || cls.realtime - tr.launched > TRAIN_LAUNCH_MSEC ) && Train_Ready()
+		&& !Train_QueueLines().empty() ) {
+		Train_Launch();
+	}
 
 	// Pause Training While Playing: the file is there while a game is
 	if ( tr.running && cl_ai_padawanTrainPause->integer && cls.state == CA_ACTIVE && !clc.demoplaying ) {
@@ -385,8 +1244,9 @@ void CL_AIPadawanTrain_Frame( void ) {
 		Train_RemovePause();
 	}
 
-	// a new network: used from the next map (now, if no game is going)
-	if ( s == "done" && !v["out"].empty() ) {
+	// a new network for everyone: used from the next map (now, if no game is going); a padawan's run's is its
+	// own (finished.txt). (The status is read too for a run of an older helper, which wrote no finished.txt.)
+	if ( s == "done" && !v["out"].empty() && v["padawan"].empty() ) {
 		std::string net = v["out"].substr( 0, v["out"].rfind( '.' ) );
 
 		if ( Q_stricmp( net.c_str(), cl_ai_padawanTrainApplied->string ) ) {
@@ -412,6 +1272,15 @@ void CL_AIPadawanTrain_Frame( void ) {
 		Train_Start( qfalse );
 	}
 	Train_Show( v );
+	Pad_ShowStates( v );
+	if ( Cvar_VariableString( "ui_ai_padawanPageId" )[0] ) {
+		qboolean full = (qboolean)( cls.realtime >= tr.pageNext || cls.realtime < tr.pageNext - 1000 );
+
+		Pad_ShowPage( v, full );
+		if ( full ) {
+			tr.pageNext = cls.realtime + 1000;
+		}
+	}
 }
 
 /*
@@ -454,9 +1323,14 @@ static void CL_AIPadawanTrain_f( void ) {
 
 	tr.nextRead = 0;		// (the status read again at the next frame)
 	if ( !Q_stricmp( arg, "stop" ) ) {
-		fileHandle_t f;
+		fileHandle_t	f;
+		const char		*id = Cmd_Argv( 2 );
 
 		tr.asking = 0;
+		if ( id[0] && Q_stricmp( tr.runPadawan.c_str(), id ) ) {		// a padawan's run that waits: taken out
+			Cbuf_ExecuteText( EXEC_NOW, va( "ai_padawan_train takeout %s\n", id ) );
+			return;
+		}
 		if ( !tr.running ) {
 			Com_Printf( "AI Padawans: no training is going\n" );
 			return;
@@ -466,9 +1340,30 @@ static void CL_AIPadawanTrain_f( void ) {
 			FS_Printf( f, "stopped in the game\n" );
 			FS_FCloseFile( f );
 		}
-		Com_Printf( "AI Padawans: training stops; the network in use stays\n" );
+		Com_Printf( "AI Padawans: training stops; the network in use stays%s\n", Train_QueueLines().empty() ? "" : " (the next run waiting starts)" );
+	} else if ( !Q_stricmp( arg, "takeout" ) ) {
+		std::vector<std::string>	lines = Train_QueueLines(), kept;
+		const char					*id = Cmd_Argv( 2 );
+
+		for ( const std::string &l : lines ) {
+			if ( Q_stricmp( Train_LinePadawan( l ).c_str(), id ) ) {
+				kept.push_back( l );
+			}
+		}
+		Train_WriteQueue( kept );
+		Com_Printf( "AI Padawans: %i run%s taken out of the queue\n", (int)( lines.size() - kept.size() ), lines.size() - kept.size() == 1 ? "" : "s" );
+	} else if ( !Q_stricmp( arg, "queue" ) ) {
+		std::vector<std::string> lines = Train_QueueLines();
+
+		Com_Printf( "%s: %s\n", FS_AIPadawanPath( TRAIN_QUEUE ), lines.empty() ? "nothing waits" : "" );
+		for ( const std::string &l : lines ) {
+			Com_Printf( "  %s\n", l.c_str() );
+		}
 	} else if ( !Q_stricmp( arg, "cancel" ) ) {
 		tr.asking = 0;
+		if ( !tr.running ) {
+			Train_WriteQueue( std::vector<std::string>() );		// (no download: nothing can run)
+		}
 	} else if ( !Q_stricmp( arg, "status" ) ) {
 		std::map<std::string, std::string> v = Train_ReadStatus();
 
@@ -477,28 +1372,26 @@ static void CL_AIPadawanTrain_f( void ) {
 			Com_Printf( "  %s %s\n", kv.first.c_str(), kv.second.c_str() );
 		}
 		Com_Printf( "%s\n", Cvar_VariableString( "ui_ai_padawanTrain" ) );
-	} else if ( tr.running ) {
-		Com_Printf( "AI Padawans: training is going already (ai_padawan_train stop stops it)\n" );
 	} else if ( !Q_stricmp( arg, "cpu" ) || !Q_stricmp( arg, "cuda" ) ) {
 		tr.asking = 0;
 		Cvar_Set( "cl_ai_padawanTrainGpu", Q_stricmp( arg, "cuda" ) ? "cpu" : "cuda" );
-		Train_Start( tr.askedPractice );
-	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) || !Q_stricmp( arg, "practice" ) ) {
-		qboolean practice = (qboolean)!Q_stricmp( arg, "practice" );
-
-		if ( Train_Ready() ) {
-			tr.asking = 0;
-			Train_Start( practice );
-		} else {
-#ifdef _WIN32
-			tr.asking = Train_HasNvidia() ? 2 : 1;
-			tr.askedPractice = practice;
-#else
-			Train_Start( practice );
-#endif
+		if ( !tr.running ) {
+			Train_Launch();			// (the runs asked for wait in the queue)
 		}
+	} else if ( !Q_stricmp( arg, "padawan" ) ) {
+		int			n = Pad_Find( Cmd_Argv( 2 ) );
+		const char	*what = Cmd_Argv( 3 );
+
+		if ( n < 0 || ( Q_stricmp( what, "train" ) && Q_stricmp( what, "practice" ) ) ) {
+			Com_Printf( "ai_padawan_train padawan <padawan's id> train|practice%s\n", n < 0 ? ": no AI Padawan has that id" : "" );
+			return;
+		}
+		Pad_Run( n, (qboolean)!Q_stricmp( what, "practice" ) );
+	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) || !Q_stricmp( arg, "practice" ) ) {
+		Train_Start( (qboolean)!Q_stricmp( arg, "practice" ) );
 	} else {
-		Com_Printf( "ai_padawan_train [start | practice | cpu | cuda | cancel | stop | status]\n" );
+		Com_Printf( "ai_padawan_train [start | practice | padawan <id> train|practice | stop [<id>] | takeout <id> | queue | cpu | cuda | cancel | status]\n" );
+		return;
 	}
 	CL_AIPadawanTrain_Frame();
 }
@@ -508,12 +1401,53 @@ void CL_AIPadawanTrain_Init( void ) {
 	cl_ai_padawanTrainPause = Cvar_Get( "cl_ai_padawanTrainPause", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainMinutes = Cvar_Get( "cl_ai_padawanTrainMinutes", "10", CVAR_ARCHIVE );
 	cl_ai_padawanPracticeMinutes = Cvar_Get( "cl_ai_padawanPracticeMinutes", "60", CVAR_ARCHIVE );
+	// a padawan's practice and training options (Pad_PracticeArgs, Pad_TrainArgs)
+	Cvar_Get( "cl_ai_padawanPracticeMaps", "played", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeMap", "ffa_bespin", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeMapList", "", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeStock", "2", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeSkill", "0", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeVsPadawans", "1", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeVsOlder", "1", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeVsNetworks", "1", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeForce", "0", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeForceDisable", "0", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeForceFixed", "0", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeSaberOnly", "0", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanTrainFrom", "mostly", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanTrainPatience", "3", CVAR_ARCHIVE );
 	cl_ai_padawanTrainGpu = Cvar_Get( "cl_ai_padawanTrainGpu", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainApplied = Cvar_Get( "cl_ai_padawanTrainApplied", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainPython = Cvar_Get( "cl_ai_padawanTrainPython", "", CVAR_ARCHIVE );
 	Cvar_Get( "ui_ai_padawanTrain", "", CVAR_TEMP );
 	Cvar_Get( "ui_ai_padawanTrainMode", "", CVAR_TEMP );
+	for ( int n = 0; n < PAD_MAX; n++ ) {
+		Cvar_Get( va( "ui_ai_padawanRun%i", n ), "", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanRowName%i", n ), "", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanRow%i", n ), "0", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanRowBusy%i", n ), "0", CVAR_TEMP );
+	}
+	Cvar_Get( "ui_ai_padawanAddStart", "0", CVAR_TEMP );	// ADD's Starts From (Pad_ShowStarts)
+	for ( int i = 0; i < PAD_STARTS; i++ ) {
+		Cvar_Get( va( "ui_ai_padawanStart%i", i ), "", CVAR_TEMP );
+	}
+	Cvar_Get( "ui_ai_padawanPageId", "", CVAR_TEMP );		// the padawan's page (Pad_ShowPage)
+	Cvar_Get( "ui_ai_padawanPageRun", "none", CVAR_TEMP );
+	for ( const char *name : { "Name", "Who", "Net", "State" } ) {
+		Cvar_Get( va( "ui_ai_padawanPage%s", name ), "", CVAR_TEMP );
+	}
+	for ( int i = 0; i < PAGE_PROGRESS; i++ ) {
+		Cvar_Get( va( "ui_ai_padawanPageProg%i", i ), "", CVAR_TEMP );
+	}
+	for ( int i = 0; i < PAGE_HISTORY; i++ ) {
+		Cvar_Get( va( "ui_ai_padawanHist%i", i ), "", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanHistRow%i", i ), "0", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanHistUse%i", i ), "0", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanHistNet%i", i ), "", CVAR_TEMP );
+	}
+	Cvar_Get( "ui_ai_padawanHistMore", "", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_train", CL_AIPadawanTrain_f );
+	Cmd_AddCommand( "ai_padawan_own", CL_AIPadawanOwn_f );
 	FS_AIPadawanRemove( TRAIN_PAUSE );		// (left by a game that did not close as it should)
 }
 
@@ -531,4 +1465,5 @@ void CL_AIPadawanTrain_Shutdown( void ) {
 		Train_Start( qfalse );
 	}
 	Cmd_RemoveCommand( "ai_padawan_train" );
+	Cmd_RemoveCommand( "ai_padawan_own" );
 }

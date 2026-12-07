@@ -1,0 +1,765 @@
+//----------------------------------------------------------------------------------------------
+//
+//  Force Rules: what the server allows of each force power, for every player and bot. Opened from Host
+//  Game (createserver.menu_patch: the row JK2 has for Disable Force). Each power is Off
+//  (g_forcePowerDisable), each player's own choice, or fixed at a level every player has at no cost
+//  (g_forcePowerFixed, bg_misc.c BG_ForcePowerFixed; the game gives it in w_force.c WP_InitForcePowers
+//  and puts everyone on the light side). Sabers Only is Host Game's Lightsaber Only. The choices are
+//  the cvars ui_forceRule0 to 17 (the order of forcePowers_t) and ui_forceRulesSaberOnly, which
+//  uiScript forceRules get / set / reset read and write (ui_main.c UI_ForceRulesScript).
+//
+//----------------------------------------------------------------------------------------------
+{
+	menuDef
+	{
+		name				"forcerules"
+		visible				0
+		fullscreen			0
+		rect				70 24 500 432
+		focusColor			1 1 1 1
+		style				1
+		border				1
+		popup
+		rowValueX			104
+		descX				320
+		descY				392
+		descScale			0.55
+		descColor			.235 .882 .847 1
+		descAlignment		ITEM_ALIGN_CENTER
+
+		onOpen
+		{
+			uiScript		forceRules get ;
+			setFocus		doneText
+		}
+
+		onESC
+		{
+			uiScript		forceRules set ;
+			close			forcerules
+		}
+
+		itemDef
+		{
+			name			back
+			dialogPart		frame
+			style			WINDOW_STYLE_FILLED
+			rect			0 0 500 432
+			backcolor		.02 .03 .10 .97
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			frame_pic
+			dialogPart		frame
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			0 0 500 432
+			background		"gfx/menus/menu_box_dark"
+			forecolor		1 1 1 1
+			decoration
+			visible			1
+		}
+
+		itemDef
+		{
+			name			screenTitle
+			dialogPart		title
+			text			"Force Rules"
+			style			WINDOW_STYLE_SHADER
+			background		"gfx/menus/menu_blendbox"
+			rect			10 5 480 20
+			font			3
+			textscale		0.7
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		1
+			forecolor		1 1 1 1
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			headNeutral
+			dialogPart		text
+			text			"NEUTRAL"
+			rect			24 52 220 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			rule_jump
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Jump"
+			descText		"Jump: how high and far players leap."
+			cvar			"ui_forceRule1"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 70 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_speed
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Speed"
+			descText		"Speed: a burst of running faster than others."
+			cvar			"ui_forceRule2"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 88 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_push
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Push"
+			descText		"Push: throws players and things away."
+			cvar			"ui_forceRule3"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 106 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_pull
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Pull"
+			descText		"Pull: draws players and things near."
+			cvar			"ui_forceRule4"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 124 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_seeing
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Seeing"
+			descText		"Seeing: shows players through walls and in the dark."
+			cvar			"ui_forceRule14"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 142 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_saberattack
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Saber Offense"
+			descText		"Saber Offense: the saber styles a player has (1 to 3)."
+			cvar			"ui_forceRule15"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 160 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_saberdefend
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Saber Defense"
+			descText		"Saber Defense: how well the saber blocks shots and blows."
+			cvar			"ui_forceRule16"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 178 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_saberthrow
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Saber Throw"
+			descText		"Saber Throw: throwing the saber, and how far."
+			cvar			"ui_forceRule17"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			24 196 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			saberonly
+			dialogPart		text
+			type			ITEM_TYPE_YESNO
+			text			"Sabers Only"
+			descText		"Every weapon but the lightsaber is off, as Lightsaber Only in Host Game."
+			cvar			"ui_forceRulesSaberOnly"
+			rect			24 224 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			headLight
+			dialogPart		text
+			text			"LIGHT SIDE"
+			rect			262 52 220 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			rule_heal
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Heal"
+			descText		"Heal: gives back health."
+			cvar			"ui_forceRule0"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 70 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_protect
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Protect"
+			descText		"Protect: takes less damage for a time."
+			cvar			"ui_forceRule9"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 88 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_absorb
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Absorb"
+			descText		"Absorb: takes in force powers used on the player."
+			cvar			"ui_forceRule10"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 106 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_mindtrick
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Mind Trick"
+			descText		"Mind Trick: makes the player unseen to others."
+			cvar			"ui_forceRule5"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 124 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_teamheal
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Team Heal"
+			descText		"Team Heal: heals team mates near (team games)."
+			cvar			"ui_forceRule11"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 142 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			headDark
+			dialogPart		text
+			text			"DARK SIDE"
+			rect			262 172 220 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		0
+			forecolor		1 1 1 0.7
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			rule_grip
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Grip"
+			descText		"Grip: holds and chokes a player."
+			cvar			"ui_forceRule6"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 190 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_drain
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Drain"
+			descText		"Drain: takes force energy and health from players."
+			cvar			"ui_forceRule13"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 208 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_lightning
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Lightning"
+			descText		"Lightning: hurts players in front."
+			cvar			"ui_forceRule7"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 226 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_rage
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Rage"
+			descText		"Rage: faster and stronger, at the cost of health."
+			cvar			"ui_forceRule8"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 244 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			rule_teamenergize
+			dialogPart		text
+			type			ITEM_TYPE_MULTI
+			text			"Team Energize"
+			descText		"Team Energize: gives team mates near force energy (team games)."
+			cvar			"ui_forceRule12"
+			cvarFloatList	{ "Off" -1 "Player's Choice" 0 "Fixed: Level 1" 1 "Fixed: Level 2" 2 "Fixed: Level 3" 3 }
+			rect			262 262 220 17
+			textalign		ITEM_ALIGN_LEFT
+			textalignx		0
+			textaligny		1
+			font			2
+			textscale		.6
+			forecolor		1 1 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+			}
+		}
+
+		itemDef
+		{
+			name			note1
+			dialogPart		text
+			text			"Off: no one has the power. Player's Choice: each player sets its level with their points, as always."
+			rect			10 288 480 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		0
+			forecolor		1 1 1 0.75
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			note2
+			dialogPart		text
+			text			"Fixed: every player has the power at that level, and it costs them no points."
+			rect			10 302 480 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		0
+			forecolor		1 1 1 0.75
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			note3
+			dialogPart		text
+			text			"With any power fixed, every player is on the light side; their force page shows the fixed powers locked."
+			rect			10 316 480 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		0
+			forecolor		1 1 1 0.75
+			visible			1
+			decoration
+		}
+
+		itemDef
+		{
+			name			note4
+			dialogPart		text
+			text			"The rules hold from the next game you host, for every player and bot in it."
+			rect			10 330 480 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		0
+			forecolor		1 1 1 0.75
+			visible			1
+			decoration
+			cvarTest		"ui_forceRulesFor"
+			hideCvar		{ "practice" }
+		}
+
+		// opened from an AI Padawan's practice options (SET, its own rules: ui_forceRulesFor practice)
+		itemDef
+		{
+			name			note4practice
+			dialogPart		text
+			text			"These are practice's own rules: they hold in the games an AI Padawan practises in."
+			rect			10 330 480 16
+			font			2
+			textscale		0.5
+			textalign		ITEM_ALIGN_CENTER
+			textalignx		240
+			textaligny		0
+			forecolor		1 .85 .45 1
+			visible			1
+			decoration
+			cvarTest		"ui_forceRulesFor"
+			showCvar		{ "practice" }
+		}
+
+		itemDef
+		{
+			name			resetButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			105 390 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			resetText
+			dialogPart		button
+			text			"RESET"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			105 390 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript forceRules reset
+			}
+
+			mouseEnter
+			{
+				show		resetButton
+			}
+
+			mouseExit
+			{
+				hide		resetButton
+			}
+		}
+
+		itemDef
+		{
+			name			doneButton
+			dialogPart		buttonback
+			group			none
+			style			WINDOW_STYLE_SHADER
+			rect			265 390 130 30
+			background		"gfx/menus/menu_buttonback"
+			forecolor		1 1 1 1
+			decoration
+			visible			0
+		}
+
+		itemDef
+		{
+			name			doneText
+			dialogPart		button
+			text			"DONE"
+			type			ITEM_TYPE_BUTTON
+			style			WINDOW_STYLE_FILLED
+			font			3
+			textscale		.7
+			rect			265 390 130 30
+			textalignx		65
+			textaligny		6
+			textalign		ITEM_ALIGN_CENTER
+			forecolor		0.65 0.65 1 1
+			visible			1
+
+			action
+			{
+				play		"sound/interface/button1.wav"
+				uiScript forceRules set ;
+				close forcerules
+			}
+
+			mouseEnter
+			{
+				show		doneButton
+			}
+
+			mouseExit
+			{
+				hide		doneButton
+			}
+		}
+	}
+}

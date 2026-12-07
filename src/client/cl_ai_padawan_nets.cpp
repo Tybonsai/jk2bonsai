@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-The AI Padawans' networks: the list in Players Seen's NETWORKS pop-up (ai_padawan_players.menu,
+The AI Padawans' networks: the list in the Training part's NETWORKS pop-up (ai_padawan_players.menu,
 menu ai_padawan_networks), to pick the one that plays them, delete one, or prune old ones.
 
 Every network the trainer made is in the AI Padawans' folder, networks/<name>.jkpn, with its report
@@ -25,7 +25,9 @@ in use is never deleted.
   cl_ai_padawanNetPoor        prune: networks that did no better than always choosing the commonest
   cl_ai_padawanNetPruneAfter  prune that way when training made a new network
 
-Prune removes a network that any of its settings name; the network in use always stays.
+Prune removes a network that any of its settings name; the network in use always stays, and so does
+the network each Custom Padawan plays (its line's "net"). A padawan's own networks
+(pad_<id>_<date>_<time>, its history) are counted apart: Keep keeps the newest few of each padawan's.
 ===========================================================================
 */
 #include "client.h"
@@ -71,6 +73,36 @@ static const int		olderValues[] = { 0, 1, 7, 30 };
 
 static const char *Net_InUse( void ) {
 	return Cvar_VariableString( "sv_ai_padawanNet" );
+}
+
+// the Custom Padawan that plays the network (its line's "net"; the lines: ui_ai_padawan0 to 15), its name
+// without colours; "" if none does
+static std::string Net_PadawanOf( const std::string &name ) {
+	for ( int n = 0; n < 16; n++ ) {
+		const char *line = Cvar_VariableString( va( "ui_ai_padawan%i", n ) );
+
+		if ( !line[0] ) {
+			break;
+		}
+		if ( !Q_stricmp( Info_ValueForKey( line, "net" ), name.c_str() ) ) {
+			char clean[64];
+
+			Q_strncpyz( clean, Info_ValueForKey( line, "n" ), sizeof( clean ) );
+			Q_CleanStr( clean, qfalse );
+			return clean[0] ? clean : "an AI Padawan";
+		}
+	}
+	return "";
+}
+
+// what Keep counts a network among: a padawan's own (pad_<id>_), or the rest
+static std::string Net_Group( const std::string &name ) {
+	size_t at;
+
+	if ( Q_stricmpn( name.c_str(), "pad_", 4 ) || ( at = name.find( '_', 4 ) ) == std::string::npos ) {
+		return "";
+	}
+	return name.substr( 0, at + 1 );
 }
 
 // a number after "key": in a report (the trainer's json)
@@ -157,8 +189,12 @@ static void Net_Scan( bool toPicked = false ) {
 		n.name = stem;
 		n.bytes = FS_AIPadawanSize( va( "networks/%s", files[i] ) );
 		memset( &t, 0, sizeof( t ) );
+		std::string	group = Net_Group( stem );
+		const char	*dated = group.empty() ? stem : stem + group.size() - 1;		// (pad_<id>_<date>_<time>: from the _ before the date)
+
 		if ( sscanf( stem, "padawan_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6
-			|| sscanf( stem, "practice_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6 ) {
+			|| sscanf( stem, "practice_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6
+			|| ( !group.empty() && sscanf( dated, "_%4d%2d%2d_%2d%2d%2d", &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec ) == 6 ) ) {
 			t.tm_year -= 1900;
 			t.tm_mon -= 1;
 			t.tm_isdst = -1;
@@ -199,10 +235,16 @@ static bool Net_Poor( const net_t &n ) {
 static bool Net_Pruned( int i ) {
 	const net_t	&n = nl.nets[i];
 
-	if ( !Q_stricmp( n.name.c_str(), Net_InUse() ) ) {
+	std::string	group = Net_Group( n.name );
+	int			rank = 0;
+
+	if ( !Q_stricmp( n.name.c_str(), Net_InUse() ) || !Net_PadawanOf( n.name ).empty() ) {
 		return false;
 	}
-	return ( cl_ai_padawanNetKeep->integer > 0 && i >= cl_ai_padawanNetKeep->integer )
+	for ( int j = 0; j < i; j++ ) {				// (newer ones of its group)
+		rank += Net_Group( nl.nets[j].name ) == group;
+	}
+	return ( cl_ai_padawanNetKeep->integer > 0 && rank >= cl_ai_padawanNetKeep->integer )
 		|| ( cl_ai_padawanNetOlder->integer > 0 && n.when > 0 && time( NULL ) - n.when > cl_ai_padawanNetOlder->integer * 86400LL )
 		|| ( cl_ai_padawanNetPoor->integer && Net_Poor( n ) );
 }
@@ -262,8 +304,10 @@ static void Net_Show( void ) {
 		Cvar_Set( va( "ui_ai_padawanNet%iRight", r ), n ? ( n->right >= 0 ? va( "%i%%", n->right ) : "-" ) : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iMins", r ), n ? ( n->minutes >= 0 ? va( "%i min", n->minutes ) : "-" ) : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iSize", r ), n ? Net_Bytes( n->bytes ).c_str() : "" );
+		std::string	padawan = n ? Net_PadawanOf( n->name ) : "";
+
 		Cvar_Set( va( "ui_ai_padawanNet%iNote", r ), !n ? "" : !Q_stricmp( n->name.c_str(), inUse ) ? "IN USE"
-			: n->practised >= 0 ? "practised" : Net_Poor( *n ) ? "no better than guessing" : "" );
+			: !padawan.empty() ? va( "plays %s", padawan.c_str() ) : n->practised >= 0 ? "practised" : Net_Poor( *n ) ? "no better than guessing" : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iThere", r ), n ? "1" : "0" );
 	}
 	Cvar_Set( "ui_ai_padawanNetPick", va( "%i", nl.picked >= nl.top && nl.picked < nl.top + NET_ROWS ? nl.picked - nl.top : -1 ) );
@@ -286,6 +330,11 @@ static void Net_Show( void ) {
 	Cvar_Set( "ui_ai_padawanNetPrune", removes ? va( "This removes %i network%s (%s).", removes, removes == 1 ? "" : "s", Net_Bytes( removesBytes ).c_str() )
 		: "This removes nothing now." );
 	Cvar_Set( "ui_ai_padawanNetSaid", nl.said.c_str() );
+}
+
+// (for a padawan deleted: client/cl_ai_padawan_train.cpp)
+bool CL_AIPadawanNets_Remove( const std::string &name ) {
+	return Net_Remove( name );
 }
 
 // the networks the prune settings name, to the Recycle Bin; how many went
@@ -361,6 +410,8 @@ static void CL_AIPadawanNets_f( void ) {
 		if ( !n ) {
 		} else if ( !Q_stricmp( n->name.c_str(), Net_InUse() ) ) {
 			nl.said = "That one plays your AI Padawans: USE another first.";
+		} else if ( !Net_PadawanOf( n->name ).empty() ) {
+			nl.said = va( "That one plays %s: give it another first.", Net_PadawanOf( n->name ).c_str() );
 		} else {
 			std::string when = Net_When( *n ), name = n->name;
 

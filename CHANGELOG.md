@@ -4,6 +4,31 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.6.0
+
+- **AI Padawans have a tab of their own** on the main menu and in the game's menu: Custom Padawans,
+  Training (what is recorded and its settings, moved from Setup, and TRAIN, PRACTICE and NETWORKS for the
+  shared network new padawans start from, moved from Players Seen) and Players Seen (who is who).
+- **Custom Padawans** is a list like a friends list: each padawan with a portrait of its character, its
+  name and what it is doing (Idle, Waiting, Training, Practising). ADD makes a new one: who it copies (you,
+  or a player you have seen), its looks (a saved character, one from the list, or one you make) and the
+  network it starts from (the shared one trained on everyone, or any network you have, older ones too).
+- **Each padawan has its own network**, copied when it is made, and plays it in games. Click a padawan for
+  its page: CUSTOMIZE, TRAIN (learns more from new play of its person), PRACTICE (games of its own), STOP,
+  its earlier networks with a way back to one, and how a run is going: time, rounds, map, the game's bots'
+  skill, its score now and at the start, the best so far, and how it does against each opponent. One run
+  goes at a time; the others wait their turn.
+- **TRAIN and PRACTICE have options**, with help on each: training time, what it learns from and when it
+  stops; practice time, maps (its person's maps, one map, every free-for-all map or your own list; maps
+  without bot routes are marked), how many of the game's bots and their skill, its training partners
+  (other padawans, its older selves, your other networks) and force rules of its own.
+- **Force Rules in Host Game**: each force power Off, the player's choice, or fixed at level 1, 2 or 3 for
+  everyone, and Sabers Only. The server enforces them, so they hold for every player and bot. Fixed
+  levels put everyone on the light side, and the force page shows the fixed powers locked; a line under
+  its templates names the fixed dark-side powers, which the light side's page has no rows for.
+- Your padawans and networks from 0.5.x carry over: each padawan gets a network of its own, and nothing
+  is deleted.
+
 ## 0.5.2
 
 - STOP in Players Seen now ends a practice properly. Before, a practice stopped from the game (or
