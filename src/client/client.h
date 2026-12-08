@@ -483,8 +483,8 @@ void CL_AIPadawan_Gamestate( void );
 void CL_AIPadawan_Snapshot( void );
 void CL_AIPadawan_Command( const usercmd_t *cmd );
 void CL_AIPadawan_Stop( void );
-void CL_AIPadawanPlayers_Init( void );				// the players AI Padawans know (cl_ai_padawan_players.cpp)
-void CL_AIPadawanPlayers_Shutdown( void );
+void CL_AIPadawanPlay_Init( void );					// the player's own play, kept for them (cl_ai_padawan_play.cpp)
+void CL_AIPadawanPlay_Shutdown( void );
 void CL_AIPadawanTrain_Init( void );					// training AI Padawans from the game (cl_ai_padawan_train.cpp)
 void CL_AIPadawanTrain_Frame( void );
 void CL_AIPadawanTrain_Draw( void );
@@ -492,7 +492,16 @@ void CL_AIPadawanTrain_Shutdown( void );
 void CL_AIPadawanNets_Init( void );					// the networks: pick, delete, prune (cl_ai_padawan_nets.cpp)
 void CL_AIPadawanNets_Trained( void );
 void CL_AIPadawanNets_Shutdown( void );
-void CL_AIPadawanPlayers_AddOwn( const char *file, int client, int from, int to, int played, long long real );
+void CL_AIPadawanRegistry_Init( void );				// public AI Padawans: the registry (cl_ai_padawan_registry.cpp)
+void CL_AIPadawanRegistry_Frame( void );
+void CL_AIPadawanRegistry_Shutdown( void );
+void CL_AIPadawanRegistry_NewNetwork( const char *id );
+const char *CL_AIPadawanRegistry_Words( const char *id, qboolean shortly );
+int CL_AIPadawanRegistry_GotCount( void );
+qboolean CL_AIPadawanRegistry_Got( int i, char *who, int whoSize, char *name, int nameSize, char *net, int netSize, int *grade, qboolean *bonsai );
+int CL_AIPadawanTrain_NetGrade( const char *net );		// a network's Self-Reported Grade, -1: not tested
+const char *CL_AIPadawanTrain_GradeName( int grade );
+void CL_AIPadawanPlay_AddOwn( const char *file, int client, int from, int to, int played, long long real );
 void CL_KillTracker_Gamestate( void );
 void CL_KillTracker_Snapshot( void );
 void CL_KillTracker_Frame( void );

@@ -11,9 +11,9 @@
 //  ai_padawan_create), where a new one's looks are chosen and nothing is made until CREATE. BACK closes the tab (in
 //  JK2's look at the bottom right, as its Setup has it; the theme's at the bottom left, as its pages). TRAINING (ai_padawan_training, here): the recording
 //  and training settings, rows of the engine's settings list (page aipadawans), and the base network new padawans start
-//  from: what is kept, TRAIN, PRACTICE, NETWORKS (ai_padawan_players.menu's second menu), STOP and the trainer's download
-//  question (src/client/cl_ai_padawan_train.cpp; the console command ai_padawan_tab training opens it). PLAYERS SEEN
-//  (ai_padawan_players.menu): who is who among the players they learn from.
+//  from: what is kept, TRAIN, PRACTICE, NETWORKS (ai_padawan_networks.txt), STOP and the trainer's download
+//  question (src/client/cl_ai_padawan_train.cpp; the console command ai_padawan_tab training opens it). PUBLIC
+//  (ai_padawan_public.txt): the registry's public AI Padawans, to download, and the ranking.
 
 screen ai_padawan_tab {
 	role panel
@@ -21,12 +21,12 @@ screen ai_padawan_tab {
 	onOpen { uiScript ai_padawan overview ; setFocus backText }
 	onEsc { close ai_padawan_tab }
 	text screenTitle { role title label "AI Padawans Overview" }
-	// the tab strip: the three parts of the AI Padawans' tab (ai_padawan_tab.menu, ai_padawan_players.menu)
+	// the tab strip: the three parts of the AI Padawans' tab (this file, and ai_padawan_public.txt)
 	image tab_tab_well {  }
 	text tab_tab { label "CUSTOM PADAWANS" }
 	image tab_tab_line {  }
 	button tab_training { label "TRAINING" help "What your AI Padawans learn from: the recordings, and when they train." do { open ai_padawan_training ; close ai_padawan_tab } }
-	button tab_players { label "PLAYERS SEEN" help "Who is who among the players your AI Padawans learn from." do { open ai_padawan_players ; close ai_padawan_tab } }
+	button tab_public { label "PUBLIC" help "Public AI Padawans: the registry's list and ranking, to download; yours, once shared." do { open ai_padawan_public ; close ai_padawan_tab } }
 	text none { label "No AI Padawans yet: CREATE NEW AI PADAWAN makes one. It copies how you play, from what is recorded of you." cvarTest "ui_ai_padawanRow0" showCvar { "0" } }
 	button pad0 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow0" showCvar { "1" } do { uiScript ai_padawan page 0 } }
 	custom pad0Picture { ownerdraw 319 special 0 decoration cvarTest "ui_ai_padawanRow0" showCvar { "1" } }
@@ -116,15 +116,15 @@ screen ai_padawan_tab {
 screen ai_padawan_training {
 	role panel
 	context both
-	onOpen { exec "ai_padawan_players show" setFocus backText }
+	onOpen { exec "ai_padawan_play show" setFocus backText }
 	onEsc { close ai_padawan_training }
 	text screenTitle { role title label "AI Padawans" }
-	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies a player and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_training } }
+	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies you and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_training } }
 	image tab_training_well {  }
 	text tab_training { label "TRAINING" }
 	image tab_training_line {  }
-	button tab_players { label "PLAYERS SEEN" help "Who is who among the players your AI Padawans learn from." do { open ai_padawan_players ; close ai_padawan_training } }
-	text about { label "What your AI Padawans learn from: the games you host and your own play, recorded here. TRAIN makes the base network that new padawans start from, and PRACTICE improves it." }
+	button tab_public { label "PUBLIC" help "Public AI Padawans: the registry's list and ranking, to download; yours, once shared." do { open ai_padawan_public ; close ai_padawan_training } }
+	text about { label "What your AI Padawans learn from: your own play, recorded here. TRAIN makes the base network that new padawans start from, and PRACTICE improves it." }
 	// how much there is to learn from, and the base network: the one new padawans start from (a copy each)
 	text sizes { cvar "ui_ai_padawanSizes" }
 	// training a new base network from all of this (src/client/cl_ai_padawan_train.cpp): how far it is, and its buttons

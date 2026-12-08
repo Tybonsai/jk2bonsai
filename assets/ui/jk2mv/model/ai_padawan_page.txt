@@ -4,7 +4,7 @@
 //  An AI Padawan's page, opened from its row in the AI Padawans' tab (uiScript ai_padawan page <n>, ui_ai_padawans.c).
 //  The engine fills it (client/cl_ai_padawan_train.cpp, Pad_ShowPage) while ui_ai_padawanPageId names it: its name,
 //  what it is doing (ui_ai_padawanPageState; ui_ai_padawanPageRun idle, wait or run says which buttons show), who it
-//  copies, its network; while it runs its progress (ui_ai_padawanPageProg<i>), else its networks, the newest first, with
+//  copies, its network, that network's grade (ui_ai_padawanPageGrade), its teachers (ui_ai_padawanPageTeach) and its standing in the registry (ui_ai_padawanPagePublic; SHARE: ai_padawan_public.txt; ui_ai_padawanPageRun retired once it is retired there); while it runs its progress (ui_ai_padawanPageProg<i>), else its networks, the newest first, with
 //  USE for those not in use (ui_ai_padawanHist<i>, ...HistRow<i>, ...HistUse<i>). Its picture is ownerdraw 319, special
 //  200; its title "<name> - AI Padawan" (ui_ai_padawanPageTitle, ui_ai_padawans.c). CUSTOMIZE opens Customize AI
 //  Padawan on it (ai_padawans.txt); SPAWN and REMOVE ask the server of the game the player is in to let it join or
@@ -25,12 +25,20 @@ screen ai_padawan_page {
 	text stateBusy { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" showCvar { "run" , "wait" , "ask" } }
 	text who { cvar "ui_ai_padawanPageWho" }
 	text net { cvar "ui_ai_padawanPageNet" }
+	// its Self-Reported Grade: the highest skill of the stock bots its network beat in the test a run ends with
+	text grade { cvar "ui_ai_padawanPageGrade" }
+	// its teachers (the options of TRAIN and PRACTICE choose one); empty without one
+	text teach { cvar "ui_ai_padawanPageTeach" }
+	// its standing in the registry, once it is public (ai_padawan_public.txt): its Bonsai Grade, or that it is retired
+	text public { cvar "ui_ai_padawanPagePublic" }
 	// into the game the player is in, and out of it again
 	button spawnText { label "SPAWN" help "Asks the server of the game you are in to let it join." do { uiScript ai_padawan spawn } }
 	button removeText { label "REMOVE" help "Asks the server to take it out of the game again." do { uiScript ai_padawan remove } }
 	button customizeText { label "CUSTOMIZE" help "Its name, character, lightsaber and style." do { open ai_padawans } }
 	button trainText { label "TRAIN" help "Carries on from its own network with what was recorded of its person: its options first." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options train } }
 	button practiceText { label "PRACTICE" help "Carries on from its own network in games of its own: its options first." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options practice } }
+	button shareText { label "SHARE" help "Makes it public: others can download it, and it duels for its Bonsai Grade." do { open ai_padawan_share } }
+	text retiredLine { label "Retired: it trains and practises no more." cvarTest "ui_ai_padawanPageRun" showCvar { "retired" } }
 	button stopText { label "STOP" help "Stops its run: it keeps the network it had." cvarTest "ui_ai_padawanPageRun" showCvar { "run" } do { uiScript ai_padawan run stop } }
 	button takeoutText { label "TAKE OUT" help "Takes its run out of the queue." cvarTest "ui_ai_padawanPageRun" showCvar { "wait" } do { uiScript ai_padawan run takeout } }
 	text progHead { label "Its progress" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }

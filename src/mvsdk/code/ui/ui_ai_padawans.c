@@ -8,17 +8,13 @@ of keys and values: what a profile keeps (ui_profiles.c: n name, m model, c1 col
 the custom character last applied), and
 
   s   skill, 1 to 5      id  what tells it from the others for good, whatever it is renamed to
-  b   its blend: whose style it plays in, players with weights ("me:55,s3:30,-:15"; the engine's
-      client/cl_ai_padawan_players.cpp draws a new one, server/sv_ai_padawan.cpp plays it)
-  who the player it copies (a Players Seen id, "me" for this computer's player); a new one copies the
-      player, its blend that player alone
+  who the player it copies: "me", this computer's player (client/cl_ai_padawan_play.cpp keeps their play)
   net its own network (networks/pad_<id>_<date>_<time>, the engine's client/cl_ai_padawan_train.cpp):
       made when it is created (ai_padawan_own <id> new), trained and practised from then on; the
       engine sets it when a run made a new one, so a line written here keeps the one stored
 
-ui_ai_padawan is the number of the one chosen; ui_ai_padawanSkill and ui_ai_padawanBlend hold its
-skill and blend while it is shown (ui_ai_padawanBlendText says the blend in words; NEW STYLE draws
-another: ai_padawan_players blend new). The skill is no longer chosen in the menus: with its own
+ui_ai_padawan is the number of the one chosen; ui_ai_padawanSkill holds its skill while it is
+shown. The skill is no longer chosen in the menus: with its own
 network an AI Padawan's play is the network's (server/sv_ai_padawan.cpp), the skill only the bot
 code's where the network is missing; a line keeps the one it has (a new one AI_PADAWAN_SKILL).
 
@@ -37,7 +33,7 @@ or the screen closes without (nothing made, the player's own back).
   uiScript ai_padawan overview    the Overview (ui/jk2mv/model/ai_padawan_tab.txt) opened: ui_ai_padawanCount, which
                                   says whether there is room for another (CREATE NEW AI PADAWAN, or that all are made)
   uiScript ai_padawan draft       CREATE NEW AI PADAWAN: Create New AI Padawan, where there is room
-  uiScript ai_padawan draft begin it opened: a new one that copies the player ("me", its blend the player alone),
+  uiScript ai_padawan draft begin it opened: a new one that copies the player ("me"),
                                   their looks to start from, the next "AI Padawan <n>" its name; end: it closed, and
                                   where CREATE did not make it nothing is (the player's own looks back)
   uiScript ai_padawan create      CREATE: the draft becomes an AI Padawan, its line and its own network (a copy of
@@ -48,7 +44,8 @@ or the screen closes without (nothing made, the player's own back).
                                   ui_ai_padawanEditTitle, "Customize AI Padawan <name>" (both kept up to date here)
   uiScript ai_padawan options <train|practice>   the page's TRAIN and PRACTICE: the run's options first
                                   (ui/jk2mv/model/ai_padawan_options.txt: rows of the engine's settings list, pages aitrain and
-                                  aipractice), START then runs it. For practice the free-for-all maps of the arenas' files
+                                  aipractice, and aiteach: its teacher, whose list the engine fills, ai_padawan_own
+                                  <id> teachers), START then runs it. For practice the free-for-all maps of the arenas' files
                                   go into ui_ai_padawanMap<n> (One Map's list; a map without bot routes says so), and while
                                   it shows ui_ai_padawanPracMaps says which maps it practises on
   uiScript ai_padawan forceRules  the practice options' SET: the Force Rules pop-up for Host Game's rules or for the
@@ -56,7 +53,6 @@ or the screen closes without (nothing made, the player's own back).
   uiScript ai_padawan run <what>  the page's buttons, for the AI Padawan it shows: train, practice, stop, takeout, delete
                                   (it and its networks), use <row> (a network of its history back in use); cpu, cuda,
                                   cancel: the answer to the trainer's download question
-  uiScript ai_padawan style       another blend for it, drawn at random (NEW STYLE)
   uiScript ai_padawan spawn       the page's SPAWN: asks the server of the game the player is in to let it join
   uiScript ai_padawan remove      the page's REMOVE: asks it to take it out again
 ===========================================================================
@@ -70,6 +66,7 @@ or the screen closes without (nothing made, the player's own back).
 #define AI_PADAWAN_CREATE		"ai_padawan_create"		// Create New AI Padawan
 #define AI_PADAWAN_SKILL		"4"
 #define AI_PADAWAN_PROFILES		16			// (ui_profiles.c's PROFILE_MAX)
+#define AI_PADAWAN_PUB_ROWS		8			// the rows of the Public part's list (the engine's REG_ROWS)
 #define AI_PADAWAN_MAPS			64			// maps the practice options' One Map offers (ui_ai_padawanMap<n>)
 #define AI_PADAWAN_OPTIONS		"ai_padawan_practice"
 
@@ -95,8 +92,6 @@ static void AIPadawan_Register( void ) {
 		trap_Cvar_Register( NULL, va( "ui_ai_padawan%i", n ), "", CVAR_ARCHIVE | CVAR_GLOBAL );
 	}
 	trap_Cvar_Register( NULL, "ui_ai_padawanSkill", AI_PADAWAN_SKILL, 0 );
-	trap_Cvar_Register( NULL, "ui_ai_padawanBlend", "", 0 );
-	trap_Cvar_Register( NULL, "ui_ai_padawanBlendText", "", 0 );
 	trap_Cvar_Register( NULL, "ui_ai_padawanCount", "0", 0 );
 	trap_Cvar_Register( NULL, "ui_ai_padawanStatus", "", 0 );
 	trap_Cvar_Register( NULL, "ui_ai_padawanPageTitle", "AI Padawan", 0 );
@@ -110,11 +105,13 @@ static void AIPadawan_Register( void ) {
 
 /*
 A picture of a character: its icon (models/players/<model>/icon_<skin>; for a created character the engine
-answers with the portrait kept when it was made). which: 0-15 the AI Padawan n, 100-115 the saved character n.
+answers with the portrait kept when it was made). which: 0-15 the AI Padawan n, 100-115 the saved character n,
+200 the AI Padawan whose page shows, 300-307 the public AI Padawan in that row of the Public part's list: the
+engine names its model in ui_ai_padawanPub<row>Model. A model this game does not have has no picture.
 */
 void UI_AIPadawans_DrawPortrait( int which, float x, float y, float w, float h ) {
-	static char			names[AI_PADAWAN_MAX + AI_PADAWAN_PROFILES][MAX_QPATH * 2];
-	static qhandle_t	icons[AI_PADAWAN_MAX + AI_PADAWAN_PROFILES];
+	static char			names[AI_PADAWAN_MAX + AI_PADAWAN_PROFILES + AI_PADAWAN_PUB_ROWS][MAX_QPATH * 2];
+	static qhandle_t	icons[AI_PADAWAN_MAX + AI_PADAWAN_PROFILES + AI_PADAWAN_PUB_ROWS];
 	char				line[AI_PADAWAN_SIZE], model[MAX_QPATH * 2], *slash;
 	int					slot;
 
@@ -142,10 +139,17 @@ void UI_AIPadawans_DrawPortrait( int which, float x, float y, float w, float h )
 	} else if ( which >= 100 && which < 100 + AI_PADAWAN_PROFILES ) {
 		slot = AI_PADAWAN_MAX + which - 100;
 		trap_Cvar_VariableStringBuffer( va( "ui_profile%i", which - 100 ), line, sizeof( line ) );
+	} else if ( which >= 300 && which < 300 + AI_PADAWAN_PUB_ROWS ) {
+		slot = AI_PADAWAN_MAX + AI_PADAWAN_PROFILES + which - 300;
+		line[0] = 0;
 	} else {
 		return;
 	}
-	Q_strncpyz( model, Info_ValueForKey( line, "m" ), sizeof( model ) );
+	if ( which >= 300 ) {
+		trap_Cvar_VariableStringBuffer( va( "ui_ai_padawanPub%iModel", which - 300 ), model, sizeof( model ) );
+	} else {
+		Q_strncpyz( model, Info_ValueForKey( line, "m" ), sizeof( model ) );
+	}
 	if ( !model[0] ) {
 		return;
 	}
@@ -249,18 +253,16 @@ static void AIPadawan_Titles( void ) {
 // the settings as they are, as the line of the AI Padawan of that id (with what the settings do not hold,
 // as its line keeps it: the player it copies, its network)
 static void AIPadawan_Line( const char *id, char *out, int size ) {
-	static const char	*kept[] = { "who", "net" };
-	char	skill[16], blend[160], line[AI_PADAWAN_SIZE];
+	// (t: its teachers, the engine's Pad_Teachers; pub, pst: its id in the registry and r once retired there,
+	// client/cl_ai_padawan_registry.cpp)
+	static const char	*kept[] = { "who", "net", "t", "pub", "pst" };
+	char	skill[16], line[AI_PADAWAN_SIZE];
 	int		s, n, i;
 
 	UI_Profiles_Line( out, size );
 	trap_Cvar_VariableStringBuffer( "ui_ai_padawanSkill", skill, sizeof( skill ) );
-	trap_Cvar_VariableStringBuffer( "ui_ai_padawanBlend", blend, sizeof( blend ) );
 	s = atoi( skill );
 	Q_strcat( out, size, va( "\\s\\%i\\id\\%s", s >= 1 && s <= 5 ? s : atoi( AI_PADAWAN_SKILL ), id ) );
-	if ( blend[0] && !strchr( blend, '\\' ) && !strchr( blend, ';' ) && !strchr( blend, '"' ) ) {
-		Q_strcat( out, size, va( "\\b\\%s", blend ) );
-	}
 	for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
 		AIPadawan_Get( n, line, sizeof( line ) );
 		if ( !line[0] ) {
@@ -308,8 +310,6 @@ static void AIPadawan_Use( int n ) {
 	UI_Profiles_ApplyLine( line );
 	s = atoi( Info_ValueForKey( line, "s" ) );
 	trap_Cvar_Set( "ui_ai_padawanSkill", s >= 1 && s <= 5 ? va( "%i", s ) : AI_PADAWAN_SKILL );
-	trap_Cvar_Set( "ui_ai_padawanBlend", Info_ValueForKey( line, "b" ) );
-	trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players blend\n" );	// the blend in words, at once
 }
 
 // the player's own looks back into the settings
@@ -614,6 +614,7 @@ void UI_AIPadawans_Script( const char **args ) {
 		}
 	} else if ( !Q_stricmp( what, "overview" ) ) {
 		AIPadawan_Count();						// (room for another, or all are made)
+		trap_Cmd_ExecuteText( EXEC_APPEND, "ai_padawan_registry auto\n" );	// (the public ones: their grades, now and then)
 	} else if ( !Q_stricmp( what, "draft" ) ) {
 		const char *step = "";
 
@@ -636,8 +637,6 @@ void UI_AIPadawans_Script( const char **args ) {
 			trap_Cvar_Set( "name", name );
 			trap_Cvar_Set( "ui_Name", name );
 			trap_Cvar_Set( "ui_ai_padawanSkill", AI_PADAWAN_SKILL );
-			trap_Cvar_Set( "ui_ai_padawanBlend", "me:100" );				// it copies one person: the player
-			trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players blend\n" );	// (the blend in words)
 			AIPadawan_Status( "" );
 		} else if ( !Q_stricmp( step, "end" ) ) {
 			if ( aiPadawanDraft ) {
@@ -678,8 +677,14 @@ void UI_AIPadawans_Script( const char **args ) {
 		AIPadawan_Status( "" );
 		Menus_ActivateByName( "ai_padawan_page" );
 	} else if ( !Q_stricmp( what, "options" ) ) {
-		const char *kind = "";
+		const char	*kind = "";
+		char		pid[AI_PADAWAN_ID];
 
+		// its teacher's rows (the settings list's page aiteach): the engine knows who can teach it
+		trap_Cvar_VariableStringBuffer( "ui_ai_padawanPageId", pid, sizeof( pid ) );
+		if ( pid[0] && !strchr( pid, ';' ) && !strchr( pid, '"' ) ) {
+			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s teachers\n", pid ) );
+		}
 		if ( String_Parse( args, &kind ) && !Q_stricmp( kind, "practice" ) ) {
 			AIPadawan_PracticeMaps();
 			trap_Cvar_Set( "ui_ai_padawanPracMaps", "" );
@@ -704,6 +709,7 @@ void UI_AIPadawans_Script( const char **args ) {
 		if ( !Q_stricmp( act, "cpu" ) || !Q_stricmp( act, "cuda" ) || !Q_stricmp( act, "cancel" ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train %s\n", act ) );		// (the download question's answer)
 		} else if ( !Q_stricmp( act, "train" ) || !Q_stricmp( act, "practice" ) ) {
+			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s teach\n", pid ) );	// (the teacher its options chose)
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train padawan %s %s\n", pid, act ) );
 		} else if ( !Q_stricmp( act, "stop" ) || !Q_stricmp( act, "takeout" ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train %s %s\n", act, pid ) );
@@ -720,11 +726,6 @@ void UI_AIPadawans_Script( const char **args ) {
 		}
 		if ( Q_stricmp( act, "delete" ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s page\n", pid ) );	// (the page at once)
-		}
-	} else if ( !Q_stricmp( what, "style" ) ) {
-		if ( aiPadawanSession ) {				// another blend for the one shown, or the new one (the engine draws it)
-			trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players blend new\n" );
-			AIPadawan_Save();
 		}
 	} else if ( !Q_stricmp( what, "spawn" ) || !Q_stricmp( what, "remove" ) ) {
 		char pid[AI_PADAWAN_ID];

@@ -7,18 +7,18 @@ the trainer runs on the first time (Python and PyTorch, on the player's yes), ru
 on the AI Padawans' folder and shows an icon by the clock until it is done, so a run goes on after
 the game is closed. Both say how far it is in the folder's training/status.txt ("key value"
 lines: state, elapsed, minutes, right, out, message, pid), which the game reads twice a second:
-Players Seen shows it (ui_ai_padawanTrain, and ui_ai_padawanTrainMode for its buttons). When a
+the Training part shows it (ui_ai_padawanTrain, and ui_ai_padawanTrainMode for its buttons). When a
 run is done, its network plays AI Padawans from the next map (sv_ai_padawanNet), told once on the
 screen; a run that ended after the game was closed is taken up at the next start.
 
 A run is of one of two kinds (status.txt's kind): TRAIN copies the players' play; PRACTICE has the
-network in use play games against the stock bots, older versions of itself and its own blends, on
+network in use play games against the stock bots, older versions of itself and other networks, on
 servers without a window, and learn from how they went (docs/ai-padawan-practice.md).
 
 A Custom Padawan (its line, ui_ai_padawan<n>, ui_mvsdk's ui_ai_padawans.c) has a network of its own,
 its "net" (networks/pad_<id>_<date>_<time>.jkpn): made when it is created, a copy of the base network
 (the newest TRAIN made for everyone, else the one in use, else the newest practised), then trained
-toward the player it copies ("who", a Players Seen id; "me" for this computer's player) and practised.
+toward the player it copies ("who": "me", this computer's player) and practised.
 Its earlier versions stay in networks/ as its history. Spawn sends its "net": each padawan in a game
 plays its own.
 
@@ -46,7 +46,7 @@ there), for the AI Padawans tab's list.
   ai_padawan_own <id> new [<network>]   a new network of its own: a copy of the base network (or of that one)
   ai_padawan_own <id> use <network>     it plays that one from its next game (one of its history)
 
-  cl_ai_padawanTrainAfterGame   1: a run starts when a game you played or hosted ends (on leaving
+  cl_ai_padawanTrainAfterGame   1: a run starts when a game you played ends (on leaving
                                 it, or closing the game), if the trainer is there
   cl_ai_padawanTrainPause       1: training waits while you are in a game (training/pause,
                                 renewed every 10 s: train.py ignores one older than 30 s)
@@ -78,6 +78,8 @@ there), for the AI Padawans tab's list.
 #define TRAIN_LAUNCH_MSEC 5000
 #define PAD_MAX			16				// (ui_ai_padawans.c's AI_PADAWAN_MAX and AI_PADAWAN_SIZE)
 #define PAD_LINE		1024
+#define PAD_TEACHERS	4				// teachers a padawan's line holds at most
+#define PAD_TEACH_LIST	48				// the options' Teacher list (ui_ai_padawanTeach<n>)
 #define TRAIN_READ_MSEC	500
 #define TRAIN_PAUSE_MSEC 10000
 #define TRAIN_SHOW_MSEC	5000
@@ -107,6 +109,9 @@ static struct {
 	std::string	runPadawan;			// the padawan the run going is for ("" everyone's)
 	qboolean	gaveOwn;			// the padawans without a network of their own were given one (once a start)
 	int			pageNext;			// cls.realtime of the next look at the page's files (its network, history)
+	std::string	teachFor;			// the padawan the options' Teacher list was filled for (Pad_ShowTeachers)
+	std::vector<std::string> teachWho;	// ... who each of its rows is ("" the first: none)
+	int			teachPick, teachShare;	// ... and what it showed then
 } tr;
 
 static void Train_Set( const char *name, const char *value );
@@ -140,7 +145,8 @@ static std::map<std::string, std::string> Train_ReadStatus( void ) {
 }
 
 static qboolean Train_Going( const std::string &state ) {
-	return (qboolean)( state == "starting" || state == "downloading" || state == "training" || state == "paused" || state == "writing" );
+	return (qboolean)( state == "starting" || state == "downloading" || state == "training" || state == "paused" || state == "writing"
+		|| state == "grading" );
 }
 
 #ifdef _WIN32
@@ -370,7 +376,7 @@ static qboolean Train_Queue( const std::string &line, qboolean practice, const c
 	return qtrue;
 }
 
-// TRAIN or PRACTICE for everyone (Players Seen): practice carries on from the network in use
+// TRAIN or PRACTICE of the base network (the Training part): practice carries on from the network in use
 static qboolean Train_Start( qboolean practice ) {
 	const char	*net = Cvar_VariableString( "sv_ai_padawanNet" );
 	std::string	line = va( "--kind %s --minutes %g", practice ? "practice" : "copy", Train_Minutes( practice ) );
@@ -406,16 +412,22 @@ static void Pad_SetValue( int n, const char *key, const char *value ) {
 	char line[PAD_LINE];
 
 	Q_strncpyz( line, Pad_Line( n ), sizeof( line ) );
-	if ( Info_SetValueForKey( line, key, value ) ) {
+	if ( !value[0] ) {
+		// (Info_SetValueForKey takes the key out for an empty value and says it set nothing)
+		if ( Info_ValueForKey( line, key )[0] ) {
+			Info_RemoveKey( line, key );
+			Cvar_Set( va( "ui_ai_padawan%i", n ), line );
+		}
+	} else if ( Info_SetValueForKey( line, key, value ) ) {
 		Cvar_Set( va( "ui_ai_padawan%i", n ), line );
 	}
 }
 
-// the player a padawan copies: "me" (this computer's player) unless it says another
+// the player a padawan copies: this computer's player, "me" (a line of an older version could name a player of a
+// game this computer hosted; those are learned from no more)
 static std::string Pad_Who( int n ) {
-	std::string who = Pad_Value( n, "who" );
-
-	return who.empty() ? "me" : who;
+	(void)n;
+	return "me";
 }
 
 static bool Pad_NetThere( const std::string &name ) {
@@ -607,6 +619,193 @@ static void Pad_WriteMaps( void ) {
 	}
 }
 
+// ---------------------------------------------------------------------------------------------
+// A padawan's teachers: other padawans it learns from beside its person's play (trainer/teachers.py). Its line's
+// "t" holds them, "<who>:<share in percent>" with commas between; who is another padawan's id. The options of TRAIN
+// and PRACTICE choose one (the settings list's page aiteach: ui_ai_padawanTeachPick, a row of ui_ai_padawanTeach<n>,
+// and ui_ai_padawanTeachShare); ai_padawan_own <id> teacher sets any.
+
+struct padTeacher_t {
+	std::string	who;
+	int			share;
+};
+
+static int			Pad_NetGrade( const std::string &name );
+static const char	*Pad_GradeName( int grade );
+
+static std::vector<padTeacher_t> Pad_ReadTeachers( const std::string &text ) {
+	std::vector<padTeacher_t> out;
+
+	for ( size_t at = 0; at < text.size() && out.size() < PAD_TEACHERS; ) {
+		size_t			comma = text.find( ',', at );
+		std::string		part = text.substr( at, comma == std::string::npos ? std::string::npos : comma - at );
+		size_t			colon = part.rfind( ':' );
+		padTeacher_t	t;
+
+		at = comma == std::string::npos ? text.size() : comma + 1;
+		t.who = part.substr( 0, colon );
+		t.share = colon == std::string::npos ? 50 : Com_Clampi( 0, 100, atoi( part.c_str() + colon + 1 ) );
+		if ( !t.who.empty() && t.share > 0 && t.who.find_first_of( " \\;\"" ) == std::string::npos ) {
+			out.push_back( t );
+		}
+	}
+	return out;
+}
+
+static std::vector<padTeacher_t> Pad_Teachers( int n ) {
+	return Pad_ReadTeachers( Pad_Value( n, "t" ) );
+}
+
+// a downloaded public AI Padawan as a teacher or an opponent (who: pub<the registry's id>): is it here, and its
+// name, network and grade (cl_ai_padawan_registry.cpp)
+static bool Pad_PublicOne( const std::string &who, std::string *name, std::string *net, int *grade, bool *bonsai ) {
+	for ( int i = 0; i < CL_AIPadawanRegistry_GotCount(); i++ ) {
+		char		id[32], called[64], file[64];
+		int			g;
+		qboolean	b, ok = CL_AIPadawanRegistry_Got( i, id, sizeof( id ), called, sizeof( called ), file, sizeof( file ), &g, &b );
+
+		if ( Q_stricmp( id, who.c_str() ) ) {
+			continue;
+		}
+		if ( name ) *name = called;
+		if ( net ) *net = ok ? file : "";
+		if ( grade ) *grade = g;
+		if ( bonsai ) *bonsai = b != qfalse;
+		return true;
+	}
+	return false;
+}
+
+// a teacher's network, the one it plays with: "" if it has none (or it is no padawan of the list any more); a teacher
+// is another padawan of the player's (its id) or a downloaded public one (pub<the registry's id>)
+static std::string Pad_TeacherNet( const std::string &who ) {
+	int			k = Pad_Find( who.c_str() );
+	std::string	net = k >= 0 ? Pad_Value( k, "net" ) : "";
+
+	if ( k < 0 ) {
+		Pad_PublicOne( who, NULL, &net, NULL, NULL );
+	}
+	return Pad_NetThere( net ) ? net : "";
+}
+
+// a teacher's name without its colours ("" if it is no padawan of the list any more)
+static std::string Pad_TeacherName( const std::string &who ) {
+	int			k = Pad_Find( who.c_str() );
+	char		clean[64];
+	std::string	name;
+
+	if ( k < 0 && !Pad_PublicOne( who, &name, NULL, NULL, NULL ) ) {
+		return "";
+	}
+	Q_strncpyz( clean, k >= 0 ? Pad_Value( k, "n" ).c_str() : name.c_str(), sizeof( clean ) );
+	Q_CleanStr( clean, qfalse );
+	return clean;
+}
+
+// its teachers as train.py takes them: " --teachers <network>:<share>,..." (those with a network), or ""
+static std::string Pad_TeachArgs( int n ) {
+	std::string list, id = Pad_Value( n, "id" );
+
+	for ( const padTeacher_t &t : Pad_Teachers( n ) ) {
+		std::string net = Pad_TeacherNet( t.who );
+
+		if ( net.empty() || !Q_stricmp( t.who.c_str(), id.c_str() ) ) {
+			continue;
+		}
+		list += va( "%s%s:%i", list.empty() ? "" : ",", net.c_str(), t.share );
+	}
+	return list.empty() ? "" : " --teachers " + list;
+}
+
+// its teachers in words, for its page: "Its teacher: Kenobi (40%)", "" without one
+static std::string Pad_TeachWords( int n ) {
+	std::string list;
+	int			count = 0;
+
+	for ( const padTeacher_t &t : Pad_Teachers( n ) ) {
+		std::string name = Pad_TeacherName( t.who );
+
+		if ( name.empty() ) {
+			continue;
+		}
+		list += va( "%s%s (%i%%%s)", count ? ", " : "", name.c_str(), t.share, Pad_TeacherNet( t.who ).empty() ? ", no network yet" : "" );
+		count++;
+	}
+	return !count ? "" : ( count == 1 ? "Its teacher: " : "Its teachers: " ) + list;
+}
+
+// the options' Teacher list for that padawan: None, then every other padawan with a network (its grade beside its
+// name); the row and the share shown are its first teacher's
+static void Pad_ShowTeachers( int n ) {
+	std::vector<padTeacher_t>	now = Pad_Teachers( n );
+	int							i;
+
+	tr.teachWho.clear();
+	tr.teachWho.push_back( "" );
+	tr.teachPick = 0;
+	Cvar_Set( "ui_ai_padawanTeach0", "\\n\\None" );
+	for ( int k = 0; k < PAD_MAX && Pad_Line( k )[0] && (int)tr.teachWho.size() < PAD_TEACH_LIST; k++ ) {
+		std::string who = Pad_Value( k, "id" ), net = Pad_TeacherNet( who ), name = Pad_TeacherName( who );
+		int			grade;
+
+		if ( k == n || who.empty() || net.empty() || name.empty() ) {
+			continue;
+		}
+		grade = Pad_NetGrade( net );
+		if ( !now.empty() && !Q_stricmp( now[0].who.c_str(), who.c_str() ) ) {
+			tr.teachPick = (int)tr.teachWho.size();
+		}
+		Cvar_Set( va( "ui_ai_padawanTeach%i", (int)tr.teachWho.size() ), va( "\\n\\%s%s", name.c_str(),
+			grade > 0 ? va( " (%s)", Pad_GradeName( grade ) ) : "" ) );
+		tr.teachWho.push_back( who );
+	}
+	// the public AI Padawans downloaded: each with the grade it is placed by (its Bonsai Grade, or its owner's word)
+	for ( int g = 0; g < CL_AIPadawanRegistry_GotCount() && (int)tr.teachWho.size() < PAD_TEACH_LIST; g++ ) {
+		char		who[32], called[64], file[64];
+		int			grade;
+		qboolean	bonsai;
+
+		if ( !CL_AIPadawanRegistry_Got( g, who, sizeof( who ), called, sizeof( called ), file, sizeof( file ), &grade, &bonsai ) ) {
+			continue;
+		}
+		Q_CleanStr( called, qfalse );
+		if ( !now.empty() && !Q_stricmp( now[0].who.c_str(), who ) ) {
+			tr.teachPick = (int)tr.teachWho.size();
+		}
+		Cvar_Set( va( "ui_ai_padawanTeach%i", (int)tr.teachWho.size() ), va( "\\n\\%s (public%s)", called,
+			grade > 0 ? va( ", %s%s", bonsai ? "Bonsai Grade " : "", Pad_GradeName( grade ) ) : "" ) );
+		tr.teachWho.push_back( who );
+	}
+	for ( i = (int)tr.teachWho.size(); i < PAD_TEACH_LIST; i++ ) {
+		Train_Set( va( "ui_ai_padawanTeach%i", i ), "" );
+	}
+	// (the shares the row offers: 20, 40, 60, 80, 100)
+	tr.teachShare = tr.teachPick ? Com_Clampi( 1, 5, ( now[0].share + 10 ) / 20 ) * 20 : 40;
+	Cvar_Set( "ui_ai_padawanTeachPick", va( "%i", tr.teachPick ) );
+	Cvar_Set( "ui_ai_padawanTeachShare", va( "%i", tr.teachShare ) );
+	tr.teachFor = Pad_Value( n, "id" );
+}
+
+// what the options' Teacher rows say now is that padawan's teacher (if they were filled for it, and changed: teachers
+// set another way, several or a share between the row's, stay while the rows are left as they were)
+static void Pad_TakeTeacher( int n ) {
+	int pick = Cvar_VariableIntegerValue( "ui_ai_padawanTeachPick" );
+	int share = Com_Clampi( 1, 100, Cvar_VariableIntegerValue( "ui_ai_padawanTeachShare" ) );
+
+	if ( tr.teachFor.empty() || Q_stricmp( tr.teachFor.c_str(), Pad_Value( n, "id" ).c_str() ) ) {
+		return;
+	}
+	if ( pick < 0 || pick >= (int)tr.teachWho.size() ) {
+		pick = 0;
+	}
+	if ( pick == tr.teachPick && ( !pick || share == tr.teachShare ) ) {
+		return;
+	}
+	Pad_SetValue( n, "t", pick ? va( "%s:%i", tr.teachWho[pick].c_str(), share ) : "" );
+	tr.teachPick = pick;
+	tr.teachShare = share;
+}
+
 // a padawan's practice options (the practice pop-up, ui/jk2mv/model/ai_padawan_options.txt: the settings list's page
 // aipractice) as train.py takes them (trainer/practice.py): where, the stock bots, its partners, the Force Rules
 static std::string Pad_PracticeArgs( void ) {
@@ -642,17 +841,15 @@ static std::string Pad_PracticeArgs( void ) {
 	}
 	a += va( " --vs-padawans %i --older %i --others %i", Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsPadawans" ) != 0,
 		Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsOlder" ) != 0, Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsNetworks" ) != 0 );
+	a += va( " --public %i", Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsPublic" ) != 0 );
 	a += va( " --force-disable %i --force-fixed %s --saber-only %i", disabled, fixed.c_str(), saber );
 	return a;
 }
 
-// a padawan's training options (the train pop-up: the settings list's page aitrain) as train.py takes them: what it
-// learns from (its person's play alone, mostly, or everyone's alike) and when it stops
+// a padawan's training options (the train pop-up: the settings list's page aitrain) as train.py takes them: when it
+// stops (what it learns from is its person's play, the player's own, and its teachers')
 static std::string Pad_TrainArgs( void ) {
-	std::string from = Cvar_VariableString( "cl_ai_padawanTrainFrom" );
-	std::string a = from == "only" ? "--person-only" : from == "all" ? "--person-weight 1" : "--person-weight 4";
-
-	return a + va( " --patience %i", Pad_Clamp( "cl_ai_padawanTrainPatience", 0, 60 ) );
+	return va( "--patience %i", Pad_Clamp( "cl_ai_padawanTrainPatience", 0, 60 ) );
 }
 
 // a padawan's run into the queue: TRAIN carries on from its own network toward the player it copies,
@@ -673,6 +870,13 @@ static void Pad_Run( int n, qboolean practice ) {
 		Com_Printf( "AI Padawans: %s is training already\n", clean );
 		return;
 	}
+	if ( Pad_Value( n, "pst" ) == "r" ) {
+		// retired from the registry (cl_ai_padawan_registry.cpp): its copy here learns no more
+		Q_strncpyz( tr.shown, va( "AI Padawans: %s is retired: it trains and practises no more", clean ), sizeof( tr.shown ) );
+		tr.shownAt = cls.realtime;
+		Com_Printf( "AI Padawans: %s is retired from the registry: it trains and practises no more\n", clean );
+		return;
+	}
 	if ( !Pad_NetThere( net ) ) {
 		net = Pad_NewNetwork( n, "" );			// (none yet, or it went: the base network's copy; none at all: from scratch)
 	}
@@ -684,7 +888,7 @@ static void Pad_Run( int n, qboolean practice ) {
 	if ( !net.empty() ) {
 		line += " --from " + net;
 	}
-	line += " --args \"" + ( practice ? Pad_PracticeArgs() : Pad_TrainArgs() ) + "\"";
+	line += " --args \"" + ( practice ? Pad_PracticeArgs() : Pad_TrainArgs() ) + Pad_TeachArgs( n ) + "\"";
 	if ( practice ) {
 		Pad_WriteMaps();
 	}
@@ -749,13 +953,14 @@ static void Train_TakeFinished( void ) {
 			Q_strncpyz( tr.shown, va( "AI Padawans: %s has a new network, from its next game", clean ), sizeof( tr.shown ) );
 			tr.shownAt = cls.realtime;
 			Com_Printf( "AI Padawans: %s plays the network %s from its next game\n", clean, net.c_str() );
+			CL_AIPadawanRegistry_NewNetwork( who.c_str() );		// (a public padawan's: its next version)
 		}
 	}
 }
 
 // each padawan's row in the tab's list: its name (ui_ai_padawanRowName<n>) and what it is doing (ui_ai_padawanRun<n>):
 // Idle, Waiting (2nd in line), Training 40%, Practising: round 12, skill 3; "" for a row with no padawan
-std::string	CL_AIPadawanPlayers_Person( const char *id );		// (cl_ai_padawan_players.cpp)
+std::string	CL_AIPadawanPlay_Person( void );		// (cl_ai_padawan_play.cpp)
 bool		CL_AIPadawanNets_Remove( const std::string &name );	// (cl_ai_padawan_nets.cpp)
 
 // what a padawan is doing: Idle, Waiting (2nd in line), Training 40%, Practising: round 12, skill 3; run says which
@@ -766,6 +971,9 @@ static std::string Pad_State( const std::string &id, std::map<std::string, std::
 		double el = atof( v["elapsed"].c_str() ), mins = atof( v["minutes"].c_str() );
 
 		*run = 2;
+		if ( v["state"] == "grading" ) {		// (its run's last part: the test that gives its Self-Reported Grade)
+			return va( "Testing its grade%s", v["grading"].empty() ? "" : va( ": game %s", v["grading"].c_str() ) );
+		}
 		if ( v["kind"] == "practice" ) {
 			return va( "Practising: round %i%s", atoi( v["rounds"].c_str() ), v["skill"].empty() ? "" : va( ", skill %s", v["skill"].c_str() ) );
 		}
@@ -829,6 +1037,67 @@ static std::string Pad_NetKind( const std::string &name ) {
 				: "a copy of a network of " + Pad_Named( from ) + "'s" ) : "a copy of " + from;
 	}
 	return kind == "practice" ? "practice" : kind == "copy" ? "training" : kind;
+}
+
+// A network's Self-Reported Grade, from its report (networks/<name>.json, "grade": { "grade": <0 to 5>, ... }, written
+// by the trainer's grade.py after the test a run ends with): the highest skill of the stock bots it beat; -1 if it
+// was never tested. Looked at again every few seconds at most (the list asks for every padawan's, often).
+static int Pad_NetGrade( const std::string &name ) {
+	static std::map<std::string, std::pair<int, int>>	known;		// name: (when read, the grade)
+	fileHandle_t	f;
+	std::string		text;
+	size_t			at;
+	int				len, grade = -1;
+
+	if ( name.empty() ) {
+		return -1;
+	}
+	auto it = known.find( name );
+	if ( it != known.end() && cls.realtime - it->second.first < 5000 && cls.realtime >= it->second.first ) {
+		return it->second.second;
+	}
+	len = FS_AIPadawanOpenRead( va( "networks/%s.json", name.c_str() ), &f );
+	if ( f ) {
+		if ( len > 0 && len < 1 << 20 ) {
+			text.resize( len );
+			FS_Read( &text[0], len, f );
+		}
+		FS_FCloseFile( f );
+	}
+	// the report's "grade" is the test's own report; its "grade" inside is the number
+	for ( at = text.find( "\"grade\"" ); at != std::string::npos; at = text.find( "\"grade\"", at + 1 ) ) {
+		size_t	value = text.find_first_not_of( " \t\r\n", text.find( ':', at ) + 1 );
+
+		if ( value != std::string::npos && text[value] == '{' ) {
+			size_t	inner = text.find( "\"grade\"", value );
+
+			if ( inner != std::string::npos && ( inner = text.find( ':', inner ) ) != std::string::npos ) {
+				grade = Com_Clampi( 0, 5, atoi( text.c_str() + inner + 1 ) );
+			}
+			break;
+		}
+	}
+	if ( known.size() > 256 ) {
+		known.clear();
+	}
+	known[name] = std::make_pair( cls.realtime, grade );
+	return grade;
+}
+
+// a grade as the stock bots' skill it beat is named: Initiate, Padawan, Jedi, Jedi Knight, Jedi Master
+static const char *Pad_GradeName( int grade ) {
+	static const char	*names[6] = { "", "Initiate", "Padawan", "Jedi", "Jedi Knight", "Jedi Master" };
+
+	return names[Com_Clampi( 0, 5, grade )];
+}
+
+// (for the registry: client/cl_ai_padawan_registry.cpp)
+int CL_AIPadawanTrain_NetGrade( const char *net ) {
+	return Pad_NetThere( net ) ? Pad_NetGrade( net ) : -1;
+}
+
+const char *CL_AIPadawanTrain_GradeName( int grade ) {
+	return Pad_GradeName( grade );
 }
 
 // the networks practice names (pad_<id>_<date>_<time>) as the padawans they are of
@@ -912,11 +1181,17 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	net = Pad_Value( n, "net" );
 	Train_Set( "ui_ai_padawanPageName", Pad_Value( n, "n" ).c_str() );
 	Train_Set( "ui_ai_padawanPageState", Pad_State( id, v, Train_QueueLines(), &run ).c_str() );
-	Train_Set( "ui_ai_padawanPageRun", tr.asking ? "ask" : runs[run] );		// (ask: the download question shows there)
+	// (ask: the download question shows there; retired: it is retired from the registry, and neither trains nor practises)
+	Train_Set( "ui_ai_padawanPageRun", tr.asking ? "ask" : !run && Pad_Value( n, "pst" ) == "r" ? "retired" : runs[run] );
 	if ( run == 2 ) {
 		int el = atoi( v["elapsed"].c_str() ) / 60, mins = (int)atof( v["minutes"].c_str() );
 
-		if ( v["kind"] == "practice" ) {
+		if ( v["state"] == "grading" ) {
+			prog[0] = va( "Its %s is done and its new network written.", v["kind"] == "practice" ? "practice" : "training" );
+			prog[1] = va( "Testing it for its Self-Reported Grade: duels with a stock bot at each skill%s.",
+				v["grading"].empty() ? "" : va( ", game %s", v["grading"].c_str() ) );
+			prog[2] = "Lightsabers only; Force Jump, Saber Attack and Saber Defend at their highest.";
+		} else if ( v["kind"] == "practice" ) {
 			prog[0] = va( "Practising for %i of %i minutes: %i round%s of games played.", el, mins, atoi( v["rounds"].c_str() ),
 				atoi( v["rounds"].c_str() ) == 1 ? "" : "s" );
 			if ( !v["map"].empty() || !v["skill"].empty() ) {
@@ -933,9 +1208,9 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 		} else {
 			int right = v["right"].empty() ? -1 : (int)( atof( v["right"].c_str() ) * 100 + 0.5f );
 
-			prog[0] = va( "Training for %i of %i minutes on what was recorded of %s.", el, mins, Pad_Who( n ) == "me" ? "you" : "its person" );
+			prog[0] = va( "Training for %i of %i minutes on what was recorded of you.", el, mins );
 			if ( right >= 0 ) {
-				prog[1] = va( "It does what its person did %i%% of the time.", right );
+				prog[1] = va( "It does what you did %i%% of the time.", right );
 			}
 		}
 	}
@@ -946,7 +1221,16 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 		return;
 	}
 	// what changes only now and then: who it copies, its network and their history (files looked at)
-	Train_Set( "ui_ai_padawanPageWho", ( "It copies " + CL_AIPadawanPlayers_Person( Pad_Who( n ).c_str() ) + "." ).c_str() );
+	Train_Set( "ui_ai_padawanPageWho", ( "It copies " + CL_AIPadawanPlay_Person() + "." ).c_str() );
+	Train_Set( "ui_ai_padawanPageTeach", Pad_TeachWords( n ).c_str() );
+	Train_Set( "ui_ai_padawanPagePublic", CL_AIPadawanRegistry_Words( id.c_str(), qfalse ) );
+	{
+		int grade = Pad_NetThere( net ) ? Pad_NetGrade( net ) : -1;
+
+		Train_Set( "ui_ai_padawanPageGrade", grade > 0 ? va( "Self-Reported Grade: %s (%i of 5)", Pad_GradeName( grade ), grade )
+			: grade == 0 ? "Self-Reported Grade: none yet; it beat no stock bot in its test."
+			: "Self-Reported Grade: not tested yet; its next run tests it." );
+	}
 	if ( !Pad_NetThere( net ) ) {
 		Train_Set( "ui_ai_padawanPageNet", "Its network: none of its own yet; it plays with the network in use." );
 	} else {
@@ -993,12 +1277,30 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 
 		Train_Set( va( "ui_ai_padawanRowName%i", n ), Pad_Value( n, "n" ).c_str() );
 		text = Pad_State( id, v, lines, &run );
+		if ( !run ) {		// (idle: its Self-Reported Grade beside it, once its network was tested)
+			std::string	net = Pad_Value( n, "net" );
+			int			grade = Pad_NetThere( net ) ? Pad_NetGrade( net ) : -1;
+
+			const char	*shared = CL_AIPadawanRegistry_Words( id.c_str(), qtrue );
+
+			if ( !Q_stricmpn( shared, "Bonsai", 6 ) ) {			// (the grade the duel server gave it says more)
+				text += va( ". %s", shared );
+			} else if ( grade > 0 ) {
+				text += va( ". Grade: %s%s", Pad_GradeName( grade ), shared[0] ? va( " (%s)", shared ) : "" );
+			} else if ( grade == 0 ) {
+				text += ". Grade: none yet";
+			} else if ( shared[0] ) {
+				text += va( ". %s", shared );
+			}
+		}
 		Train_Set( va( "ui_ai_padawanRun%i", n ), text.c_str() );
 		Train_Set( va( "ui_ai_padawanRowBusy%i", n ), run ? "1" : "0" );
 	}
 }
 
-// ai_padawan_own <id> [new [network] | history | use <network>]: a padawan's own networks
+// ai_padawan_own <id> [new [network] | history | use <network>]: a padawan's own networks;
+// ai_padawan_own <id> teacher <who:share,... | none>: its teachers (who: another padawan's id; share: percent);
+// teachers: the options' Teacher list for it; teach: what those rows say now is its teacher
 static void Pad_Own( void ) {
 	const char	*id = Cmd_Argv( 1 ), *what = Cmd_Argv( 2 );
 	int			n = Pad_Find( id );
@@ -1018,7 +1320,7 @@ static void Pad_Own( void ) {
 		return;
 	}
 	if ( n < 0 ) {
-		Com_Printf( "ai_padawan_own <padawan's id> [new [network] | history | use <network> | page | delete], ai_padawan_own page use "
+		Com_Printf( "ai_padawan_own <padawan's id> [new [network] | history | use <network> | teacher <id:share,...|none> | page | delete], ai_padawan_own page use "
 			"<row>: no AI Padawan has the id \"%s\"\n", id );
 		return;
 	}
@@ -1029,6 +1331,30 @@ static void Pad_Own( void ) {
 		Cvar_Set( "ui_ai_padawanPageId", id );
 		Pad_ShowPage( v, qtrue );
 		tr.pageNext = cls.realtime + 1000;
+		return;
+	}
+	if ( !Q_stricmp( what, "teachers" ) ) {
+		Pad_ShowTeachers( n );
+		return;
+	}
+	if ( !Q_stricmp( what, "teach" ) ) {
+		Pad_TakeTeacher( n );
+		return;
+	}
+	if ( !Q_stricmp( what, "teacher" ) ) {
+		std::string list;
+
+		for ( const padTeacher_t &t : Pad_ReadTeachers( Q_stricmp( Cmd_Argv( 3 ), "none" ) ? Cmd_Argv( 3 ) : "" ) ) {
+			if ( ( Pad_Find( t.who.c_str() ) < 0 && !Pad_PublicOne( t.who, NULL, NULL, NULL, NULL ) ) || !Q_stricmp( t.who.c_str(), id ) ) {
+				Com_Printf( "AI Padawans: %s is not another AI Padawan's id (a downloaded public one's: pub<its id>): left out\n", t.who.c_str() );
+				continue;
+			}
+			list += va( "%s%s:%i", list.empty() ? "" : ",", t.who.c_str(), t.share );
+		}
+		Pad_SetValue( n, "t", list.c_str() );
+		tr.teachFor.clear();					// (the options' rows are filled anew before they count again)
+		Com_Printf( "AI Padawans: %s\n", list.empty() ? "it has no teacher: it learns from its person alone"
+			: ( Pad_TeachWords( n ) + ", from its next training or practice" ).c_str() );
 		return;
 	}
 	if ( !Q_stricmp( what, "delete" ) ) {
@@ -1077,6 +1403,9 @@ static void Pad_Own( void ) {
 		std::vector<std::string> history = Pad_Networks( va( "pad_%s_", Pad_Value( n, "id" ).c_str() ) );
 
 		Com_Printf( "%s: copies %s, plays %s\n", Pad_Value( n, "n" ).c_str(), Pad_Who( n ).c_str(), net.empty() ? "the network in use" : net.c_str() );
+		if ( !Pad_Teachers( n ).empty() ) {
+			Com_Printf( "  %s\n", Pad_TeachWords( n ).c_str() );
+		}
 		for ( const std::string &h : history ) {
 			Com_Printf( "  %s%s\n", h.c_str(), !Q_stricmp( h.c_str(), net.c_str() ) ? "  IN USE" : "" );
 		}
@@ -1094,14 +1423,14 @@ static void CL_AIPadawanOwn_f( void ) {
 
 // ---------------------------------------------------------------------------------------------
 
-// a cvar of Players Seen, set only when it changes (each set is said in a developer's log)
+// a cvar of the menus, set only when it changes (each set is said in a developer's log)
 static void Train_Set( const char *name, const char *value ) {
 	if ( strcmp( Cvar_VariableString( name ), value ) ) {
 		Cvar_Set( name, value );
 	}
 }
 
-// what Players Seen says about training, and which of its buttons show
+// what the Training part says about training, and which of its buttons show
 static void Train_Show( std::map<std::string, std::string> &v ) {
 	const std::string	&s = v["state"];
 	const char			*mode = "train", *text;
@@ -1145,6 +1474,10 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 	} else if ( tr.running && s == "writing" ) {
 		mode = "stop";
 		text = va( "%s: writing the new network.", Run );
+	} else if ( tr.running && s == "grading" ) {
+		mode = "stop";
+		text = va( "%s is done: testing the new network against the stock bots for its grade%s.", Run,
+			v["grading"].empty() ? "" : va( " (game %s)", v["grading"].c_str() ) );
 	} else if ( tr.running ) {
 		mode = "stop";
 		text = va( "%s is starting.", Run );
@@ -1194,7 +1527,7 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 ==================
 CL_AIPadawanTrain_Frame
 
-Twice a second: the run's status for Players Seen, the pause while playing, a new network to use,
+Twice a second: the run's status for the Training part, the pause while playing, a new network to use,
 and a run after a game.
 ==================
 */
@@ -1287,7 +1620,7 @@ void CL_AIPadawanTrain_Frame( void ) {
 ==================
 CL_AIPadawanTrain_NewPlay
 
-A game this computer's player played, or one it hosted, was recorded to its end.
+A game this computer's player played (on a server, or one it hosted) was recorded to its end.
 ==================
 */
 void CL_AIPadawanTrain_NewPlay( void ) {
@@ -1410,11 +1743,11 @@ void CL_AIPadawanTrain_Init( void ) {
 	Cvar_Get( "cl_ai_padawanPracticeVsPadawans", "1", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeVsOlder", "1", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeVsNetworks", "1", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeVsPublic", "1", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeForce", "0", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeForceDisable", "0", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeForceFixed", "0", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeSaberOnly", "0", CVAR_ARCHIVE );
-	Cvar_Get( "cl_ai_padawanTrainFrom", "mostly", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanTrainPatience", "3", CVAR_ARCHIVE );
 	cl_ai_padawanTrainGpu = Cvar_Get( "cl_ai_padawanTrainGpu", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainApplied = Cvar_Get( "cl_ai_padawanTrainApplied", "", CVAR_ARCHIVE );
@@ -1432,6 +1765,14 @@ void CL_AIPadawanTrain_Init( void ) {
 		Cvar_Get( va( "ui_ai_padawanStart%i", i ), "", CVAR_TEMP );
 	}
 	Cvar_Get( "ui_ai_padawanPageId", "", CVAR_TEMP );		// the padawan's page (Pad_ShowPage)
+	Cvar_Get( "ui_ai_padawanPageGrade", "", CVAR_TEMP );	// its network's Self-Reported Grade, in words
+	Cvar_Get( "ui_ai_padawanPageTeach", "", CVAR_TEMP );	// its teachers, in words
+	Cvar_Get( "ui_ai_padawanPagePublic", "", CVAR_TEMP );	// its standing in the registry, in words
+	Cvar_Get( "ui_ai_padawanTeachPick", "0", CVAR_TEMP );	// the options' Teacher rows (Pad_ShowTeachers)
+	Cvar_Get( "ui_ai_padawanTeachShare", "40", CVAR_TEMP );
+	for ( int i = 0; i < PAD_TEACH_LIST; i++ ) {
+		Cvar_Get( va( "ui_ai_padawanTeach%i", i ), "", CVAR_TEMP );
+	}
 	Cvar_Get( "ui_ai_padawanPageRun", "none", CVAR_TEMP );
 	for ( const char *name : { "Name", "Who", "Net", "State" } ) {
 		Cvar_Get( va( "ui_ai_padawanPage%s", name ), "", CVAR_TEMP );

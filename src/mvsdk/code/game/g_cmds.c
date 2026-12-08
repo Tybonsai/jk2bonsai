@@ -711,6 +711,13 @@ void SetTeam( gentity_t *ent, char *s ) {
 		team = TEAM_FREE;
 	}
 
+	// a duel server of the AI Padawans (g_ai_padawanDuels): players watch
+	if ( g_ai_padawanDuels.integer && !( ent->r.svFlags & SVF_BOT ) && team != TEAM_SPECTATOR ) {
+		trap_SendServerCommand( clientNum, "print \"The duels here are the AI Padawans': you can watch them.\n\"" );
+		team = TEAM_SPECTATOR;
+		specState = SPECTATOR_FREE;
+	}
+
 	// override decision if limiting the players
 	if ( (g_gametype.integer == GT_TOURNAMENT)
 		&& level.numNonSpectatorClients >= 2 ) {

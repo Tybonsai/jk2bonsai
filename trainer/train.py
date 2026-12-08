@@ -14,13 +14,12 @@ the engine's does. It is the engine's network of kind A1, layer for layer (netwo
 arithmetic in numpy, and the engine in src/server/sv_ai_padawan.cpp); the file it writes is read by
 both. After training it checks that its own answers and network.py's agree on the file it wrote.
 
---data learns from every player a game knows (corpus.py: this computer's own player and the
-players of the games it hosted, profiles.txt in the game's ai_padawan folder), all of the play there is of them each
-time: the corpus grows with every game and a network is trained again from all of it. Each player
-gets a style of their own (kind A2, network.py): a row of D numbers the network is given beside
-what it sees, learned with the rest. A fifth of the time a stretch is learned with no style at all,
-so the network also knows how people play in general (a blend of nobody it knows). Play of a player
-still waiting for an answer (Players Seen) and the files given by name are learned with no style.
+--data learns from the player a game knows (corpus.py: this computer's own player, "me", profiles.txt in the
+game's ai_padawan folder), all of the play there is each time: the corpus grows with every game and a network is
+trained again from all of it. The player gets a style of their own (kind A2, network.py): a row of D numbers the
+network is given beside what it sees, learned with the rest, and the style an AI Padawan of the network plays in.
+A fifth of the time a stretch is learned with no style at all, so the network also knows how people play in
+general. The files given by name are learned with no style.
 
 The last tenth of each stretch is kept back. The network written is the one that did best on it
 (looked at every 10 s), not the last: trained long on little play, it learns that play by heart.
@@ -30,7 +29,7 @@ stock bots instead: they are not to be learned from for real (a bot's play is no
 game between them is a recording anyone can make in seconds, so it proves the tools before there
 are recordings of people. A bot a network played is never learned from.
 
-Run by the game (jk2bonsaitrainer.exe, Players Seen's TRAIN): --out-dir names the file by the time
+Run by the game (jk2bonsaitrainer.exe, the AI Padawans' tab's TRAIN): --out-dir names the file by the time
 (padawan_<date>_<time>.jkpn); --status writes what it is doing, every 10 s, as "key value" lines
 (state: starting, training, paused, writing, done, nothing, stopped, failed; elapsed, the seconds
 trained; minutes, the most; batches; right, how often its likeliest choice was the player's on play
@@ -118,6 +117,15 @@ class A1(nn.Module):
         self.trunk = nn.Linear(H + heads * E + E + self.D, H)
         self.gru = nn.GRU(H, G, batch_first=True)
         self.head0, self.head1 = nn.Linear(G + H, H), nn.Linear(H, spec.logits)
+
+    def own_style(self):
+        """The style an AI Padawan of this network plays in, as the engine gives it (sv_ai_padawan.cpp Pad_Style):
+        its own row, "me" (D numbers, not learned through); zeros where it has none; None for kind A1."""
+        if not self.D:
+            return None
+        if "me" in self.styles:
+            return self.style.weight[self.styles.index("me")].detach()
+        return torch.zeros(self.D, device=self.style.weight.device)
 
     def style_of(self, who, keep=None):
         """The style vectors (B,D) of players' rows (B,), -1 none (zeros); keep (B,) 0 where it is left out."""
@@ -332,12 +340,12 @@ def main():
     ap.add_argument("--pause-file", help="while this file is there and was renewed in the last 30 s, wait")
     ap.add_argument("--from-bots", action="store_true", help="learn from the stock bots (to prove the tools only)")
     ap.add_argument("--minutes", type=float, help="how long to train at most (copy: 5, practice: 60)")
-    ap.add_argument("--kind", choices=("copy", "practice"), default="copy",
+    ap.add_argument("--kind", choices=("copy", "practice", "grade"), default="copy",
                     help="copy: learn from the players' play (the default); practice: learn from rewards in games (practice.py)")
     cu = ap.add_argument_group("a Custom Padawan's own network (the game's padawan page)")
     cu.add_argument("--padawan", help="the run is for this Custom Padawan (its id): the file is named pad_<id>_<date>_<time>.jkpn "
                     "and the status says whose it is")
-    cu.add_argument("--person", help="copy: the player the padawan copies (a Players Seen id): their play is learned from more")
+    cu.add_argument("--person", help="copy: the player the padawan copies (me: the player whose it is): their play is learned from more")
     cu.add_argument("--person-only", action="store_true", help="copy: learn from --person's play alone (none recorded: "
                     "from everyone's)")
     cu.add_argument("--person-weight", type=float, default=4.0,
@@ -364,9 +372,21 @@ def main():
                     "each) are opponents too")
     pr.add_argument("--older", type=int, default=1, help="1: its older selves are opponents too (its own earlier networks, "
                     "the copies kept every --league-every rounds)")
+    pr.add_argument("--public", type=int, default=1, help="1: public AI Padawans downloaded from the registry are opponents too, "
+                    "each while the stock bots' skill is within one of its grade")
     pr.add_argument("--force-disable", type=int, default=0, help="the practice games' g_forcePowerDisable (a bit a power off)")
     pr.add_argument("--force-fixed", default="0", help="their g_forcePowerFixed (a digit a power: the level every player has)")
     pr.add_argument("--saber-only", type=int, default=0, help="1: sabers only (g_weaponDisable every weapon but the saber)")
+    te = ap.add_argument_group("teachers (teachers.py): other padawans' networks it learns from beside its person's play")
+    te.add_argument("--teachers", help="<network>:<share in percent>, by commas (pad_ab12:40 is 40 %% that network, the rest its "
+                    "person's own play); copy: their play in games of their own is copied; practice: the pull is toward them too")
+    te.add_argument("--teach-minutes", type=float, default=30.0, help="copy: minutes of each teacher's play to learn from "
+                    "(played once and kept in the folder's teachers/)")
+    gr = ap.add_argument_group("the Self-Reported Grade (grade.py): the standard test at the end of a copy or a practice "
+                               "given --engine and --basepath, or of the network --from names (--kind grade)")
+    gr.add_argument("--no-grade", action="store_true", help="no test at the end of the run: the network has no grade")
+    gr.add_argument("--grade-games", type=int, default=4, help="games against a stock bot at each skill")
+    gr.add_argument("--grade-minutes", type=float, default=3.0, help="minutes of each of those games")
     pr.add_argument("--lr", type=float, default=1e-4)
     pr.add_argument("--epochs", type=int, default=3)
     pr.add_argument("--clip", type=float, default=0.2)
@@ -383,11 +403,11 @@ def main():
     ap.add_argument("--size", default="256,128,4,256", help="H,E,heads,G")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
-    if not args.out and not args.out_dir:
+    if not args.out and not args.out_dir and args.kind != "grade":
         sys.exit("give --out or --out-dir")
     if args.minutes is None:
         args.minutes = 60.0 if args.kind == "practice" else 5.0
-    if not args.out:
+    if not args.out and args.kind != "grade":
         prefix = f"pad_{args.padawan}" if args.padawan else "practice" if args.kind == "practice" else "padawan"
         args.out = str(Path(args.out_dir) / time.strftime(prefix + "_%Y%m%d_%H%M%S.jkpn"))
     status = Status(args.status, args.minutes)
@@ -402,6 +422,11 @@ def main():
             if not args.data:
                 sys.exit("practice needs --data, the game's AI Padawans' folder")
             practice.practice(args, status)
+        elif args.kind == "grade":
+            import grade
+            if not args.data:
+                sys.exit("the grade needs --data, the game's AI Padawans' folder")
+            grade.grade(args, status)
         else:
             train(args, status)
     except NothingToLearn as e:
@@ -434,6 +459,16 @@ def train(args, status):
         spec, more, more_who, styles = from_data(args.data, spec)
         parts += more
         who.update(more_who)
+    # its teachers (--teachers): what each one's AI Padawans saw and chose in games of their own, copied like a
+    # recording, with no style
+    src, taught = [None] * len(parts), {}
+    if args.teachers:
+        import teachers
+        spec, taught = teachers.for_copy(args, spec, status)
+        for name, (_share, theirs) in taught.items():
+            parts += [(p, -1) for p in theirs]
+            src += [name] * len(theirs)
+            who[f"teacher {Path(name).stem}"] = sum(len(p) for p in theirs)
     if not parts:
         raise NothingToLearn("nobody to learn from yet" + (" in these files" if args.obs else "")
                              + ("" if args.from_bots or not args.obs else " (only bots? --from-bots, to prove the tools)"))
@@ -442,12 +477,13 @@ def train(args, status):
           + (f"; a style for each of {', '.join(styles)}" if styles else ""))
 
     # the last tenth of each stretch is kept back, to see how well it does on what it has not learned from
-    learn, held, learn_who, held_who = [], [], [], []
-    for p, row in parts:
+    learn, held, learn_who, held_who, learn_src = [], [], [], [], []
+    for (p, row), whose in zip(parts, src):
         cut = int(len(p) * 0.9)
         if cut >= args.window:
             learn.append(p[:cut])
             learn_who.append(row)
+            learn_src.append(whose or "")
         if len(p) - cut >= 16:
             held.append(p[cut:])
             held_who.append(row)
@@ -492,6 +528,26 @@ def train(args, status):
         print(f"  {args.person}'s play is learned from {args.person_weight:g} times as much")
     elif args.person:
         print(f"  {args.person} has no play recorded yet: learning from everyone alike")
+    if taught:
+        # each teacher's play is picked as often as its share says; what the shares leave is the players' own play
+        # (none of that: the teachers share it all)
+        whose = np.array(learn_src)
+        raw = np.array([len(p) for p in learn], dtype=float)
+        own, shares = lengths[whose == ""].sum(), sum(share for share, _p in taught.values())
+        for name, (share, _p) in taught.items():
+            mine = whose == name
+            if raw[mine].sum() <= 0:
+                continue
+            want = share / max(1e-6, 1.0 - shares) * own if own > 0 and shares < 1 else share
+            lengths[mine] = raw[mine] * want / raw[mine].sum()
+        if shares >= 1:
+            lengths[whose == ""] = 0
+        if lengths.sum() <= 0:
+            raise NothingToLearn("neither its person nor its teachers have play long enough to learn from yet")
+        total = lengths.sum()
+        print("  it learns from: " + ", ".join(
+            [f"{Path(name).stem} {lengths[whose == name].sum() / total:.0%}" for name in taught]
+            + [f"its players' own play {lengths[whose == ''].sum() / total:.0%}"]))
     opt = torch.optim.AdamW(model.parameters(), lr=3e-4, weight_decay=1e-4)
     print(f"the network: {sum(p.numel() for p in model.parameters()):,} weights")
 
@@ -623,10 +679,9 @@ def train(args, status):
     model = model.cpu().eval()
     rows = held[0] if held else learn[0]
     t = tensors(rows[:64], spec, "cpu")
-    # a blend of the first two styles (or none), as the engine would mix it
-    blend = ",".join(f"{s}:{w}" for s, w in zip(styles[:2], (70, 30)))
+    # in its own style, as the engine would give it
     saved, again, hidden = network.Network(args.out), [], np.zeros(G, np.float32)
-    mixed = saved.style_vector(blend)
+    mixed = saved.own_style()
     with torch.no_grad():
         logits, _ = model(*(x.unsqueeze(0) for x in t[:5]), style=None if mixed is None else torch.as_tensor(mixed).unsqueeze(0))
     for row in rows[:64]:
@@ -638,12 +693,16 @@ def train(args, status):
               "held_loss": held_loss, "file_agrees": worst, "device": device, "styles": styles,
               "held_right_no_style": plain_right, "held_loss_no_style": plain_loss, "held_loss_other_style": other_loss,
               "held_loss_first": first, "kind": "copy", "from": Path(start).stem if start else None,
+              "teachers": {Path(name).stem: round(share, 3) for name, (share, _p) in taught.items()},
               "padawan": args.padawan, "person": args.person,
               "person_weight": args.person_weight, "person_only": bool(args.person_only), "patience": args.patience}
     Path(args.out).with_suffix(".json").write_text(json.dumps(report, indent=1))
     if worst > 1e-3:
         sys.exit("the file does not give the trainer's answers")
-    status.set(state="done", out=Path(args.out).name, message=f"{len(who)} players")
+    import grade                                            # (the Self-Reported Grade: the standard test, grade.py)
+    graded = grade.after_run(args, status, args.out)
+    status.set(state="done", out=Path(args.out).name, grade="" if graded is None else str(graded["grade"]),
+               message=f"{len(who)} players")
 
 
 if __name__ == "__main__":

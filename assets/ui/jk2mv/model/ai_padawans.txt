@@ -32,9 +32,6 @@ screen ai_padawans {
 	custom swatch { ownerdraw 305 decoration cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	// its character: the grid (the first tile the custom character), and the one chosen, standing
 	custom headlist { ownerdraw 303 decoration cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
-	// whose style it plays in (its blend: client/cl_ai_padawan_players.cpp), and another drawn at random
-	text blendLine { cvar "ui_ai_padawanBlendText" cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
-	button styleText { label "NEW STYLE" cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { uiScript ai_padawan style } }
 	image standBack { cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	custom stand { ownerdraw 304 decoration cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
@@ -55,9 +52,6 @@ screen ai_padawan_create {
 	custom swatch { ownerdraw 305 decoration }
 	// its character: the grid (the first tile the custom character), and the one chosen, standing
 	custom headlist { ownerdraw 303 decoration }
-	// whose style it plays in (its blend: client/cl_ai_padawan_players.cpp), and another drawn at random
-	text blendLine { cvar "ui_ai_padawanBlendText" }
-	button styleText { label "NEW STYLE" do { uiScript ai_padawan style } }
 	image standBack { }
 	custom stand { ownerdraw 304 decoration }
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }

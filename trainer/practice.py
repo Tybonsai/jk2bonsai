@@ -9,8 +9,8 @@ games (free for all, on the maps the player played), and learns from what came o
 
 1. The network being learned is written to <ai_padawan>/training/practice/networks/current.jkpn.
 2. Several servers without a window (the game's own program: dedicated, sv_turbo, many times as fast as the
-   game is played) each play a short game: AI Padawans played by it (each with a blend of the user's own AI
-   Padawans or a new random one, fighting each other too), the stock bots at a skill that rises as it does
+   game is played) each play a short game: AI Padawans played by it (fighting each other too), the stock bots
+   at a skill that rises as it does
    better, and its own older versions (a copy kept every few rounds) and the player's other networks (those in
    networks/ but the one practised, the copy it is held to and any no better than guessing: copies made from other
    recordings and earlier practised ones each fight in their own way), more often those it does worst against.
@@ -23,7 +23,8 @@ games (free for all, on the maps the player played), and learns from what came o
    this file only, never in the network the game reads), its memory at each point as in the game.
 5. Throughout, it is pulled toward the player: a cost for choosing differently from the copy it started from
    (KL divergence, the same situation and style), and each round it also copies a batch of the players' own
-   play (as train.py does).
+   play (as train.py does). With teachers (--teachers, teachers.py: other padawans' networks, a share each) the
+   pull is toward each of them by its share, and toward the copy by what the shares leave.
 
 At the end the network of the round that did best at the highest skill of stock bots it reached is written to
 the networks folder (practice_<date>_<time>.jkpn) with its report (.json). It sees version 3 of what a bot sees
@@ -37,6 +38,9 @@ The options of a Custom Padawan's practice (its page in the game, the engine's P
   --stock, --skill, --skill-fixed   how many stock bots, their skill to start at, and that it stays there
   --vs-padawans, --older, --others  its partners: the player's other padawans (the newest network of each), its older
                  selves (its own earlier networks and the copies kept as it practises), the player's other networks
+  --public       public AI Padawans downloaded from the registry (networks/pub_<id>_v<n>.jkpn) are partners too, each
+                 when the stock bots' skill is within one of its grade (public_networks): its Bonsai Grade, the duel
+                 server's, if it has one; else its Self-Reported Grade, its owner's word
   --force-disable, --force-fixed, --saber-only   the Force Rules of its games (Host Game's or its own:
                  g_forcePowerDisable, g_forcePowerFixed, g_weaponDisable every weapon but the saber)
 
@@ -77,53 +81,13 @@ def log(*a):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# blends
+# the style a network's AI Padawans play in
 
-def own_blends(basepath):
-    """The blends of the user's own AI Padawans (their list, ui_ai_padawan0 to 15 in the game's settings)."""
-    out = []
-    for cfg in (Path(basepath) / "base").glob("*.cfg"):
-        try:
-            text = cfg.read_text(encoding="latin-1")
-        except OSError:
-            continue
-        for m in re.finditer(r'^seta ui_ai_padawan\d+ "(.*)"\s*$', text, re.M):
-            parts = m.group(1).split("\\")
-            keys = dict(zip(parts[1::2], parts[2::2]))
-            if keys.get("b"):
-                out.append(keys["b"])
-    return sorted(set(out))
-
-
-def random_blend(styles, rng):
-    """A new random blend, as the game draws one (ai_padawan_players blend new): one to three of the players the
-    network knows, the rest no player's style ("-")."""
-    if not styles:
-        return "-:100"
-    k = int(rng.integers(1, min(3, len(styles)) + 1))
-    who = rng.choice(len(styles), size=k, replace=False)
-    w = rng.dirichlet(np.ones(k + 1)) * 100
-    parts = [f"{styles[i]}:{max(1, int(round(x)))}" for i, x in zip(who, w[:k])]
-    return ",".join(parts + [f"-:{max(0, int(round(w[k])))}"])
-
-
-def blend_vector(model, blend, device):
-    """A blend's style (D numbers), as the engine mixes it (sv_ai_padawan.cpp Pad_Style); None for kind A1."""
-    if not model.D:
-        return None
-    out, total = torch.zeros(model.D, device=device), 0.0
-    for part in (blend or "").split(","):
-        who, _, weight = part.partition(":")
-        try:
-            w = float(weight) if weight else 1.0
-        except ValueError:
-            continue
-        if who == "-" and w > 0:
-            total += w
-        elif who in model.styles and w > 0:
-            out += w * model.style.weight[model.styles.index(who)].detach()
-            total += w
-    return out / total if total else out
+def own_style(model, device):
+    """A network's own style (D numbers), as the engine gives it to its AI Padawans (sv_ai_padawan.cpp Pad_Style):
+    its row "me", zeros where it has none; None for kind A1."""
+    style = model.own_style()
+    return None if style is None else style.to(device)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -192,51 +156,57 @@ class Servers:
         self.force = []                                     # (the Force Rules of its games: "+set" lines)
 
     def start(self, rnd, learners, stock, skill, league):
-        """Starts a round: count servers, each a game. learners: [blend] for each server's AI Padawans of the network
-        being learned; league: [network name or None] per server; returns what each plays."""
+        """Starts a round: count servers, each a game. learners: how many AI Padawans of the network being learned
+        each server has; league: [network name or None] per server; returns what each plays."""
         games = []
         (self.work / "rounds").mkdir(parents=True, exist_ok=True)
         frames = int(self.game_minutes * 60 * 20)
         B = chr(92)
         for k in range(self.count):
-            home = self.work / "servers" / f"s{k}"
-            (home / "base").mkdir(parents=True, exist_ok=True)
             gmap = self.maps[int(self.rng.integers(len(self.maps)))]
-            # (the map first, in the file: what the command line gives after +exec runs after all of the file)
             lines = [f"map {gmap}", "wait 20"]
-            for j, blend in enumerate(learners[k]):
+            for j in range(learners[k]):
                 line = B.join(["", "n", f"Padawan {j + 1}", "m", "kyle/default", "c1", "4", "c2", "4", "s", "4",
-                               "id", f"learn{j}", "b", blend])
+                               "id", f"learn{j}"])
                 lines.append(f'ai_padawan_add "{line}"')
             if league[k]:                                   # (an older version of it, or another network of the player's)
-                line = B.join(["", "n", "Older Self" if league[k].startswith(("league_", "older_")) else "Other Padawan", "m", "kyle/default",
-                               "c1", "1", "c2", "1", "s", "4", "id", "league",
-                               "b", random_blend(self.styles, self.rng), "net", league[k]])
+                line = B.join(["", "n", "Older Self" if league[k].startswith(("league_", "older_")) else "Public Padawan"
+                               if league[k].startswith("public_") else "Other Padawan", "m", "kyle/default",
+                               "c1", "1", "c2", "1", "s", "4", "id", "league", "net", league[k]])
                 lines.append(f'ai_padawan_add "{line}"')
             for name in self.rng.choice(STOCK_BOTS, size=stock, replace=False):
                 lines.append(f"addbot {name} {skill}")
             lines += [f"wait {frames}", "quit"]
-            (home / "base" / "practice.cfg").write_text("\n".join(lines) + "\n")
-            obs = f"rounds/r{rnd}_s{k}.obs"
-            cmd = [str(self.engine), "+set", "dedicated", "1", "+set", "com_consoleWindow", "0", "+set", "fs_aiPadawanMigrate", "0",
-                   "+set", "fs_basepath", str(self.basepath), "+set", "fs_homepath", str(home),
-                   "+set", "fs_aiPadawanPath", str(self.work), "+set", "logfile", "2", "+set", "net_port", str(29300 + k),
-                   "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "10",
-                   "+set", "g_gametype", "0", "+set", "fraglimit", "0", "+set", "timelimit", "0", "+set", "sv_gameRecord", "0",
-                   "+set", "sv_ai_padawanNet", "current", "+set", "sv_ai_padawanTemp", "1", "+set", "sv_ai_padawanObs", "2",
-                   "+set", "sv_ai_padawanObsFile", obs, *self.force, "+exec", "practice"]
-            flags = 0
-            if os.name == "nt":
-                flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
-            log_file = home / "base" / "qconsole.log"
-            log_file.unlink(missing_ok=True)
-            self.procs.append(subprocess.Popen(cmd, cwd=str(home), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                               stdin=subprocess.DEVNULL, creationflags=flags))
-            for old in home.glob("errorlog-*.txt"):
-                old.unlink(missing_ok=True)
-            games.append({"obs": self.work / obs, "map": gmap, "league": league[k], "skill": skill, "log": log_file,
-                          "home": home})
+            game = self.game(k, lines, f"rounds/r{rnd}_s{k}.obs")
+            game.update(map=gmap, league=league[k], skill=skill)
+            games.append(game)
         return games
+
+    def game(self, k, lines, obs):
+        """Starts server k on a game: lines, the commands it runs (its map first: what the command line gives after
+        +exec runs after all of the file); obs, the file its AI Padawans' steps go to (in the work folder). Returns
+        where its files are: {obs, log, home}."""
+        home = self.work / "servers" / f"s{k}"
+        (home / "base").mkdir(parents=True, exist_ok=True)
+        (self.work / Path(obs).parent).mkdir(parents=True, exist_ok=True)
+        (home / "base" / "practice.cfg").write_text("\n".join(lines) + "\n")
+        cmd = [str(self.engine), "+set", "dedicated", "1", "+set", "com_consoleWindow", "0", "+set", "fs_aiPadawanMigrate", "0",
+               "+set", "fs_basepath", str(self.basepath), "+set", "fs_homepath", str(home),
+               "+set", "fs_aiPadawanPath", str(self.work), "+set", "logfile", "2", "+set", "net_port", str(29300 + k),
+               "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "10",
+               "+set", "g_gametype", "0", "+set", "fraglimit", "0", "+set", "timelimit", "0", "+set", "sv_gameRecord", "0",
+               "+set", "sv_ai_padawanNet", "current", "+set", "sv_ai_padawanTemp", "1", "+set", "sv_ai_padawanObs", "2",
+               "+set", "sv_ai_padawanObsFile", obs, *self.force, "+exec", "practice"]
+        flags = 0
+        if os.name == "nt":
+            flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        log_file = home / "base" / "qconsole.log"
+        log_file.unlink(missing_ok=True)
+        self.procs.append(subprocess.Popen(cmd, cwd=str(home), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                           stdin=subprocess.DEVNULL, creationflags=flags))
+        for old in home.glob("errorlog-*.txt"):
+            old.unlink(missing_ok=True)
+        return {"obs": self.work / obs, "log": log_file, "home": home}
 
     def wait(self, stop, timeout):
         """Waits for the round's servers; stop() True ends them (and the run). False if one did not finish."""
@@ -262,15 +232,14 @@ class Servers:
 
 
 def read_clients(path):
-    """<obs>.clients: {client: {name, bot, padawan, net, blend}}."""
+    """<obs>.clients: {client: {name, bot, padawan, net}}."""
     out = {}
     if not path.exists():
         return out
     for line in path.read_text(encoding="latin-1").splitlines():
-        m = re.match(r'(\d+) "(.*)" bot (\d) padawan (\S+) net (\S+) blend (\S+)', line)
+        m = re.match(r'(\d+) "(.*)" bot (\d) padawan (\S+) net (\S+)', line)
         if m:
-            out[int(m.group(1))] = {"name": m.group(2), "bot": m.group(3) == "1", "padawan": m.group(4), "net": m.group(5),
-                                    "blend": "" if m.group(6) == "-" else m.group(6)}
+            out[int(m.group(1))] = {"name": m.group(2), "bot": m.group(3) == "1", "padawan": m.group(4), "net": m.group(5)}
     return out
 
 
@@ -402,7 +371,7 @@ def game_maps(basepath, data=None):
 
 
 def played_maps(data, person):
-    """The maps of the recorded play of a player (a Players Seen id; "me" this computer's player), the most played
+    """The maps of the recorded play of a player ("me": this computer's player, the one there is), the most played
     first; everyone's when there is none of theirs."""
     sessions, players = corpus.read_store(data)
     mine = [sessions[s] for p in players if p.id == person for s in p.sessions if s in sessions]
@@ -451,7 +420,7 @@ def other_networks(nets, leave_out, most=8, padawan="", pads=True, older=True, o
     the other padawans' (pad_<id>_..., the newest of each, pads) and the player's other networks (others)."""
     keep, out, pad_seen = [], {}, set()
     for path in sorted(nets.glob("*.jkpn"), key=lambda p: p.stat().st_mtime, reverse=True):
-        if path.name in leave_out:
+        if path.name in leave_out or path.stem.startswith("pub_"):      # (pub_: a public AI Padawan's, public_networks)
             continue
         stem = path.stem
         own = bool(padawan) and stem.startswith(f"pad_{padawan}_")
@@ -474,6 +443,51 @@ def other_networks(nets, leave_out, most=8, padawan="", pads=True, older=True, o
         else:
             keep.append(path)
     return keep, out
+
+
+def public_grade(report):
+    """Where a downloaded public AI Padawan stands, from its report (the game writes it beside the file): (its grade 0 to
+    5, whether the duel server gave it). Its Bonsai Grade if it has one, else its Self-Reported Grade; (None, False)
+    with neither."""
+    bonsai = (report.get("bonsai") or {}).get("bonsai_grade")
+    if isinstance(bonsai, int) and bonsai >= 0:
+        return min(bonsai, 5), True
+    own = (report.get("grade") or {}).get("grade") if isinstance(report.get("grade"), dict) else None
+    if isinstance(own, int) and own >= 0:
+        return min(own, 5), False
+    return None, False
+
+
+def public_networks(nets, most=16):
+    """The public AI Padawans downloaded from the registry: [(path, its name, its grade, whether the duel server gave
+    it)], the newest version of each, and {name: why left out}. One with no grade at all has no place yet."""
+    keep, out, seen = [], {}, set()
+    for path in sorted(nets.glob("pub_*.jkpn"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = {}
+        pid = str(report.get("pid") or path.stem.split("_")[1] if path.stem.count("_") >= 1 else path.stem)
+        if report.get("kind") != "public" or pid in seen:
+            continue
+        seen.add(pid)
+        name = re.sub(r"[^A-Za-z0-9 _.-]", "", str(report.get("name") or pid))[:24] or pid
+        grade, checked = public_grade(report)
+        if report.get("playable") is False:     # (the game wrote it: made for a version of what a bot sees it does not play)
+            out[name] = "incompatible with this game"
+        elif grade is None:
+            out[name] = "no grade yet"
+        elif len(keep) >= most:
+            out[name] = f"past the newest {most}"
+        else:
+            keep.append((path, name, grade, checked))
+    return keep, out
+
+
+def public_near(publics, skill):
+    """The public AI Padawans that fit the stock bots' skill of a round: those whose grade is within one of it (a grade
+    of 0, below the weakest stock bot, stands with skill 1)."""
+    return [name for name, grade in publics.items() if abs(max(1, grade) - skill) <= 1]
 
 
 def practice(args, status):
@@ -531,10 +545,8 @@ def practice(args, status):
     servers = Servers(args.engine, args.basepath, work, maps, count, args.game_minutes, rng)
     servers.force = ["+set", "g_forcePowerDisable", str(args.force_disable), "+set", "g_forcePowerFixed", fixed,
                      "+set", "g_weaponDisable", str(SABER_ONLY if args.saber_only else 0)]
-    servers.styles = []
-    blends_own = own_blends(args.basepath)
     model = teacher = critic = opt = spec = None
-    human = []
+    human, taught = [], []
     skill, perf = was["skill"], None
     league, league_score = [], {}
     if was["prev"] and args.older:                          # (its practised self: the first older version it plays)
@@ -549,6 +561,19 @@ def practice(args, status):
         shutil.copy2(path, work / "networks" / f"{'older' if mine and path.stem.startswith(mine) else 'other'}_{path.stem}.jkpn")
     others = [f"{'older' if mine and path.stem.startswith(mine) else 'other'}_{path.stem}" for path in others]
     met = {}
+    # public AI Padawans downloaded from the registry: opponents while the stock bots' skill is near their grade
+    publics, public_said, public_out = {}, {}, {}
+    if getattr(args, "public", 1):
+        found, public_out = public_networks(nets)
+        for path, name, pgrade, checked in found:
+            key = f"public_{path.stem}"
+            shutil.copy2(path, work / "networks" / f"{key}.jkpn")
+            publics[key] = pgrade
+            public_said[key] = {"name": name, "grade": pgrade, "checked": checked}
+        if found or public_out:
+            log("  the public AI Padawans it plays: "
+                + (", ".join(f"{n} (grade {g}{'' if c else ', self-reported'})" for _p, n, g, c in found) or "none")
+                + (f"; left out: {', '.join(f'{n} ({why})' for n, why in public_out.items())}" if public_out else ""))
     if others or left_out:
         log(f"  the other networks it plays: {', '.join(o.split('_', 1)[1] for o in others) or 'none'}"
             + (f"; left out: {', '.join(f'{n} ({why})' for n, why in left_out.items())}" if left_out else ""))
@@ -572,18 +597,16 @@ def practice(args, status):
             continue
         # a round of games
         learners, leagues = [], []
-        styles = model.styles if model is not None else servers.styles
         for k in range(count):
             n_learn = args.learners
             pick = None
-            pool = league + others
+            pool = league + others + public_near(publics, skill)
             if pool and rng.random() < 0.5:
                 weights = np.array([math.exp(-league_score.get(name, 0.0)) for name in pool])
                 pick = pool[int(rng.choice(len(pool), p=weights / weights.sum()))]
             else:
                 n_learn += 1
-            learners.append([blends_own[int(rng.integers(len(blends_own)))] if blends_own and rng.random() < 0.5
-                             else random_blend(styles, rng) for _ in range(n_learn)])
+            learners.append(n_learn)
             leagues.append(pick)
         t0 = time.time()
         games = servers.start(rnd, learners, args.stock, skill, leagues)
@@ -604,7 +627,7 @@ def practice(args, status):
                 info = clients.get(client, {})
                 if not (rows["flags"][0] & observations.FLAG_NETWORK) or info.get("net") != "current" or len(rows) < 80:
                     continue
-                seqs.append({"rows": np.array(rows), "blend": info.get("blend", ""), "league": g["league"], "spec": obs.spec})
+                seqs.append({"rows": np.array(rows), "league": g["league"], "spec": obs.spec})
             g["obs"].unlink(missing_ok=True)
             g["obs"].with_suffix(".clients").unlink(missing_ok=True)
         if not seqs:
@@ -620,12 +643,17 @@ def practice(args, status):
             teacher = train.A1.from_network(was["teacher"], spec).to(device).eval()
             for p in teacher.parameters():
                 p.requires_grad_(False)
+            if args.teachers:                            # (its teachers: it is held to them too, by their shares)
+                import teachers
+                taught = teachers.for_practice(args, spec, device, leave_out={was["teacher"].name})
+                if taught:
+                    log("  held to its teachers too: " + ", ".join(f"{n} {w:.0%}" for n, w, _m in taught)
+                        + f", the copy {max(0.0, 1 - sum(w for _n, w, _m in taught)):.0%}")
             if model.D:
                 model.style.weight.requires_grad_(False)
             critic = nn.Sequential(nn.Linear(model.G + model.H, model.H), nn.ReLU(), nn.Linear(model.H, 1)).to(device)
             opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad] + list(critic.parameters()),
                                     lr=args.lr, weight_decay=0)
-            servers.styles = model.styles
             try:
                 _spec, parts, _who, styles_c = train.from_data(str(data), spec)
                 human = [(p, model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles else -1)
@@ -638,7 +666,7 @@ def practice(args, status):
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
         shaping = was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
         stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
-                      warm=args.warmup if rnd == 0 else 0, stopping=stopping)
+                      warm=args.warmup if rnd == 0 else 0, stopping=stopping, taught=taught)
         if stats is None:
             raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
         steps_total += stats["steps"]
@@ -653,7 +681,7 @@ def practice(args, status):
             if mine:
                 sc = sum(s["kills"] - s["deaths"] for s in mine) / max(sum(s["minutes"] for s in mine), 1e-6)
                 league_score[name] = 0.7 * league_score.get(name, sc) + 0.3 * sc
-                if name.startswith(("other_", "older_")):
+                if name.startswith(("other_", "older_", "public_")):
                     met[name.split("_", 1)[1]] = met.get(name.split("_", 1)[1], 0.0) + sum(s["minutes"] for s in mine)
         row = {"round": rnd, "skill": skill, "score": round(score, 3), "avg": round(perf, 3), "minutes": round(minutes, 1),
                "kills": stats["kills"], "deaths": stats["deaths"], "dealt_per_min": round(stats["dealt"] / max(minutes, 1e-6), 1),
@@ -692,7 +720,8 @@ def practice(args, status):
             first_score = score
         for seq in stats["per_seq"]:
             lg = seq["league"] or ""
-            who = ("its older selves" if lg.startswith(("league_", "older_")) else lg[6:] if lg.startswith("other_") else lg) or "the stock bots"
+            who = ("its older selves" if lg.startswith(("league_", "older_")) else lg[6:] if lg.startswith("other_")
+                   else public_said[lg]["name"] if lg in public_said else lg) or "the stock bots"
             sc = (seq["kills"] - seq["deaths"]) / max(seq["minutes"], 1e-6)
             versus[who] = sc if who not in versus else 0.7 * versus[who] + 0.3 * sc
         maps = ", ".join(sorted({g["map"] for g in games if g.get("map")}))
@@ -724,25 +753,38 @@ def practice(args, status):
               "others": {o.split("_", 1)[1]: {"minutes": round(met.get(o.split("_", 1)[1], 0.0), 1),
                                               "score": round(league_score[o], 3) if o in league_score else None} for o in others},
               "others_left_out": left_out,
+              # the public AI Padawans it played, each while the stock bots' skill was within one of its grade (checked:
+              # the duel server's grade, not its owner's word)
+              "public": {v["name"]: dict(v, minutes=round(met.get(k.split("_", 1)[1], 0.0), 1),
+                                         score=round(league_score[k], 3) if k in league_score else None) for k, v in public_said.items()},
+              "public_left_out": public_out,
+              "teachers": {n: round(w, 3) for n, w, _m in taught},
               # the options it practised with (the padawan's page: Pad_PracticeArgs)
               "options": {"maps": servers.maps, "stock": args.stock, "skill_fixed": bool(args.skill_fixed),
                           "vs_padawans": bool(args.vs_padawans), "older": bool(args.older), "others": bool(args.others),
+                          "public": bool(getattr(args, "public", 1)),
                           "force_disable": args.force_disable, "force_fixed": fixed, "saber_only": bool(args.saber_only)}}
     out.with_suffix(".json").write_text(json.dumps(report, indent=1))
     log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play"
         + (f" ({report['total_rounds']} rounds, {report['total_hours']:g} hours in {report['runs']} practices)" if was["prev"] else ""))
     shutil.rmtree(work, ignore_errors=True)                 # (its servers, games and older versions: done with)
-    status.set(state="done", out=out.name, message=f"practised {rnd} rounds, up to skill {report['kept_skill']} of the stock bots")
+    import grade                                            # (the Self-Reported Grade: the standard test, grade.py)
+    graded = grade.after_run(args, status, out)
+    status.set(state="done", out=out.name, grade="" if graded is None else str(graded["grade"]),
+               message=f"practised {rnd} rounds, up to skill {report['kept_skill']} of the stock bots")
 
 
-def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args, warm=0, stopping=None):
+def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args, warm=0, stopping=None, taught=()):
     """One round's learning (PPO) from the network's own steps; returns what happened, for the report. warm: passes
     first that learn only what to expect (a run's first round: the critic starts knowing nothing, and its guesses
     would push the network about at random). None: stopping() said stop (asked between batches: on a processor a round's
-    learning takes minutes)."""
+    learning takes minutes). taught: its teachers, [(name, share, network)]: the pull is toward each by its share and
+    toward teacher (the copy) by what the shares leave; a teacher is asked in its own style (it is another network)."""
     t0 = time.time()
     W = args.window
     data, per_seq = [], []
+    mine = own_style(model, device)                      # (every AI Padawan of the network plays in its own style)
+    theirs = [own_style(m, device) for _n, _w, m in taught]
     tot = {"kills": 0.0, "deaths": 0.0, "dealt": 0.0, "taken": 0.0, "suicides": 0.0}
     for s in seqs:
         rows = s["rows"]
@@ -753,8 +795,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
         t = train.tensors(rows, spec, device)
         logits_old = torch.as_tensor(np.ascontiguousarray(rows["logits"]), dtype=torch.float32, device=device)
         dead = torch.as_tensor(rows["selffloat"][:, spec.self_floats.index("dead")] > 0, device=device)
-        style = blend_vector(model, s["blend"], device)
-        data.append({"t": t, "r": torch.as_tensor(r, device=device), "logits_old": logits_old, "dead": dead, "style": style,
+        data.append({"t": t, "r": torch.as_tensor(r, device=device), "logits_old": logits_old, "dead": dead, "style": mine,
                      "T": len(rows)})
 
     def run_full(net, d, with_value):
@@ -774,6 +815,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
     chunks = []
     for i, d in enumerate(data):
         d["teacher_h"], _tl, _ = run_full(teacher, d, False)
+        d["taught_h"] = [run_full(m, dict(d, style=theirs[q]), False)[0] for q, (_n, _w, m) in enumerate(taught)]
         old_lp = log_prob(d["logits_old"], d["t"][5], d["t"][6], spec)
         d["old_lp"] = old_lp
         for c, a in enumerate(range(0, d["T"] - 1, W)):
@@ -802,6 +844,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             L = W
             xs = [[] for _ in range(5)]
             ch, bt, olp, adv, ret, mask, h0, th0, sty = [], [], [], [], [], [], [], [], []
+            qh0 = [[] for _ in taught]
             for i, a, c in pick:
                 d = data[i]
                 end = min(a + L, d["T"])
@@ -825,6 +868,8 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
                 mask.append(padded(m * (~d["dead"][a:end]).float()))
                 h0.append(d["h"][c])
                 th0.append(d["teacher_h"][c])
+                for q in range(len(taught)):
+                    qh0[q].append(d["taught_h"][q][c])
                 sty.append(d["style"])
             x = [torch.stack(v) for v in xs]
             choice, button = torch.stack(ch), torch.stack(bt)
@@ -843,6 +888,14 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             a_n = (adv - (adv * mask).sum() / msum) / (((adv - (adv * mask).sum() / msum) ** 2 * mask).sum() / msum).sqrt().clamp(min=1e-6)
             pg = -(torch.min(ratio * a_n, torch.clamp(ratio, 1 - args.clip, 1 + args.clip) * a_n) * mask).sum() / msum
             ent, kl = entropy_and_kl(logits, tlogits, spec)
+            if taught:
+                kl = kl * max(0.0, 1.0 - sum(w for _n, w, _m in taught))
+                for q, (_n, w, m) in enumerate(taught):
+                    with torch.no_grad():
+                        qz, _ = m.features(*x, hidden=torch.cat(qh0[q], 1),
+                                           style=None if theirs[q] is None else theirs[q].unsqueeze(0).expand(x[0].shape[0], -1))
+                        qlogits = m.head1(torch.relu(m.head0(qz)))
+                    kl = kl + w * entropy_and_kl(logits, qlogits, spec)[1]
             ent_m, kl_m = (ent * mask).sum() / msum, (kl * mask).sum() / msum
             vmask = (torch.arange(L, device=device).unsqueeze(0) < torch.tensor([min(L, data[i]["T"] - a) for i, a, _c in pick],
                                                                                  device=device).unsqueeze(1)).float()

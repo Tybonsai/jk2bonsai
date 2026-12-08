@@ -1267,7 +1267,9 @@ void trap_R_AddRefEntityToScene2( const refEntity_t *re );           // Level: 3
 #define UI_NAMEEDIT				318		// the name editor: the name, its emoji, colours and font (ui_nameedit.c)
 #define UI_AIP_PORTRAIT			319		// a picture of a character (ui_ai_padawans.c): the item's special says whose,
 										// 0-15 an AI Padawan's (ui_ai_padawan<n>), 100-115 a saved character's (ui_profile<n>),
-										// 200 the AI Padawan whose page shows (ui_ai_padawanPageId)
+										// 200 the AI Padawan whose page shows (ui_ai_padawanPageId),
+										// 300-307 the public AI Padawan in a row of the Public part's list
+										// (ui_ai_padawanPub<row>Model)
 int			trap_CC_G2_InitModel( void **ghoul2Ptr, const char *fileName, int modelIndex, qhandle_t customSkin,
 				qhandle_t customShader, int modelFlags, int lodBias );
 void		trap_CC_G2_CleanModels( void **ghoul2Ptr );

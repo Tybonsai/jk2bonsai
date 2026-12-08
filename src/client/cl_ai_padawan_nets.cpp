@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-The AI Padawans' networks: the list in the Training part's NETWORKS pop-up (ai_padawan_players.menu,
+The AI Padawans' networks: the list in the Training part's NETWORKS pop-up (ai_padawan_networks.txt,
 menu ai_padawan_networks), to pick the one that plays them, delete one, or prune old ones.
 
 Every network the trainer made is in the AI Padawans' folder, networks/<name>.jkpn, with its report
@@ -238,8 +238,8 @@ static bool Net_Pruned( int i ) {
 	std::string	group = Net_Group( n.name );
 	int			rank = 0;
 
-	if ( !Q_stricmp( n.name.c_str(), Net_InUse() ) || !Net_PadawanOf( n.name ).empty() ) {
-		return false;
+	if ( !Q_stricmp( n.name.c_str(), Net_InUse() ) || !Net_PadawanOf( n.name ).empty() || !Q_stricmpn( n.name.c_str(), "pub_", 4 ) ) {
+		return false;		// (pub_: a public AI Padawan's, downloaded; the Public part's REMOVE COPY takes it away)
 	}
 	for ( int j = 0; j < i; j++ ) {				// (newer ones of its group)
 		rank += Net_Group( nl.nets[j].name ) == group;
@@ -307,7 +307,8 @@ static void Net_Show( void ) {
 		std::string	padawan = n ? Net_PadawanOf( n->name ) : "";
 
 		Cvar_Set( va( "ui_ai_padawanNet%iNote", r ), !n ? "" : !Q_stricmp( n->name.c_str(), inUse ) ? "IN USE"
-			: !padawan.empty() ? va( "plays %s", padawan.c_str() ) : n->practised >= 0 ? "practised" : Net_Poor( *n ) ? "no better than guessing" : "" );
+			: !padawan.empty() ? va( "plays %s", padawan.c_str() ) : !Q_stricmpn( n->name.c_str(), "pub_", 4 ) ? "public, downloaded"
+			: n->practised >= 0 ? "practised" : Net_Poor( *n ) ? "no better than guessing" : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iThere", r ), n ? "1" : "0" );
 	}
 	Cvar_Set( "ui_ai_padawanNetPick", va( "%i", nl.picked >= nl.top && nl.picked < nl.top + NET_ROWS ? nl.picked - nl.top : -1 ) );

@@ -72,6 +72,71 @@ bool HTTPS_Open( const char *url, const wchar_t *headers, HINTERNET handles[3], 
 		WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX ) && status == 200;
 }
 
+/*
+==================
+HTTPS_Send
+
+A request of any method with a body, and its answer whatever its status.
+==================
+*/
+bool HTTPS_Send( const char *method, const char *url, const wchar_t *headers, const void *body, size_t bodyLength,
+	std::string &answer, int &status, size_t maxAnswer, int timeoutMs, bool allowLocal ) {
+	wchar_t			wurl[2048], host[256], path[2048], agent[64], wmethod[16];
+	URL_COMPONENTS	uc;
+	HINTERNET		h[3] = { NULL, NULL, NULL };
+	DWORD			code = 0, codeSize = sizeof( code ), got = 0;
+	bool			secure, ok = false;
+	char			chunk[8192];
+
+	answer.clear();
+	status = 0;
+	if ( !MultiByteToWideChar( CP_UTF8, 0, url, -1, wurl, (int)HTTPS_LEN( wurl ) )
+		|| !MultiByteToWideChar( CP_UTF8, 0, method, -1, wmethod, (int)HTTPS_LEN( wmethod ) ) ) {
+		return false;
+	}
+	memset( &uc, 0, sizeof( uc ) );
+	uc.dwStructSize = sizeof( uc );
+	uc.lpszHostName = host;
+	uc.dwHostNameLength = (DWORD)HTTPS_LEN( host );
+	uc.lpszUrlPath = path;
+	uc.dwUrlPathLength = (DWORD)HTTPS_LEN( path );
+	uc.dwExtraInfoLength = 0;
+	if ( !WinHttpCrackUrl( wurl, 0, 0, &uc ) ) {
+		return false;
+	}
+	secure = ( uc.nScheme == INTERNET_SCHEME_HTTPS );
+	if ( !secure && !( allowLocal && uc.nScheme == INTERNET_SCHEME_HTTP && !wcscmp( host, L"127.0.0.1" ) ) ) {
+		return false;
+	}
+	if ( !timeoutMs ) {
+		timeoutMs = HTTPS_TIMEOUT_MS;
+	}
+	swprintf( agent, HTTPS_LEN( agent ), L"jk2bonsai/%hs", BONSAI_VERSION );
+	h[0] = WinHttpOpen( agent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0 );
+	if ( h[0] ) {
+		WinHttpSetTimeouts( h[0], HTTPS_TIMEOUT_MS, HTTPS_TIMEOUT_MS, timeoutMs, timeoutMs );
+		h[1] = WinHttpConnect( h[0], host, uc.nPort, 0 );
+	}
+	if ( h[1] ) {
+		h[2] = WinHttpOpenRequest( h[1], wmethod, path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+			secure ? WINHTTP_FLAG_SECURE : 0 );
+	}
+	if ( h[2] && WinHttpSendRequest( h[2], headers ? headers : WINHTTP_NO_ADDITIONAL_HEADERS, headers ? (DWORD)-1L : 0,
+			body && bodyLength ? (LPVOID)body : WINHTTP_NO_REQUEST_DATA, (DWORD)( body ? bodyLength : 0 ),
+			(DWORD)( body ? bodyLength : 0 ), 0 )
+		&& WinHttpReceiveResponse( h[2], NULL )
+		&& WinHttpQueryHeaders( h[2], WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX,
+			&code, &codeSize, WINHTTP_NO_HEADER_INDEX ) ) {
+		ok = true;
+		status = (int)code;
+		while ( answer.size() < maxAnswer && WinHttpReadData( h[2], chunk, sizeof( chunk ), &got ) && got > 0 ) {
+			answer.append( chunk, got < maxAnswer - answer.size() ? got : maxAnswer - answer.size() );
+		}
+	}
+	HTTPS_Close( h );
+	return ok;
+}
+
 void HTTPS_Close( HINTERNET handles[3] ) {
 	for ( int i = 2; i >= 0; i-- ) {
 		if ( handles[i] ) {
@@ -225,6 +290,28 @@ bool HTTPS_FileSha256( const wchar_t *path, char hex[65] ) {
 	if ( alg ) BCryptCloseAlgorithmProvider( alg, 0 );
 	free( chunk );
 	return ok;
+}
+
+bool HTTPS_Sha256( const void *data, size_t length, char hex[65] ) {
+	BCRYPT_ALG_HANDLE	alg = NULL;
+	BCRYPT_HASH_HANDLE	hash = NULL;
+	unsigned char		digest[32];
+	bool				ok;
+
+	ok = BCryptOpenAlgorithmProvider( &alg, BCRYPT_SHA256_ALGORITHM, NULL, 0 ) >= 0
+		&& BCryptCreateHash( alg, &hash, NULL, 0, NULL, 0, 0 ) >= 0
+		&& BCryptHashData( hash, (PUCHAR)data, (ULONG)length, 0 ) >= 0
+		&& BCryptFinishHash( hash, digest, sizeof( digest ), 0 ) >= 0;
+	if ( ok ) {
+		HTTPS_Hex( digest, hex );
+	}
+	if ( hash ) BCryptDestroyHash( hash );
+	if ( alg ) BCryptCloseAlgorithmProvider( alg, 0 );
+	return ok;
+}
+
+bool HTTPS_Random( unsigned char *out, size_t length ) {
+	return BCryptGenRandom( NULL, out, (ULONG)length, BCRYPT_USE_SYSTEM_PREFERRED_RNG ) >= 0;
 }
 
 const char *HTTPS_ResultText( httpsResult_t result ) {

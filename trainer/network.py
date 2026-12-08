@@ -16,9 +16,9 @@ bot's state asks for (attention, several heads) and the most of each is kept; on
 a gated recurrent unit remembers; two layers give the choices.
 
 Kind A2 is A1 with a style: a table of D numbers for each player it learned from (tensor "style",
-the header's "styles" names their profile ids, "me" this computer's player), and the layer that
-joins it all also takes the AI Padawan's style, the rows of its blend ("me:60,s3:25,-:15") mixed by
-their weights, "-" no player's: all zeros, how people play in general.
+the header's "styles" names them: "me" is the player whose AI Padawan the network is), and the layer
+that joins it all also takes the AI Padawan's style: its network's own, the row "me"; all zeros
+where the network has no such row (how people play in general).
 """
 import argparse
 import struct
@@ -72,25 +72,15 @@ class Network:
         """The profile ids of the style table's rows, in order (none for kind A1)."""
         return self.header.get("styles", "").split()
 
-    def style_vector(self, blend):
-        """A blend ("me:60,s3:25") as the D numbers the network is given: its known players' rows mixed by
-        their weights; zeros when it names nobody known (or for kind A1, which has no style)."""
+    def own_style(self):
+        """The D numbers an AI Padawan of this network is given, as the engine gives them (sv_ai_padawan.cpp
+        Pad_Style): its own row, "me"; zeros where it has none; None for kind A1, which has no style."""
         if "style" not in self.tensors:
             return None
-        table, rows, total = self.tensors["style"], self.styles, 0.0
-        out = np.zeros(table.shape[1], np.float32)
-        for part in (blend or "").split(","):
-            who, _, weight = part.partition(":")
-            try:
-                w = float(weight) if weight else 1.0
-            except ValueError:
-                continue
-            if who == "-" and w > 0:                    # no player's style: zeros, weighed in
-                total += w
-            elif who in rows and w > 0:
-                out += w * table[rows.index(who)]
-                total += w
-        return (out / total).astype(np.float32) if total else out
+        table, rows = self.tensors["style"], self.styles
+        if "me" in rows:
+            return np.array(table[rows.index("me")], np.float32)
+        return np.zeros(table.shape[1], np.float32)
 
     @property
     def sizes(self):
@@ -105,7 +95,7 @@ class Network:
 
     def forward(self, spec, row, hidden, style=None):
         """One step: a record of an observation file and what was remembered (G numbers) to the logits and
-        what is remembered now. style: the D numbers of a blend (style_vector; kind A2 only, zeros if None)."""
+        what is remembered now. style: the D numbers of its style (own_style; kind A2 only, zeros if None)."""
         t, f32 = self.tensors, np.float32
         E, G, heads = self.sizes["E"], self.sizes["G"], self.sizes["heads"]
         own = [row["selffloat"].astype(f32)] + [t["emb." + table][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
@@ -138,11 +128,10 @@ class Network:
         logits = self._linear("head.1", self._linear("head.0", np.concatenate([hidden, x]), True), False)
         return logits.astype(f32), hidden
 
-    def check(self, obs, limit=400, blend=""):
+    def check(self, obs, limit=400):
         """The steps of an observation file that this network played, worked out again: (steps, the largest
-        difference from the engine's logits). A bot's steps are taken from its first, as its memory is.
-        blend: the bots' blend (kind A2)."""
-        steps, worst, style = 0, 0.0, self.style_vector(blend)
+        difference from the engine's logits). A bot's steps are taken from its first, as its memory is."""
+        steps, worst, style = 0, 0.0, self.own_style()
         for _client, rows in obs.by_client().items():
             if not len(rows) or not rows["haslogits"][0]:
                 continue
@@ -191,11 +180,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--check", help="an observation file a network played: its logits worked out again")
-    ap.add_argument("--blend", default="", help="with --check: the bots' blend (kind A2)")
     args = ap.parse_args()
     net = Network(args.file)
     print(f"{Path(args.file).name}: kind {net.header.get('arch')}, made for version {net.header.get('spec')}, sizes {net.sizes}, "
           f"{net.weights():,} weights in {len(net.tensors)} tensors" + (f", styles of {' '.join(net.styles)}" if net.styles else ""))
     if args.check:
-        steps, worst = net.check(observations.Observations(args.check), blend=args.blend)
+        steps, worst = net.check(observations.Observations(args.check))
         print(f"{steps} steps worked out again: the largest difference from the engine's is {worst:.2g}")

@@ -19,10 +19,11 @@ around it, a weighing of those things (attention), a recurrent layer that rememb
 number for each choice it has. trainer/network.py does the same in Python.
 
 A network of kind A2 also has a style for each player it learned from (tensor "style", whose rows
-the header's "styles" names by the players' profile ids: client/cl_ai_padawan_players.cpp). An AI
-Padawan plays in the style of its blend, its userinfo's ai_padawan_blend ("me:60,s3:25,-:15": the
-players and their weights, "-" no player's): their rows mixed by those weights. No style (zeros) is
-how people play in general: the trainer learns a fifth of the play with none.
+the header's "styles" names: "me" is the player whose AI Padawan the network is, client/
+cl_ai_padawan_play.cpp). An AI Padawan plays in its network's own style, the row "me"; a network
+without that row is given no style (zeros: how people play in general, which the trainer learns a
+fifth of the play with). Networks of older versions can have more rows, of the players of games
+their computer hosted: they are read and left unused.
 
 A recording (sv_record.cpp) holds the inputs the network gave, so a replay needs no network and
 is the same game whatever became of the file.
@@ -526,8 +527,7 @@ typedef struct {
 	const padNet_t	*netNow;		// the network that plays it in this step (NULL: none)
 	std::string	netName;			// its name
 	qboolean	dumpThis;			// its step is written to the observations file
-	std::string	blend;				// its blend (kind A2) and the style worked out from it, for that network
-	int			blendNet;
+	int			styleNet;			// the network its style is of (kind A2)
 	std::vector<float>	style;
 } padClient_t;
 
@@ -668,8 +668,7 @@ static void Pad_Choose( padClient_t &pc, const float *logits, padAct_t &a ) {
 /*
 Beside an observations file, <name>.clients: a line for each player that has steps in it, as they were
 when their first step was written: client "<name>" bot <0/1> padawan <its id, - if none> net <the
-network that played it, - if none> blend <its blend, - if none>. The trainer tells the AI Padawans it is
-learning from the others by it, and plays each in the style it had.
+network that played it, - if none>. The trainer tells the AI Padawans it is learning from the others by it.
 */
 static void Dump_Close( void ) {
 	if ( pad.dump ) {
@@ -735,11 +734,10 @@ static void Dump_Step( int num, const padClient_t &pc, int stepMsec ) {
 	if ( pad.dumpClients[num].empty() ) {
 		const char *ui = svs.clients[num].userinfo;
 
-		pad.dumpClients[num] = va( "%i \"%s\" bot %i padawan %s net %s blend %s\n", num,
+		pad.dumpClients[num] = va( "%i \"%s\" bot %i padawan %s net %s\n", num,
 			Dump_Word( Info_ValueForKey( ui, "name" ), qtrue ).c_str(), pc.bot ? 1 : 0,
 			Dump_Word( Info_ValueForKey( ui, "ai_padawan" ), qfalse ).c_str(),
-			pc.driven ? Dump_Word( pc.netName.c_str(), qfalse ).c_str() : "-",
-			Dump_Word( Info_ValueForKey( ui, "ai_padawan_blend" ), qfalse ).c_str() );
+			pc.driven ? Dump_Word( pc.netName.c_str(), qfalse ).c_str() : "-" );
 	}
 	PadFile_Step( pad.dump, pc.stepStart, num, ( pc.bot ? PAD_FLAG_BOT : 0 ) | ( pc.driven ? PAD_FLAG_NETWORK : 0 ), stepMsec,
 		pc.obs, a, pc.haveLogits ? pc.logits : NULL );
@@ -749,7 +747,7 @@ static void Dump_Step( int num, const padClient_t &pc, int stepMsec ) {
 
 // ---------------------------------------------------------------------------------------------
 // who played in a recorded game: written beside the recording (<name>.players) when it ends, for the
-// players AI Padawans know (client/cl_ai_padawan_players.cpp). A line for each time a client played
+// record (nothing of the game reads it: other people's play is not learned from). A line for each time a client played
 // under one name: when (the game's time and the computer's clock), how long it played, whether it is
 // a bot or this computer's own player, its name and character.
 
@@ -866,49 +864,25 @@ void SV_AIPadawan_RecordingEnds( const char *recording ) {
 }
 
 /*
-An AI Padawan's style (kind A2): the rows of the players of its blend ("me:60,s3:25,-:15"), mixed by
-their weights; "-" is no player's style (zeros, how people play in general), players the network does
-not know are left out, and with none it is zeros.
+An AI Padawan's style (kind A2): its network's own, the row "me" (the player whose AI Padawan the
+network is); zeros where the network has no such row (how people play in general).
 */
-static const float *Pad_Style( int num, padClient_t &pc, const padNet_t &net ) {
-	const char	*blend;
-	float		total = 0;
-
+static const float *Pad_Style( padClient_t &pc, const padNet_t &net ) {
 	if ( !net.D ) {
 		return NULL;
 	}
-	blend = Info_ValueForKey( svs.clients[num].userinfo, "ai_padawan_blend" );
-	if ( pc.blendNet == net.serial && pc.blend == blend && (int)pc.style.size() == net.D ) {
+	if ( pc.styleNet == net.serial && (int)pc.style.size() == net.D ) {
 		return pc.style.data();
 	}
-	pc.blend = blend;
-	pc.blendNet = net.serial;
+	pc.styleNet = net.serial;
 	pc.style.assign( net.D, 0.0f );
-	for ( const char *at = blend; *at; ) {
-		const char	*end = strchr( at, ',' ), *colon;
-		std::string	part( at, end ? end - at : strlen( at ) ), who;
-		float		w = 1;
-
-		at = end ? end + 1 : at + strlen( at );
-		colon = strchr( part.c_str(), ':' );
-		who = colon ? part.substr( 0, colon - part.c_str() ) : part;
-		if ( colon ) {
-			w = (float)atof( colon + 1 );
-		}
-		if ( who == "-" && w > 0 ) {
-			total += w;								// no player's style: zeros, weighed in
-		}
-		for ( size_t r = 0; r < net.styles.size(); r++ ) {
-			if ( net.styles[r] == who && w > 0 ) {
-				for ( int j = 0; j < net.D; j++ ) {
-					pc.style[j] += w * net.style[r * net.D + j];
-				}
-				total += w;
+	for ( size_t r = 0; r < net.styles.size(); r++ ) {
+		if ( net.styles[r] == "me" ) {
+			for ( int j = 0; j < net.D; j++ ) {
+				pc.style[j] = net.style[r * net.D + j];
 			}
+			break;
 		}
-	}
-	for ( int j = 0; j < net.D && total > 0; j++ ) {
-		pc.style[j] /= total;
 	}
 	return pc.style.data();
 }
@@ -1032,7 +1006,7 @@ static void Pad_Steps( void ) {
 				pc.rng = 0x9E3779B9u ^ ( (unsigned)( i + 1 ) * 7919u ) ^ (unsigned)now;
 				pc.rng = pc.rng ? pc.rng : 1;
 			}
-			Net_Forward( *n, *seen, Pad_Style( i, pc, *n ), pc.hidden.data(), pc.logits );
+			Net_Forward( *n, *seen, Pad_Style( pc, *n ), pc.hidden.data(), pc.logits );
 			Pad_Choose( pc, pc.logits, pc.act );
 			pc.haveLogits = qtrue;
 			pc.haveAct = qtrue;

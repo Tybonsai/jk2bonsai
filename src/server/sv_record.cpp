@@ -1414,7 +1414,11 @@ static void SV_GameReplay_f( void ) {
 }
 
 void SV_Record_Init( void ) {
-	sv_gameRecord = Cvar_Get( "sv_gameRecord", "0", CVAR_ARCHIVE );
+	// a start line's and the console's alone: off at start, whatever a config says. It had a row in the menus and
+	// was kept; a config that still has it on would record every game hosted, with no row left to turn it off.
+	sv_gameRecord = Cvar_Get( "sv_gameRecord", "0", 0 );
+	Cvar_Set( "sv_gameRecord", "0" );
+	Com_StartupVariable( "sv_gameRecord" );
 	sv_gameRecordFile = Cvar_Get( "sv_gameRecordFile", "", CVAR_ROM );
 	// in the serverinfo, so that players know the game is recorded; 0 at start, whatever a config says
 	sv_gameRecording = Cvar_Get( "sv_gameRecording", "0", CVAR_ROM | CVAR_SERVERINFO );

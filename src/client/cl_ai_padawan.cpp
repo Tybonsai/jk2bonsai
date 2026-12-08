@@ -119,7 +119,7 @@ void CL_AIPadawan_Stop( void ) {
 		Q_strncpyz( name, PadFile_Name( me.file ), sizeof( name ) );
 		steps = PadFile_Close( me.file );
 		Com_Printf( "AI Padawans: %.1f minutes of how you played are in %s\n", steps * PAD_STEP_MSEC / 60000.0f, name );
-		CL_AIPadawanPlayers_AddOwn( name, me.client, me.firstTime, me.lastTime, steps * PAD_STEP_MSEC, me.realStart );
+		CL_AIPadawanPlay_AddOwn( name, me.client, me.firstTime, me.lastTime, steps * PAD_STEP_MSEC, me.realStart );
 		if ( steps > 0 ) {
 			CL_AIPadawanTrain_NewPlay();
 		}
@@ -220,5 +220,5 @@ void CL_AIPadawan_Snapshot( void ) {
 void CL_AIPadawan_Init( void ) {
 	cl_ai_padawanRecord = Cvar_Get( "cl_ai_padawanRecord", "1", CVAR_ARCHIVE );
 	cl_ai_padawanRecording = Cvar_Get( "cl_ai_padawanRecording", "0", CVAR_ROM );
-	CL_AIPadawanPlayers_Init();
+	CL_AIPadawanPlay_Init();
 }

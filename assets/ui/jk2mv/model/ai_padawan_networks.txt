@@ -1,40 +1,7 @@
-// ai_padawan_players.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
-// everything is and how it looks: the default look, ui/themes/default/panels.style
+// The networks pop-up in the menu model: what it is and does; where everything is and how it looks: the default
+// look, ui/themes/default/panels.style
 //
-//  Players Seen (src/client/cl_ai_padawan_players.cpp): the players AI Padawans learn from, this computer's
-//  own and those of the games it hosted with Record Games on. A name seen again may be another person: the
-//  pop-up asks whether it is the same player (the engine sets the cvars ui_ai_padawanAsk*, and the buttons
-//  answer with ai_padawan_players answer). Opened by Setup, JK2BONSAI, Players Seen or the console command
-//  ai_padawan_players. The base network's TRAIN, PRACTICE and NETWORKS are in the tab's Training part
-//  (ai_padawan_tab.menu, ai_padawan_training). NETWORKS opens the second menu of this file, ai_padawan_networks:
-//  the networks made, which one plays (USE), DELETE and PRUNE (src/client/cl_ai_padawan_nets.cpp).
-
-screen ai_padawan_players {
-	role panel
-	context both
-	onOpen { exec "ai_padawan_players show" setFocus backText }
-	onEsc { close ai_padawan_players }
-	text screenTitle { role title label "AI Padawans" }
-	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies a player and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_players } }
-	button tab_training { label "TRAINING" help "What your AI Padawans learn from: the recordings, and when they train." do { open ai_padawan_training ; close ai_padawan_players } }
-	image tab_players_well {  }
-	text tab_players { label "PLAYERS SEEN" }
-	image tab_players_line {  }
-	text summary { cvar "ui_ai_padawanPlayers" }
-	// the question
-	text askTitle { cvar "ui_ai_padawanAskTitle" }
-	text ask1 { cvar "ui_ai_padawanAsk1" }
-	text ask2 { cvar "ui_ai_padawanAsk2" }
-	button sameText { label "SAME" cvarTest "ui_ai_padawanAskCount" hideCvar { "0" } do { exec "ai_padawan_players answer same" } }
-	button notsameText { label "NOT THE SAME" cvarTest "ui_ai_padawanAskCount" hideCvar { "0" } do { exec "ai_padawan_players answer notsame" } }
-	button unsureText { label "NOT SURE" cvarTest "ui_ai_padawanAskCount" hideCvar { "0" } do { exec "ai_padawan_players answer unsure" } }
-	button alwaysText { label "ALWAYS" cvarTest "ui_ai_padawanAskCount" hideCvar { "0" } do { exec "ai_padawan_players answer always" } }
-	text alwaysHelp { label "Always: this name in the games you host is always this player." cvarTest "ui_ai_padawanAskCount" hideCvar { "0" } }
-	// the last answer, which can be taken back
-	text undoLine { cvar "ui_ai_padawanUndo" }
-	button undoText { label "UNDO" cvarTest "ui_ai_padawanCanUndo" hideCvar { "0" } do { exec "ai_padawan_players undo" } }
-	button backText { role back label "BACK" do { close ai_padawan_players } }
-}
+//  NETWORKS of the AI Padawans' tab's Training part (ai_padawan_tab.txt, ai_padawan_training) opens it.
 
 // the networks the trainer made (src/client/cl_ai_padawan_nets.cpp: ai_padawan_nets): the one that plays every
 // AI Padawan (USE, from the next map), DELETE (to the Recycle Bin), and PRUNE by the settings below it
@@ -42,7 +9,7 @@ screen ai_padawan_networks {
 	role panel
 	context both
 	onOpen { exec "ai_padawan_nets show" setFocus netsCloseText }
-	onClose { exec "ai_padawan_players show" }
+	onClose { exec "ai_padawan_play show" }
 	onEsc { close ai_padawan_networks }
 	text screenTitle { role title label "Networks" }
 	text headWhen { label "When" }

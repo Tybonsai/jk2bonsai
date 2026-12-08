@@ -43,9 +43,10 @@ New and Modified Cvars
 :Default: ``ai_padawan`` in ``fs_basepath`` (Windows: beside the program), else in ``fs_homepath``
 :Description:
    The AI Padawans' folder: everything they record and make, whatever
-   mod runs: ``profiles.txt`` (Players Seen), ``me/`` (your own play),
+   mod runs: ``profiles.txt`` and ``me/`` (your own play),
    ``hosted/`` (the games you hosted and recorded), ``networks/`` (the
-   trained networks) and ``training/``. On Windows it is never the
+   trained networks), ``training/``, and ``owner.key`` and ``public/``
+   (the public AI Padawans: ``cl_ai_padawanRegistry``). On Windows it is never the
    documents folder, so it stays on the drive the game is installed on.
    Files earlier versions kept in a mod's ``recordings`` or
    ``ai_padawan`` folder, or in the documents folder, are moved into it
@@ -1158,29 +1159,15 @@ Client-Side
    that join a game as bots (``g_ai_padawans``). Each is a line of keys
    and values: what a profile keeps (``n``, ``m``, ``c1``, ``c2``,
    ``ca``), ``s`` the skill from 1 to 5, ``id``, which tells the AI
-   Padawan from the others whatever it is renamed to, and ``b`` its
-   blend (``ui_ai_padawanBlend``). While the AI
+   Padawan from the others whatever it is renamed to, ``net`` the
+   network of its own it plays with, ``t`` its teachers, and ``pub``
+   its id in the registry once it is public (``pst`` ``r`` once it is
+   retired). While the AI
    Padawans list is open, the name, character and colour settings are
    the chosen AI Padawan's (``ui_ai_padawanEdit``: its number plus one,
    0 while they are the player's own) and the server is told nothing of
    them (``cl_holdUserinfo``); the profile in use gives the player's
    own back when the list closes. Saved in the global config.
-
-..
-
-:Name: ui_ai_padawanBlend
-:Values: Players and weights, "me:55,s3:30,-:15"
-:Default: "" (Not set)
-:Description:
-   The blend of the AI Padawan shown in the AI Padawans list: whose
-   style it plays in where a network of styles plays it
-   (``sv_ai_padawanNet``). Players by the ids of Players Seen
-   (``ai_padawan_players list``), ``me`` your own play, ``-`` no
-   player's (how people play in general), each with a weight. A new AI
-   Padawan gets one at random, and NEW STYLE draws another: one to four
-   players, those seen longer likelier, nobody else above a third, your
-   own play up to all of it. ``ui_ai_padawanBlendText`` says it in
-   words. Kept in the AI Padawan's line (``b``), not saved itself.
 
 ..
 
@@ -1191,8 +1178,8 @@ Client-Side
    1: Your own play, on any server, is kept for AI Padawans to learn
    from: what you saw and pressed in every 50 ms, as a network is given
    it, goes to ``me/<date>_<time>_<map>.obs`` in the AI Padawans'
-   folder (``fs_aiPadawanPath``; a game of less than 10 seconds is not kept), and Players
-   Seen counts it as your play. It stays on this computer. Setup,
+   folder (``fs_aiPadawanPath``; a game of less than 10 seconds is not kept), and
+   ``ai_padawan_play`` counts it. It stays on this computer. Setup,
    JK2BONSAI, Record My Play.
 
 ..
@@ -1212,8 +1199,9 @@ Client-Side
 :Values: "0", "1"
 :Default: "0"
 :Description:
-   1: When a game you played or hosted was recorded and you leave it (or
-   close the game), your AI Padawans train on everything recorded so far,
+   1: When a game you played was recorded (``cl_ai_padawanRecord``) and
+   you leave it (or close the game), your AI Padawans train on everything
+   recorded so far,
    in the background (``ai_padawan_train``). Only once the trainer was
    downloaded. Setup, JK2BONSAI, Train After Each Game.
 
@@ -1245,19 +1233,8 @@ Client-Side
 :Description:
    How long PRACTICE plays at most (``ai_padawan_train practice``): the
    network in use plays games of its own against the stock bots, older
-   versions of itself and its own blends, on servers nobody sees, and
+   versions of itself and other networks, on servers nobody sees, and
    learns from how they went. A padawan's page, PRACTICE, Practice Time.
-
-..
-
-:Name: cl_ai_padawanTrainFrom
-:Values: "mostly", "only", "all"
-:Default: "mostly"
-:Description:
-   What TRAIN on a padawan's page learns from (its Train options, Learn
-   From): ``mostly`` everything recorded with its person's play weighted
-   four times, ``only`` its person's play alone, ``all`` everyone's play
-   equally.
 
 ..
 
@@ -1328,6 +1305,52 @@ Client-Side
 
 ..
 
+:Name: cl_ai_padawanPracticeVsPublic
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   1: Practice also plays against the public AI Padawans downloaded
+   (``ai_padawan_registry get``), those whose grade is near its own:
+   the Bonsai Grade where there is one, else the Self-Reported Grade.
+
+..
+
+:Name: cl_ai_padawanRegistry
+:Values: An address, "https://..."
+:Default: "https://registry.jk2bonsai.online" (the project's own)
+:Description:
+   The registry of public AI Padawans: a web service apart from every
+   game server, where players put the networks of AI Padawans they make
+   public and others download them (``ai_padawan_registry``; the AI
+   Padawans' Public part). Empty: sharing is off, and nothing is asked
+   of or sent to any registry. Only ``https`` addresses are used, and
+   ``http://127.0.0.1`` for trying one out on this computer. Windows
+   builds only. A config from before 0.8.1 holds it empty (there was no
+   registry then): the first start of 0.8.1 or later gives it the
+   project's registry once (``cl_ai_padawanRegistryGiven``); emptied after
+   that, it stays empty.
+
+..
+
+:Name: cl_ai_padawanRegistryGiven
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: ``cl_ai_padawanRegistry`` has had its default given once, and an
+   empty one is the player's choice. Set by the game.
+
+..
+
+:Name: cl_ai_padawanRegistryAuto
+:Values: "0", "1"
+:Default: "1"
+:Description:
+   1: When a TRAIN or a PRACTICE of a public AI Padawan ends, its new
+   network is uploaded as its next version. 0: only SHARE on its page
+   uploads one.
+
+..
+
 :Name: cl_ai_padawanPracticeForce
 :Values: "0", "1"
 :Default: "0"
@@ -1372,7 +1395,7 @@ Client-Side
 :Values: "0", "1", "2", "3", "5", "10", "20"
 :Default: "3"
 :Description:
-   Prune (Players Seen, NETWORKS) removes the networks after the newest
+   Prune (the Training part's NETWORKS) removes the networks after the newest
    this many; 0: no matter how many there are. The network in use is
    always kept.
 
@@ -1632,9 +1655,9 @@ Server-Side
 :Description:
    The network that plays AI Padawans (``g_ai_padawans``): the file
    ``networks/<name>.jkpn`` in the AI Padawans' folder (``fs_aiPadawanPath``). It presses the bot's keys in place of
-   the bot code, from what the bot sees. A network with styles plays
-   each AI Padawan in the style of its blend (its userinfo's
-   ``ai_padawan_blend``, ``ui_ai_padawanBlend``). Empty, or a file that
+   the bot code, from what the bot sees. A network that learned a
+   style plays in it (its own, the style of the player it was trained
+   on). Empty, or a file that
    cannot be used: the bot code plays them, as it plays the other bots.
    An AI Padawan whose userinfo names another network
    (``ai_padawan_net``: an ``ai_padawan_add`` line's ``net``) is played
@@ -1704,8 +1727,10 @@ Server-Side
    ``gamereplay`` runs a recording again to the same result. A
    recording holds what everybody in the game did and wrote; it stays
    on this computer. A player's password and address are not written.
-   Takes effect when the next level starts. In the menus: Setup,
-   JK2BONSAI, Record Games.
+   Takes effect when the next level starts. Off at every start,
+   whatever a config says: turn it on in the start line (``+set
+   sv_gameRecord 1``) or from the console. It is in no menu, and
+   AI Padawans do not learn from these recordings.
 
 ..
 
@@ -1842,6 +1867,17 @@ Server-Side
 
 ..
 
+:Name: g_ai_padawanDuels
+:Values: "0", "1"
+:Default: "0"
+:Description:
+   1: The duels here are the AI Padawans': players who join can only
+   watch (they start as spectators and cannot join a team), so nobody
+   can interfere. The registry's duel server sets it
+   (``registry/duelserver.py``). Shown in the server's info.
+
+..
+
 :Name: g_ai_padawansPerPlayer
 :Values: Number >= 0
 :Default: "4"
@@ -1882,25 +1918,44 @@ New Commands
   Spawn and Remove send the server (``g_ai_padawans``)
 * ``ai_padawan_add "<padawan>" [team]``: in the server's console, an AI Padawan joins as a bot.
   ``<padawan>`` is a line of keys and values:
-  ``\n\<name>\m\<model>\c1\<color1>\c2\<color2>\s\<skill 1-5>\id\<id>[\b\<blend>]``
-* ``ai_padawan_players``: Players Seen, the players AI Padawans learn from: your own play and the
-  players of the games you host and record. A name seen again may be someone else: it asks whether
-  it is the same player (SAME, NOT THE SAME, NOT SURE, ALWAYS, and UNDO). Also
-  ``ai_padawan_players show | answer <same|notsame|unsure|always> | undo | list | blend [new]``.
-  It keeps ``profiles.txt`` in the AI Padawans' folder (``fs_aiPadawanPath``), on this computer only
+  ``\n\<name>\m\<model>\c1\<color1>\c2\<color2>\s\<skill 1-5>\id\<id>[\net\<network>]``
+* ``ai_padawan_play``: what is kept of your own play, which your AI Padawans learn from
+  (``cl_ai_padawanRecord``), and the network in use. ``ai_padawan_play list`` names every recording.
+  It keeps ``profiles.txt`` in the AI Padawans' folder (``fs_aiPadawanPath``), on this computer only.
+  Other players' play is not learned from: an AI Padawan of someone else's comes as a public one
+* ``ai_padawan_registry``: the public AI Padawans (``cl_ai_padawanRegistry``; the AI Padawans' Public
+  part and a padawan's SHARE). ``refresh`` asks the registry for the list; ``select <row>``, ``up``,
+  ``down``, ``sort [rating | new | name]``, ``find [text]``; ``view [current | archive | downloaded]``
+  says which list: the registry's own (the AI Padawans made for its newest version), its archive (the
+  others, for a game of an older version) or the copies on this computer, which needs no registry.
+  ``get`` downloads the picked one (its network, checked against the registry's checksum), ``forget``
+  puts the copy in the Recycle Bin, ``spawn`` and ``unspawn`` let it join or leave the game you are
+  in. One this game cannot play (made for a version of what a bot sees and does it does not know) is
+  marked incompatible: ``get anyway`` downloads it all the same, its copy is kept and neither joins a
+  game nor practises nor teaches, and ``prune`` puts the copies made for an older version than this
+  game plays in the Recycle Bin (never one made for a newer version). ``publish [id]`` makes a padawan of yours public or uploads its
+  network as a new version; ``retire [id]`` retires it (it takes no more versions, still duels on the
+  duel server, and trains no more here); ``sync`` checks the copies here against the registry and
+  fetches their grades. ``key`` shows your owner's key's fingerprint (the key itself is ``owner.key``
+  in the AI Padawans' folder: keep a copy), ``email [address | none]`` gives the registry an address
+  for a lost key, ``recover [address]`` asks for a new key by a link mailed to it and ``recovered``
+  takes it into use once the link was opened
+* ``ai_padawan_own <id>``: a padawan's own networks. ``new [network]``, ``history``, ``use <network>``,
+  ``teacher <id:share,... | none>`` (the padawans it learns from beside your play: another padawan's id,
+  or ``pub<registry id>`` for a downloaded public one; the share in percent), ``page``, ``delete``
 * ``ai_padawan_train``: trains a new network from everything in the AI Padawans' folder, in the
-  background, with an icon by the clock that stays after the game is closed (Players Seen, TRAIN).
+  background, with an icon by the clock that stays after the game is closed (a padawan's page, TRAIN).
   The first time it asks whether to download the trainer (Python and PyTorch) into ``runtime/`` of
   that folder. When a run is done, its network plays the AI Padawans from the next map
   (``sv_ai_padawanNet``). Also ``ai_padawan_train cpu | cuda`` (the answer: download for the
   processor or an NVIDIA card, then train), ``cancel``, ``stop`` (nothing is written: the network in use stays)
-  and ``status``. ``ai_padawan_train practice`` (Players Seen, PRACTICE) has the network in use play games
-  of its own on servers nobody sees, against the stock bots, older versions of itself and its own blends,
+  and ``status``. ``ai_padawan_train practice`` (a padawan's page, PRACTICE) has the network in use play games
+  of its own on servers nobody sees, against the stock bots, older versions of itself and other networks,
   and learn from how they went (``cl_ai_padawanPracticeMinutes``); a network practice made carries on
   where its practice ended (the stock bots' skill it reached, its practice so far counted on). The game starts ``jk2bonsaitrainer.exe``
   beside it, which can also be run itself: ``jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>]
   [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>] [--data <folder>]``
-* ``ai_padawan_nets``: the networks training made (Players Seen, NETWORKS), newest first, with how often
+* ``ai_padawan_nets``: the networks training made (the Training part's NETWORKS), newest first, with how often
   each was right on play it did not learn from (and always guessing the commonest), the play it learned
   from and its size. ``select <row>``, ``up``, ``down``, ``use`` (the picked one plays the AI Padawans
   from the next map), ``delete`` (to the Recycle Bin, never the one in use), ``prune`` (what the

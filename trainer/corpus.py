@@ -1,14 +1,14 @@
-"""The play AI Padawans learn from: every player the game knows, and the observations of their sessions.
+"""The play AI Padawans learn from: the player the game knows, and the observations of their sessions.
 
     python trainer/corpus.py <data>                     the players and what is there of them
     python trainer/corpus.py <data> --make --engine <jk2bonsai.exe> --basepath <game data>
                                                                  makes the observations a hosted game lacks
 
 <data> is the game's AI Padawans' folder (fs_aiPadawanPath: ai_padawan beside the program). The game
-keeps there, in profiles.txt (src/client/cl_ai_padawan_players.cpp), each session a player played,
-the user's answers to whether a name seen again is the same player, and the players worked out from
-them (profile lines). A session's file is named by its place in the folder. Each session's play is
-in an observation file (observations.py):
+keeps there, in profiles.txt (src/client/cl_ai_padawan_play.cpp), each session this computer's player
+played and the player worked out from them (its profile line, "me"). A file of an older version can
+also hold the players of games the computer hosted; the game writes it without them. A session's file is
+named by its place in the folder. Each session's play is in an observation file (observations.py):
 
   own      this computer's player, on any server: the file the client wrote (me/...)
   hosted   a player of a game this computer hosted and recorded (hosted/...): <recording>.obs, which the engine

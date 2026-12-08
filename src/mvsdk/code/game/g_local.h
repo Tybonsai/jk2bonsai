@@ -1093,6 +1093,7 @@ extern	vmCvar_t	g_connectionlimit;
 extern	vmCvar_t	g_connectinglimit;
 extern	vmCvar_t	g_ai_padawans;
 extern	vmCvar_t	g_ai_padawansPerPlayer;
+extern	vmCvar_t	g_ai_padawanDuels;
 extern	vmCvar_t	g_mv_forcePowerDisableMode;
 
 extern	vmCvar_t	g_submodelWorkaround;

@@ -4,6 +4,44 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.1
+
+- **Sharing is on.** The project's registry is open at `https://registry.jk2bonsai.online`, and the
+  game uses it from the start: **SHARE** on a padawan's page makes it public, and Public lists
+  everyone's. A duel server runs beside it, so a public padawan starts duelling for its **Bonsai
+  Grade** soon after it is shared. To keep sharing off, empty `cl_ai_padawanRegistry` in the
+  console; the game then leaves it empty.
+- **Each row of Public has its padawan's picture**, as the rows of your own padawans do.
+- **The archive.** Public's list is of the padawans made for the newest version of the game; the
+  others are kept in an archive, still duelling. A switch above the list shows **Current**, **The
+  Archive** or **Downloaded** (the copies on this computer).
+- **A padawan this game cannot play says so**, and why. Its copy is kept, but it cannot be
+  spawned, teach or join a practice. **GET** asks first before downloading one, and **REMOVE OLD
+  COPIES** moves the copies made for an older version to the Recycle Bin, after asking.
+
+## 0.8.0
+
+- **An AI Padawan gets a grade.** At the end of every TRAIN and PRACTICE it is tested against the
+  game's own bots at each of their five skills, with lightsabers only. The highest skill it beats is
+  its **Self-Reported Grade**, from Initiate to Jedi Master, shown on its page and in the overview.
+  While the test runs, the padawan says "Testing its grade".
+- **Teachers.** The options of TRAIN and PRACTICE end with **Teacher** and **From Its Teacher**:
+  pick another of your padawans, and how much of what this one learns comes from it, from 20
+  percent to all of it. A padawan's page says who teaches it.
+- **Public takes the place of Players Seen.** The tab's third part is for sharing AI Padawans
+  through a registry. **SHARE** on a padawan's page makes it public; Public lists the registry's
+  padawans, each with its rank and its **Bonsai Grade** from duels between AI Padawans on a duel
+  server, to get, spawn, practise against or pick as a teacher. **Sharing is off for now:** there
+  is no registry to use yet, and until one is set (`cl_ai_padawanRegistry`) nothing is asked or
+  sent.
+- **Nobody is watched any more.** An AI Padawan learns from your own play and from its teachers,
+  and from nobody else. Players Seen and its questions are gone, and so are NEW STYLE, the style
+  blend and It Learns From. What an older version kept about other players is dropped the first
+  time the game reads its file.
+- **Record Games is gone from the menus.** A recording of a game you host trains nobody now.
+  `sv_gameRecord` still records for `gamereplay`, from a server's start line or the console, and
+  it is off at every start: a game that had Record Games on stops recording.
+
 ## 0.7.2
 
 - **The AI Padawans tab is an overview of your padawans.** **CREATE NEW AI PADAWAN** opens a page

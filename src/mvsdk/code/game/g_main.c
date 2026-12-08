@@ -141,6 +141,7 @@ vmCvar_t	g_connectionlimit;
 vmCvar_t	g_connectinglimit;
 vmCvar_t	g_ai_padawans;
 vmCvar_t	g_ai_padawansPerPlayer;
+vmCvar_t	g_ai_padawanDuels;
 vmCvar_t	g_mv_forcePowerDisableMode;
 
 // New cvars
@@ -307,6 +308,8 @@ static cvarTable_t		gameCvarTable[] = {
 	// characters players bring (g_ai_padawan.c): 0 nobody, 1 the player who hosts the game, 2 every player
 	{ &g_ai_padawans, "g_ai_padawans", "1", CVAR_ARCHIVE, 0, qfalse },
 	{ &g_ai_padawansPerPlayer, "g_ai_padawansPerPlayer", "4", CVAR_ARCHIVE, 0, qfalse },
+	// 1: this server's games are the AI Padawans' own (a duel server): players can join and watch, never play
+	{ &g_ai_padawanDuels, "g_ai_padawanDuels", "0", CVAR_SERVERINFO, 0, qfalse },
 	{ &g_connectionlimit, "g_connectionlimit", "0", CVAR_ARCHIVE, 0, qfalse },
 
 	// The 1.02 client doesn't show the force selection menu if ANY force power is disabled. And the basejk 1.02 server sets saber attack to level 3,

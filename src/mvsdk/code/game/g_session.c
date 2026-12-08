@@ -170,8 +170,8 @@ void G_InitSessionData( gclient_t *client, char *userinfo, qboolean isBot ) {
 		}
 	} else {
 		value = Info_ValueForKey( userinfo, "team" );
-		if ( value[0] == 's' ) {
-			// a willing spectator, not a waiting-in-line
+		if ( value[0] == 's' || ( g_ai_padawanDuels.integer && !isBot ) ) {
+			// a willing spectator, not a waiting-in-line (on a duel server of the AI Padawans every player watches)
 			sess->sessionTeam = TEAM_SPECTATOR;
 		} else {
 			switch ( g_gametype.integer ) {

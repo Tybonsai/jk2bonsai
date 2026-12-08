@@ -1,0 +1,226 @@
+// ai_padawan_public.menu in the menu model: what it is and does; where everything is and how it looks: the
+// default look, ui/themes/default/panels.style
+//
+//  Public AI Padawans (src/client/cl_ai_padawan_registry.cpp: the console command ai_padawan_registry): the third
+//  part of the AI Padawans' tab. A player makes an AI Padawan public from its page (SHARE: ai_padawan_share, here):
+//  its network goes to the registry, a web service apart from every game server, where every version stays and
+//  whose duel server gives it its Bonsai Grade. PUBLIC (ai_padawan_public) is the registry's list, 8 rows a
+//  page, in the order of the ranking, the newest or the names: each one's rank, name, Bonsai Grade and Self-Reported
+//  Grade (the engine sets ui_ai_padawanPub<row><Rank|Name|Bonsai|Self|Note>, ...PubPick the picked row, ...PubCan
+//  what can be done with it: get, update, have, mine). A second switch says which list: the current ones (their
+//  newest network is of the newest version of what a bot sees and does), the archive (the others, for a game of an
+//  older version) or the ones downloaded, which shows without a registry. GET downloads the picked one (UPDATE
+//  its newer version), SPAWN lets a downloaded one join the game the player is in, REMOVE takes it out again,
+//  DELETE COPY moves its copy to the Recycle Bin. A downloaded one is also an opponent in practice and a teacher.
+//  One this game cannot play says "incompatible" in its row: GET asks first (ai_padawan_getwarn), its copy neither
+//  joins a game nor practises nor teaches, and REMOVE OLD COPIES (ai_padawan_prune, asked first) moves the copies
+//  made for an older version than this game plays to the Recycle Bin, never one made for a newer version. YOUR KEY
+//  (ai_padawan_owner) is about the owner's key: the secret that says whose a public padawan is, and the e-mail
+//  address that replaces a lost one. Once public a padawan stays in the registry; RETIRE (asked first) ends its
+//  versions there and its training here, and it still duels on the duel server.
+
+screen ai_padawan_public {
+	role panel
+	context both
+	onOpen { exec "ai_padawan_registry show" setFocus backText }
+	onEsc { close ai_padawan_public }
+	text screenTitle { role title label "AI Padawans" }
+	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies you and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_public } }
+	button tab_training { label "TRAINING" help "What your AI Padawans learn from: the recordings, and when they train." do { open ai_padawan_training ; close ai_padawan_public } }
+	image tab_public_well {  }
+	text tab_public { label "PUBLIC" }
+	image tab_public_line {  }
+	text headRank { label "Rank" }
+	text headName { label "Name" }
+	text headBonsai { label "Bonsai Grade" }
+	text headSelf { label "Self-Reported" }
+	image listWell {  }
+	text listEmpty { cvar "ui_ai_padawanPubEmpty" cvarTest "ui_ai_padawanPubCount" showCvar { "0" } }
+	text listOff { label "Sharing is off: no registry is set." cvarTest "ui_ai_padawanPubCount" showCvar { "-1" } }
+	image row0Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "0" } }
+	text row0Rank { cvar "ui_ai_padawanPub0Rank" }
+	custom row0Picture { ownerdraw 319 special 300 decoration cvarTest "ui_ai_padawanPub0There" showCvar { "1" } }
+	text row0Name { cvar "ui_ai_padawanPub0Name" }
+	text row0Bonsai { cvar "ui_ai_padawanPub0Bonsai" }
+	text row0Self { cvar "ui_ai_padawanPub0Self" }
+	text row0Note { cvar "ui_ai_padawanPub0Note" }
+	button row0Pick { cvarTest "ui_ai_padawanPub0There" showCvar { "1" } do { exec "ai_padawan_registry select 0" } }
+	image row1Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "1" } }
+	text row1Rank { cvar "ui_ai_padawanPub1Rank" }
+	custom row1Picture { ownerdraw 319 special 301 decoration cvarTest "ui_ai_padawanPub1There" showCvar { "1" } }
+	text row1Name { cvar "ui_ai_padawanPub1Name" }
+	text row1Bonsai { cvar "ui_ai_padawanPub1Bonsai" }
+	text row1Self { cvar "ui_ai_padawanPub1Self" }
+	text row1Note { cvar "ui_ai_padawanPub1Note" }
+	button row1Pick { cvarTest "ui_ai_padawanPub1There" showCvar { "1" } do { exec "ai_padawan_registry select 1" } }
+	image row2Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "2" } }
+	text row2Rank { cvar "ui_ai_padawanPub2Rank" }
+	custom row2Picture { ownerdraw 319 special 302 decoration cvarTest "ui_ai_padawanPub2There" showCvar { "1" } }
+	text row2Name { cvar "ui_ai_padawanPub2Name" }
+	text row2Bonsai { cvar "ui_ai_padawanPub2Bonsai" }
+	text row2Self { cvar "ui_ai_padawanPub2Self" }
+	text row2Note { cvar "ui_ai_padawanPub2Note" }
+	button row2Pick { cvarTest "ui_ai_padawanPub2There" showCvar { "1" } do { exec "ai_padawan_registry select 2" } }
+	image row3Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "3" } }
+	text row3Rank { cvar "ui_ai_padawanPub3Rank" }
+	custom row3Picture { ownerdraw 319 special 303 decoration cvarTest "ui_ai_padawanPub3There" showCvar { "1" } }
+	text row3Name { cvar "ui_ai_padawanPub3Name" }
+	text row3Bonsai { cvar "ui_ai_padawanPub3Bonsai" }
+	text row3Self { cvar "ui_ai_padawanPub3Self" }
+	text row3Note { cvar "ui_ai_padawanPub3Note" }
+	button row3Pick { cvarTest "ui_ai_padawanPub3There" showCvar { "1" } do { exec "ai_padawan_registry select 3" } }
+	image row4Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "4" } }
+	text row4Rank { cvar "ui_ai_padawanPub4Rank" }
+	custom row4Picture { ownerdraw 319 special 304 decoration cvarTest "ui_ai_padawanPub4There" showCvar { "1" } }
+	text row4Name { cvar "ui_ai_padawanPub4Name" }
+	text row4Bonsai { cvar "ui_ai_padawanPub4Bonsai" }
+	text row4Self { cvar "ui_ai_padawanPub4Self" }
+	text row4Note { cvar "ui_ai_padawanPub4Note" }
+	button row4Pick { cvarTest "ui_ai_padawanPub4There" showCvar { "1" } do { exec "ai_padawan_registry select 4" } }
+	image row5Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "5" } }
+	text row5Rank { cvar "ui_ai_padawanPub5Rank" }
+	custom row5Picture { ownerdraw 319 special 305 decoration cvarTest "ui_ai_padawanPub5There" showCvar { "1" } }
+	text row5Name { cvar "ui_ai_padawanPub5Name" }
+	text row5Bonsai { cvar "ui_ai_padawanPub5Bonsai" }
+	text row5Self { cvar "ui_ai_padawanPub5Self" }
+	text row5Note { cvar "ui_ai_padawanPub5Note" }
+	button row5Pick { cvarTest "ui_ai_padawanPub5There" showCvar { "1" } do { exec "ai_padawan_registry select 5" } }
+	image row6Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "6" } }
+	text row6Rank { cvar "ui_ai_padawanPub6Rank" }
+	custom row6Picture { ownerdraw 319 special 306 decoration cvarTest "ui_ai_padawanPub6There" showCvar { "1" } }
+	text row6Name { cvar "ui_ai_padawanPub6Name" }
+	text row6Bonsai { cvar "ui_ai_padawanPub6Bonsai" }
+	text row6Self { cvar "ui_ai_padawanPub6Self" }
+	text row6Note { cvar "ui_ai_padawanPub6Note" }
+	button row6Pick { cvarTest "ui_ai_padawanPub6There" showCvar { "1" } do { exec "ai_padawan_registry select 6" } }
+	image row7Picked { cvarTest "ui_ai_padawanPubPick" showCvar { "7" } }
+	text row7Rank { cvar "ui_ai_padawanPub7Rank" }
+	custom row7Picture { ownerdraw 319 special 307 decoration cvarTest "ui_ai_padawanPub7There" showCvar { "1" } }
+	text row7Name { cvar "ui_ai_padawanPub7Name" }
+	text row7Bonsai { cvar "ui_ai_padawanPub7Bonsai" }
+	text row7Self { cvar "ui_ai_padawanPub7Self" }
+	text row7Note { cvar "ui_ai_padawanPub7Note" }
+	button row7Pick { cvarTest "ui_ai_padawanPub7There" showCvar { "1" } do { exec "ai_padawan_registry select 7" } }
+	button sortText { cvar "ui_ai_padawanPubSort" help "The order of the list: the ranking, the newest, or by name." do { exec "ai_padawan_registry sort" } }
+	button viewText { cvar "ui_ai_padawanPubView" help "Which list: the current ones, the archive for older versions of the game, or your downloads." do { exec "ai_padawan_registry view" } }
+	button upText { label "UP" cvarTest "ui_ai_padawanPubScroll" showCvar { "up" ; "both" } do { exec "ai_padawan_registry up" } }
+	button downText { label "DOWN" cvarTest "ui_ai_padawanPubScroll" showCvar { "down" ; "both" } do { exec "ai_padawan_registry down" } }
+	// the picked one, in words
+	text info { cvar "ui_ai_padawanPubInfo" }
+	button getText { label "GET" help "Downloads it: it can join your games, and your AI Padawans can practise against it and learn from it." cvarTest "ui_ai_padawanPubCan" showCvar { "get" } do { exec "ai_padawan_registry get" } }
+	button updateText { label "UPDATE" help "Downloads its newer version; the one here goes to the Recycle Bin." cvarTest "ui_ai_padawanPubCan" showCvar { "update" } do { exec "ai_padawan_registry get" } }
+	// (one this game cannot play: the player is asked first, ai_padawan_getwarn)
+	button getWarnText { label "GET" help "It is incompatible with this game: you are asked before it is downloaded." cvarTest "ui_ai_padawanPubCan" showCvar { "getwarn" } do { open ai_padawan_getwarn } }
+	button updateWarnText { label "UPDATE" help "Its newer version is incompatible with this game: you are asked before it is downloaded." cvarTest "ui_ai_padawanPubCan" showCvar { "updatewarn" } do { open ai_padawan_getwarn } }
+	// (ui_ai_padawanPubHere: the copy here is one this game plays, play, or one it cannot, bad)
+	button spawnText { label "SPAWN" help "Asks the server of the game you are in to let it join." cvarTest "ui_ai_padawanPubHere" showCvar { "play" } do { exec "ai_padawan_registry spawn" } }
+	button removeText { label "REMOVE" help "Asks the server to take it out of the game again." cvarTest "ui_ai_padawanPubHere" showCvar { "play" } do { exec "ai_padawan_registry unspawn" } }
+	button forgetText { label "DELETE COPY" help "Moves its copy here to the Recycle Bin; it stays in the registry." cvarTest "ui_ai_padawanPubHere" showCvar { "play" ; "bad" } do { exec "ai_padawan_registry forget" } }
+	// what the last request did
+	text said { cvar "ui_ai_padawanRegSaid" }
+	button refreshText { label "REFRESH" help "Asks the registry again: the list, and how the copies here stand." do { exec "ai_padawan_registry refresh" } }
+	button keyText { label "YOUR KEY" help "The owner's key that says your public AI Padawans are yours." do { open ai_padawan_owner } }
+	// (shown while there is a copy made for an older version of the game than this one plays)
+	button pruneText { label "REMOVE OLD COPIES" help "The copies this game is too new to play go to the Recycle Bin. You are asked first." cvarTest "ui_ai_padawanPubOld" hideCvar { "0" } do { open ai_padawan_prune } }
+	button backText { role back label "BACK" do { close ai_padawan_public } }
+}
+
+// asked before a download of one this game cannot play (ui_ai_padawanPubCan getwarn or updatewarn): the engine
+// says which and why (ui_ai_padawanPubWarnName, ...PubWarn)
+screen ai_padawan_getwarn {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close ai_padawan_getwarn }
+	text screenTitle { role title label "Incompatible" }
+	text ask { cvar "ui_ai_padawanPubWarnName" }
+	text ask2 { cvar "ui_ai_padawanPubWarn" }
+	text ask3 { label "Download it anyway?" }
+	button yesText { label "YES" do { exec "ai_padawan_registry get anyway" ; close ai_padawan_getwarn } }
+	button noText { label "NO" do { close ai_padawan_getwarn } }
+}
+
+// asked before the copies made for an older version of the game than this one plays go to the Recycle Bin
+// (ui_ai_padawanPubOldAsk: how many). One made for a newer version is never among them.
+screen ai_padawan_prune {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close ai_padawan_prune }
+	text screenTitle { role title label "Remove Old Copies" }
+	text ask { cvar "ui_ai_padawanPubOldAsk" }
+	text ask2 { label "They were made for an older version of the game than this one plays: here they cannot join a game, be practised against or teach. Their copies go to the Recycle Bin; they stay in the registry." }
+	text ask3 { label "Remove them?" }
+	button yesText { label "YES" do { exec "ai_padawan_registry prune" ; close ai_padawan_prune } }
+	button noText { label "NO" do { close ai_padawan_prune } }
+}
+
+// an own AI Padawan's sharing page, opened by SHARE on its page (ai_padawan_page.txt): the engine fills it
+// (ai_padawan_registry share: ui_ai_padawanShareName, ...Share0 to 3, ...ShareMode none, public, retired, foreign or
+// off, ...ShareCan publish or upload)
+screen ai_padawan_share {
+	role panel
+	context both
+	onOpen { exec "ai_padawan_registry share" setFocus backText }
+	onEsc { close ai_padawan_share }
+	text screenTitle { role title label "Share AI Padawan" }
+	text name { cvar "ui_ai_padawanShareName" }
+	text line0 { cvar "ui_ai_padawanShare0" }
+	text line1 { cvar "ui_ai_padawanShare1" }
+	text line2 { cvar "ui_ai_padawanShare2" }
+	text line3 { cvar "ui_ai_padawanShare3" }
+	text said { cvar "ui_ai_padawanRegSaid" }
+	button publicText { label "MAKE PUBLIC" cvarTest "ui_ai_padawanShareCan" showCvar { "publish" } do { open ai_padawan_sharepublic } }
+	button uploadText { label "UPLOAD" cvarTest "ui_ai_padawanShareCan" showCvar { "upload" } do { exec "ai_padawan_registry publish" } }
+	button retireText { label "RETIRE" cvarTest "ui_ai_padawanShareMode" showCvar { "public" } do { open ai_padawan_shareretire } }
+	button refreshText { label "REFRESH" cvarTest "ui_ai_padawanShareMode" hideCvar { "off" } do { exec "ai_padawan_registry sync" } }
+	button keyText { label "YOUR KEY" do { open ai_padawan_owner } }
+	button backText { role back label "BACK" do { close ai_padawan_share } }
+}
+
+screen ai_padawan_sharepublic {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close ai_padawan_sharepublic }
+	text screenTitle { role title label "Make Public" }
+	text ask { cvar "ui_ai_padawanShareName" }
+	text ask2 { label "Its network goes to the registry: everyone can download it, and it duels on the duel server." }
+	text ask3 { label "It can be retired later, never taken down. Make it public?" }
+	button yesText { label "YES" do { exec "ai_padawan_registry publish" ; close ai_padawan_sharepublic } }
+	button noText { label "NO" do { close ai_padawan_sharepublic } }
+}
+
+screen ai_padawan_shareretire {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close ai_padawan_shareretire }
+	text screenTitle { role title label "Retire AI Padawan" }
+	text ask { cvar "ui_ai_padawanShareName" }
+	text ask2 { label "It takes no more versions and its copy here trains and practises no more. It still duels on the duel server." }
+	text ask3 { label "This cannot be undone. Retire it?" }
+	button yesText { label "YES" do { exec "ai_padawan_registry retire" ; close ai_padawan_shareretire } }
+	button noText { label "NO" do { close ai_padawan_shareretire } }
+}
+
+// the owner's key (owner.key in the AI Padawans' folder), and the e-mail address the registry keeps (as a hash) to
+// replace a lost one: LOST KEY makes a new key here and has a link mailed to the address; opened, the new key is
+// the owner's (I OPENED THE LINK asks the registry). The address typed is sent and not kept here.
+screen ai_padawan_owner {
+	role panel
+	context both
+	onOpen { exec "ai_padawan_registry show" setFocus backText }
+	onEsc { close ai_padawan_owner }
+	text screenTitle { role title label "Your Owner's Key" }
+	text keyLine { cvar "ui_ai_padawanOwnerKey" }
+	text mailLine { cvar "ui_ai_padawanOwnerMail" }
+	edit emailField { label "E-mail:" cvar "ui_ai_padawanOwnerEmail" maxChars 120 maxPaintChars 44 }
+	button setText { label "SET E-MAIL" do { exec "ai_padawan_registry email" } }
+	button forgetText { label "FORGET E-MAIL" do { exec "ai_padawan_registry email none" } }
+	text lostLine { label "Lost your key? Type the address the registry has for it, then LOST KEY: a link is mailed to it. Open the link, then I OPENED THE LINK." }
+	button lostText { label "LOST KEY" do { exec "ai_padawan_registry recover" } }
+	button openedText { label "I OPENED THE LINK" do { exec "ai_padawan_registry recovered" } }
+	text said { cvar "ui_ai_padawanRegSaid" }
+	button backText { role back label "BACK" do { close ai_padawan_owner } }
+}

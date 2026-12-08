@@ -234,15 +234,6 @@ row bonsai {	// What's New (src/client/cl_update.cpp)
 
 // The AI Padawans' tab, its TRAINING part (ui/jk2mv/model/ai_padawan_tab.txt, menu ai_padawan_training): what they
 // learn from and when they train.
-row aipadawans {	// games recorded for learning (src/server/sv_record.cpp); it starts with the next map
-	name			gamerecord
-	type			ITEM_TYPE_YESNO
-	text			"Record Games:"
-	descText		"Record the games you host, for your AI Padawans to learn from. The files stay on this computer."
-	descTextLong	"Records every game you host: what each player pressed and wrote, so that your AI Padawans can learn to fight as you do. It starts with the next map. The files stay on this computer, in the game's ai_padawan/hosted folder, and are sent nowhere."
-	cvar			"sv_gameRecord"
-}
-
 row aipadawans {	// how this computer's player plays, on any server (src/client/cl_ai_padawan.cpp)
 	name			myplayrecord
 	type			ITEM_TYPE_YESNO
@@ -256,8 +247,8 @@ row aipadawans {	// a run of the trainer when a recorded game ends (src/client/c
 	name			trainaftergame
 	type			ITEM_TYPE_YESNO
 	text			"Train After Each Game:"
-	descText		"When a game you played or hosted ends, train your AI Padawans on it in the background."
-	descTextLong	"When a game you played or hosted was recorded and you leave it or close the game, your AI Padawans train on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (TRAIN in the AI Padawans tab's Training part). The new network plays them from the next map."
+	descText		"When a game you played ends, train your AI Padawans on it in the background."
+	descTextLong	"When a game you played was recorded (Record My Play) and you leave it or close the game, your AI Padawans train on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (TRAIN in the AI Padawans tab's Training part). The new network plays them from the next map."
 	cvar			"cl_ai_padawanTrainAfterGame"
 }
 
@@ -272,7 +263,7 @@ row aipadawans {	// training waits while a game is played (src/client/cl_ai_pada
 
 // A Custom Padawan's practice options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_practice: PRACTICE on its
 // page). The engine passes them to the trainer (src/client/cl_ai_padawan_train.cpp, Pad_PracticeArgs; trainer/practice.py).
-row aipractice {	// how long PRACTICE plays (Players Seen's PRACTICE too)
+row aipractice {	// how long PRACTICE plays (the Training part's PRACTICE too)
 	name			practiceminutes
 	type			ITEM_TYPE_MULTI
 	text			"Practice Time:"
@@ -361,6 +352,14 @@ row aipractice {
 	cvar			"cl_ai_padawanPracticeVsNetworks"
 }
 
+row aipractice {	// public AI Padawans downloaded from the registry (the Public part of the AI Padawans' tab)
+	name			practicevspublic
+	type			ITEM_TYPE_YESNO
+	text			"Public Padawans:"
+	descText		"Downloaded public AI Padawans play in its games, each while the stock bots are near its grade."
+	cvar			"cl_ai_padawanPracticeVsPublic"
+}
+
 row aipractice {	// Force Rules: Host Game's, or its own (SET: the Force Rules pop-up for those)
 	name			practiceforce
 	type			ITEM_TYPE_MULTI
@@ -384,16 +383,6 @@ row aitrain {
 }
 
 row aitrain {
-	name			trainfrom
-	type			ITEM_TYPE_MULTI
-	text			"It Learns From:"
-	descText		"Its person's play alone, mostly theirs with everyone's beside it, or everyone's alike."
-	descTextLong	"What it learns from, of the play recorded on this computer. Mostly Its Person: everyone's, its person's four times as much (the most it can learn without copying their mistakes). Its Person Alone: only theirs, closest to them when there is a lot of it. Everyone Alike: every player's play the same."
-	cvar			"cl_ai_padawanTrainFrom"
-	cvarStrList		{ "Mostly Its Person", "mostly", "Its Person Alone", "only", "Everyone Alike", "all" }
-}
-
-row aitrain {
 	name			trainpatience
 	type			ITEM_TYPE_MULTI
 	text			"Stop When It Stops Improving:"
@@ -401,6 +390,29 @@ row aitrain {
 	descTextLong	"Some of the play is kept back and never learned from: how well it copies that says what it learned. When that has not got better for this long, it stops, keeping the best it reached. Never: it trains the whole time."
 	cvar			"cl_ai_padawanTrainPatience"
 	cvarFloatList	{ "After 2 Minutes" 2 "After 3 Minutes" 3 "After 5 Minutes" 5 "After 10 Minutes" 10 "Never" 0 }
+}
+
+// A Custom Padawan's teacher (the last rows of both pop-ups: TRAIN and PRACTICE). The engine fills the list with the
+// player's other padawans that have a network (ui_ai_padawanTeach<n>; Pad_ShowTeachers) and keeps the choice with the
+// padawan (its line's "t"); the trainer takes it as --teachers (trainer/teachers.py).
+row aiteach {
+	name			teacher
+	type			ITEM_TYPE_MULTI
+	text			"Teacher:"
+	descText		"Another AI Padawan it also learns from. None: it learns from its person's play alone."
+	descTextLong	"A teacher is another AI Padawan whose way of fighting it takes on beside its person's. TRAIN has the teacher play games of its own first (once: they are kept) and copies what it did there as it copies its person; PRACTICE keeps it close to what the teacher would choose. Only an AI Padawan with a network of its own can teach."
+	cvar			"ui_ai_padawanTeachPick"
+	dropCvars		"ui_ai_padawanTeach" 48 "n"
+}
+
+row aiteach {
+	name			teachshare
+	type			ITEM_TYPE_MULTI
+	text			"From Its Teacher:"
+	descText		"How much of what it learns comes from its teacher. The rest comes from its person's play."
+	descTextLong	"How much of what it learns comes from its teacher; the rest comes from its person's play. All Of It: it learns from the teacher alone. Without a teacher this does nothing."
+	cvar			"ui_ai_padawanTeachShare"
+	cvarFloatList	{ "20 Percent" 20 "40 Percent" 40 "60 Percent" 60 "80 Percent" 80 "All Of It" 100 }
 }
 
 //------------------------------------------------------------------------------------------------

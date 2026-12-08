@@ -1,6 +1,6 @@
 /*
 jk2bonsaitrainer.exe: trains the network that plays AI Padawans, in the background, with an icon in
-the taskbar's notification area. The game starts it (Players Seen, TRAIN; ai_padawan_train) and it
+the taskbar's notification area. The game starts it (the AI Padawans' tab, TRAIN; ai_padawan_train) and it
 keeps going when the game quits.
 
   jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>] [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>]
@@ -36,8 +36,11 @@ program's), and learn from how they went.
 4. The icon says how far it is (hovering); its menu stops training (training/stop: nothing is
    written, the network in use stays) or opens the folder. At the end a Windows notice says what came of it.
 
+Every run ends with the test that gives the new network its Self-Reported Grade (trainer/grade.py): games on
+servers without a window too, so every run is given this program's jk2bonsai.exe and the game's folder.
+
 status.txt: "key value" lines. state: downloading (done, total: bytes), starting, training, paused,
-writing, done (out: the new network's file in networks/), nothing (nothing to learn from yet), failed
+writing, grading (grading: games done/of), done (out: the new network's file in networks/), nothing (nothing to learn from yet), failed
 (message: why), stopped (asked to stop: nothing written), ready (--get-only: downloaded).
 */
 
@@ -621,13 +624,12 @@ static void Work( void ) {
 	if ( !trainArgs.empty() ) {
 		cmd += L" " + trainArgs;						// the run's options (maps, bots, partners, ...), as train.py takes them
 	}
-	if ( kind == L"practice" ) {
-		// the practice servers: this program's engine, with the game's own folder for the maps
-		cmd += L" --engine " + Quote( installDir + L"\\jk2bonsai.exe" ) + L" --basepath "
-			+ Quote( gameBase.empty() ? installDir : gameBase );
-		if ( !fromNet.empty() ) {
-			cmd += L" --from " + Quote( fromNet );
-		}
+	// the servers of practice and of the grade's test (every run ends with it): this program's engine, with the
+	// game's own folder for the maps
+	cmd += L" --engine " + Quote( installDir + L"\\jk2bonsai.exe" ) + L" --basepath "
+		+ Quote( gameBase.empty() ? installDir : gameBase );
+	if ( kind == L"practice" && !fromNet.empty() ) {
+		cmd += L" --from " + Quote( fromNet );
 	}
 	MakeFolders( dataDir + L"\\networks" );
 	out = CreateFileW( log.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL );
@@ -716,6 +718,9 @@ static std::wstring Tooltip( void ) {
 		}
 	} else if ( s == "writing" ) {
 		swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: writing the new network" );
+	} else if ( s == "grading" ) {
+		swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: testing the new network for its grade%s%s", v["grading"].empty() ? L"" : L", game ",
+			v["grading"].empty() ? L"" : Wide( v["grading"] ).c_str() );
 	} else {
 		swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: training AI Padawans" );
 	}
@@ -874,7 +879,7 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	}
 	if ( !train ) {
 		MessageBoxW( NULL, L"jk2bonsaitrainer.exe trains AI Padawans for jk2bonsai. Start it from the game: Setup, JK2BONSAI, "
-			L"Players Seen, TRAIN.", L"jk2bonsai", MB_OK | MB_ICONINFORMATION );
+			L"the AI Padawans' tab, TRAIN.", L"jk2bonsai", MB_OK | MB_ICONINFORMATION );
 		return 0;
 	}
 	once = CreateMutexW( NULL, TRUE, L"Local\\jk2bonsaitrainer" );

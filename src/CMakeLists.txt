@@ -351,9 +351,10 @@ if (BuildMVMP)
 		"client/FxTemplate.cpp"
 		"client/FxUtil.cpp"
 		"client/cl_ai_padawan.cpp"
-		"client/cl_ai_padawan_players.cpp"
+		"client/cl_ai_padawan_play.cpp"
 		"client/cl_ai_padawan_train.cpp"
 		"client/cl_ai_padawan_nets.cpp"
+		"client/cl_ai_padawan_registry.cpp"
 		"client/cl_avi.cpp"
 		"client/cl_cgame.cpp"
 		"client/cl_cin.cpp"
@@ -556,13 +557,13 @@ if (BuildMVMP)
 		add_dependencies(${MVMP} jk2bonsaitrainer)
 		install(TARGETS jk2bonsaitrainer RUNTIME DESTINATION ".")
 		install(FILES "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
-			"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py"
+			"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py"
 			"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" DESTINATION "trainer")
 		# (beside the program in the build too, so the game finds it as installed)
 		add_custom_command(TARGET jk2bonsaitrainer POST_BUILD
 			COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
-				"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py"
+				"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py"
 				"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
 		)
 	endif()

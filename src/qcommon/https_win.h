@@ -1,8 +1,8 @@
 // https_win.h -- HTTPS requests and checked downloads with WinHTTP (Windows only)
 //
-// Shared by the client's release check and updater (client/cl_update.cpp) and the AI Padawan
-// trainer helper (trainer/trainer_main.cpp), which links it without the engine: nothing here calls
-// the engine, so it runs on any thread.
+// Shared by the client's release check and updater (client/cl_update.cpp), the AI Padawans' registry
+// (client/cl_ai_padawan_registry.cpp) and the AI Padawan trainer helper (trainer/trainer_main.cpp),
+// which links it without the engine: nothing here calls the engine, so it runs on any thread.
 
 #ifndef HTTPS_WIN_H
 #define HTTPS_WIN_H
@@ -12,6 +12,7 @@
 #include <windows.h>
 #include <winhttp.h>
 #include <atomic>
+#include <string>
 
 #define HTTPS_TIMEOUT_MS	5000		// each of resolve, connect, send, receive
 
@@ -44,6 +45,18 @@ httpsResult_t HTTPS_Download( const char *url, const wchar_t *path, const char *
 
 // the SHA-256 of a file, as 64 lower-case hex digits and a terminator; false when it cannot be read
 bool HTTPS_FileSha256( const wchar_t *path, char hex[65] );
+
+// ... and of bytes in memory
+bool HTTPS_Sha256( const void *data, size_t length, char hex[65] );
+
+// bytes nobody can guess, from the system (a key)
+bool HTTPS_Random( unsigned char *out, size_t length );
+
+// A request of any method, with a body (may be NULL) and headers ("Name: value\r\n...", may be NULL), and
+// its answer: the status and at most maxAnswer bytes of the body. url as HTTPS_Open's. timeoutMs: each of
+// sending and receiving (0: HTTPS_TIMEOUT_MS; an upload wants more). False when no answer came at all.
+bool HTTPS_Send( const char *method, const char *url, const wchar_t *headers, const void *body, size_t bodyLength,
+	std::string &answer, int &status, size_t maxAnswer = 1 << 20, int timeoutMs = 0, bool allowLocal = false );
 
 // a plain description of a result, for messages
 const char *HTTPS_ResultText( httpsResult_t result );
