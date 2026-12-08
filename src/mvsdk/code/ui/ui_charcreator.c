@@ -31,7 +31,7 @@
 //
 // Files (a parts package brings them): ui/ccparts.txt, ui/ccrules.txt, ui/ccpalette.txt,
 // ui/ccspecies.txt, models/players/_ccparts/defaults.cfg.
-// The menu (ui/jk2mp/cc_creator.menu) drives this file with "uiScript charCreator <command>", shows
+// The menu (the menu model's screen cc_creator, ui/jk2mv/model/creator.txt) drives this file with "uiScript charCreator <command>", shows
 // the cvars ui_cc_* and the ownerdraws: 290 the preview (drag it to turn the character), 291 the
 // palette, 292-295 the swatches of the four channels, 296 the hair colour's swatch.
 
@@ -2420,6 +2420,27 @@ static void CC_PhysFrame( rectDef_t *rect ) {
 	trap_Cvar_Set( "ui_cc_show_physchain", ccPhysKey[0] && ccPhysKey[strlen( ccPhysKey ) - 1] == 'c' ? "1" : "0" );
 }
 
+/*
+Whether a parts catalogue is installed (CC_LIST_FILE): without one the creator has nothing to offer, and
+nothing opens it (the character grid has no custom tile, CUSTOMIZE and MAKE ONE do not show). Asked once
+for the UI module's life (a package change restarts it); the cvar ui_cc_available says it to the menus.
+*/
+qboolean UI_CC_Available( void ) {
+	static int	known = -1;
+
+	if ( known < 0 ) {
+		fileHandle_t	f = 0;
+		int				len = trap_FS_FOpenFile( CC_LIST_FILE, &f, FS_READ );
+
+		if ( f ) {
+			trap_FS_FCloseFile( f );
+		}
+		known = len > 0;
+		trap_Cvar_Set( "ui_cc_available", known ? "1" : "0" );
+	}
+	return (qboolean)known;
+}
+
 void UI_CC_Script( const char **args ) {
 	const char	*command, *arg;
 	char		name[64];
@@ -2433,11 +2454,21 @@ void UI_CC_Script( const char **args ) {
 	if ( !Q_stricmp( command, "menu" ) ) {
 		trap_Key_SetCatcher( KEYCATCH_UI );
 		Menus_CloseAll();
-		Menus_ActivateByName( String_Parse( args, &arg ) && arg[0] ? arg : "cc_creator" );
+		if ( !String_Parse( args, &arg ) || !arg[0] ) {
+			arg = "cc_creator";
+		}
+		if ( Q_stricmp( arg, "cc_creator" ) || UI_CC_Available() ) {		// (the creator: only with parts)
+			Menus_ActivateByName( arg );
+		}
 	} else if ( !Q_stricmp( command, "popup" ) ) {
 		// on top of what is open: on the main menu a pop-up alone gets replaced by the main menu
 		trap_Key_SetCatcher( KEYCATCH_UI );
-		Menus_OpenByName( String_Parse( args, &arg ) && arg[0] ? arg : "cc_creator" );
+		if ( !String_Parse( args, &arg ) || !arg[0] ) {
+			arg = "cc_creator";
+		}
+		if ( Q_stricmp( arg, "cc_creator" ) || UI_CC_Available() ) {		// (the creator: only with parts)
+			Menus_OpenByName( arg );
+		}
 	} else if ( !Q_stricmp( command, "hide" ) ) {
 		trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
 		trap_Key_ClearStates();
@@ -2953,8 +2984,14 @@ taken against, as a square on screen (the menu's 640x480 is stretched on a wide 
 character is applied, what this box shows is captured by the engine and becomes the character's
 picture: the player's portrait in game and in the character list (char_composite.cpp).
 */
+// a colour of an owner draw's look: its item's (the menu theme's rules for it), where the item gives one
+static const float *CC_ItemColour( const float *own, const float *fallback ) {
+	return uiPaintingItem && own[3] > 0 ? own : fallback;
+}
+
 static void CC_DrawPortrait( rectDef_t *rect ) {
-	static const vec4_t	frame = { 0.624f, 0.655f, 0.667f, 0.6f };
+	static const vec4_t	grey = { 0.624f, 0.655f, 0.667f, 0.6f };
+	const float	*frame = uiPaintingItem ? CC_ItemColour( uiPaintingItem->window.borderColor, grey ) : grey;
 	refdef_t	refdef;
 	refEntity_t	ent;
 	vec3_t		angles;
@@ -3036,8 +3073,10 @@ static void CC_Swatch( float x, float y, float w, float h, const ccColour_t *c )
 }
 
 static void CC_DrawPalette( rectDef_t *rect ) {
-	static const vec4_t	frame = { 0.3f, 0.4f, 0.5f, 0.8f };
-	static const vec4_t	mark = { 1, 1, 1, 1 };
+	static const vec4_t	blue = { 0.3f, 0.4f, 0.5f, 0.8f };
+	static const vec4_t	white = { 1, 1, 1, 1 };
+	const float			*frame = uiPaintingItem ? CC_ItemColour( uiPaintingItem->window.borderColor, blue ) : blue;
+	const float			*mark = uiPaintingItem ? CC_ItemColour( uiPaintingItem->window.outlineColor, white ) : white;
 	int					palette = ccTarget == CC_NUM_TARGETS - 1;
 	int					channel = palette ? 0 : ccChannel;
 	int					current = ccColour[ccTarget][channel];
@@ -3092,7 +3131,8 @@ static void CC_DrawPalette( rectDef_t *rect ) {
 The colour of one channel of the piece being coloured (292-295), or of the hair (296).
 */
 static void CC_DrawChannel( rectDef_t *rect, int target, int channel ) {
-	static const vec4_t	own = { 0.6f, 0.75f, 0.9f, 0.8f };
+	static const vec4_t	pale = { 0.6f, 0.75f, 0.9f, 0.8f };
+	const float			*own = uiPaintingItem ? CC_ItemColour( uiPaintingItem->window.borderColor, pale ) : pale;
 	int					palette = target == CC_NUM_TARGETS - 1;
 	int					c = ccColour[target][channel];
 

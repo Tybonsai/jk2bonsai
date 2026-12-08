@@ -1,19 +1,18 @@
 // menu defs
 // 
 {	
+	// Setup and its controls are the menu model's setup_menu (ui/jk2mv/model/setup.txt): JK2's ingame_setup,
+	// ingame_controls and the mod-options placeholder are not loaded; voice orders (ingame_orders) nothing opens
  	loadMenu { "ui/jk2mp/ingame.menu" }
 	loadMenu { "ui/jk2mp/ingame_vote.menu" }
 	loadMenu { "ui/jk2mp/ingame_about.menu" }
-	loadMenu { "ui/jk2mp/ingame_controls.menu" }
 	loadMenu { "ui/jk2mp/ingame_join.menu" }
-	loadMenu { "ui/jk2mp/ingame_setup.menu" }
-	loadMenu { "ui/jk2mp/ingame_setup_modoptions.menu" }
 	loadMenu { "ui/jk2mp/ingame_leave.menu" }
 	loadMenu { "ui/jk2mp/ingame_player.menu" }
 	loadMenu { "ui/jk2mp/ingame_playerforce.menu" }
 	loadMenu { "ui/jk2mp/ingame_addbot.menu" }
 	loadMenu { "ui/jk2mp/ingame_callvote.menu" }
-	loadMenu { "ui/jk2mp/ingame_orders.menu" }
 
 	loadMenu { "ui/jk2mp/vid_warning.menu" }
+	loadMenu { "ui/jk2mp/videodriver.menu" }		// Setup's Show Driver Info (settings.txt), in game too
 }

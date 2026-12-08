@@ -41,10 +41,15 @@ data; without it, the game looks and plays as it does in JK2MV.
   everyone running jk2bonsai with the same parts sees the character.
   `src/mvsdk/code/ui/ui_charcreator.c`, `src/qcommon/char_composite.cpp`,
   `src/renderer/tr_charcolors.cpp`.
-- **Menu themes.** A package may bring a whole set of menus in `ui/mvtheme/` (`menus.txt`,
-  `ingame.txt`, the menus, the art of sliders, scroll bars and switches). Only this engine's menu
-  module loads them, so a theme in `base` never breaks a server's mod. Menus have a few new
-  keywords for rows with a value column, focus plates and descriptions (`ui_shared.c`).
+- **The menu model and themes.** Every menu is a screen of the engine's menu model
+  (`assets/ui/jk2mv/model/*.txt`, `ui_model.c`): what a player can reach and what each thing does.
+  How it looks is a stylesheet: `ui/themes/default.style` (Jedi Knight II's own look, always read)
+  and a theme's `ui/themes/<name>.style` over it, chosen in Setup (`ui_theme`). Its rules name kinds
+  of things (`screen.page body`, `tab:selected`), so a screen, tab, row or pop-up the model gains
+  shows in every theme; a theme may rename, move and restyle, never leave a control out. A mod adds
+  to a screen with `adds <screen> { ... }` in a model file of its own, and its own `.menu` files
+  still load (a menu of a model screen's name gives way to it). Only this engine's menu module and
+  `ui.qvm` read them, so a theme in `base` never breaks a server's mod.
 - **The engine's settings list.** Every setting of the settings pages, Jedi Knight II's, JK2MV's
   and jk2bonsai's, is defined once, in `assets/ui/jk2mv/settings.txt` (in `assetsmv.pk3`, so every
   update brings it): what each one is (label, help text, cvar, choices or range, action) and the
@@ -64,13 +69,13 @@ data; without it, the game looks and plays as it does in JK2MV.
   playlist's tracks with their tick boxes; the item's `outlinecolor` is the colour of what is on.
   A menu named `main` or `ingame` that has no such bar gets one along the bottom of the screen, so
   the stock menus and any theme have the player. `ownerdraw 316` is the kill tracker's table (its
-  pop-up is `ui/jk2mv/killtracker.menu`, opened by `open killtracker`). `ownerdraw 317` is the
+  pop-up is `ui/jk2mv/model/killtracker.txt`, opened by `open killtracker`). `ownerdraw 317` is the
   colour picker for the lightsaber (a disc of hues, a slider for each of red, green, blue, hue and
   saturation, and JK2's six colours) and `318` the name editor (the name with a caret and a
   selection, and its Emoji, Colour and Font panels; `uiScript nameEdit start` reads the name,
-  `nameEdit done` keeps it). Their pop-ups (`ui/jk2mv/sabercolor.menu`, `edit_name.menu`, and
-  `profiles.menu` with the two that ask before something is deleted) are loaded where a menu set
-  has no menu of the same name: a click on a field of `ui_Name` opens `edit_name`. `dropCvars
+  `nameEdit done` keeps it). Their pop-ups (`ui/jk2mv/model/sabercolor.txt`, `edit_name.txt`, and
+  `profiles.txt` with the two that ask before something is deleted) are screens of the menu model:
+  a click on a field of `ui_Name` opens `edit_name`. `dropCvars
   "<prefix>" <count> "<key>"` makes a dropdown list of the settings `<prefix>0`, `<prefix>1`, ...
   (the profiles: `ui_profile0` to `15`, shown by their key `n`, the name), and `uiScript profile
   new | askDelete | delete` are the buttons beside it. A setting a new version adds appears on its page

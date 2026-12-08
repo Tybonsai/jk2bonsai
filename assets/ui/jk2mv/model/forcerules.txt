@@ -1,0 +1,54 @@
+// forcerules.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  Force Rules: what the server allows of each force power, for every player and bot. Opened from Host
+//  Game (createserver.menu_patch: the row JK2 has for Disable Force) and from an AI Padawan's practice
+//  options (ui_forceRulesFor practice: practice's own rules). Each power is Off (g_forcePowerDisable),
+//  each player's own choice, or fixed at a level every player has at no cost (g_forcePowerFixed,
+//  bg_misc.c BG_ForcePowerFixed; the game gives it in w_force.c WP_InitForcePowers and puts everyone on
+//  the light side). A row shows the five rules side by side (segmented, ui_shared.c "Segmented choices");
+//  each side's row sets all its powers at once and is lit while they agree (ui_forceRuleAll<side>).
+//  Sabers Only shows for practice's own rules only: Host Game has Lightsaber Only. The choices are the
+//  cvars ui_forceRule0 to 17 (the order of forcePowers_t) and ui_forceRulesSaberOnly, which uiScript
+//  forceRules get / set / reset / sync / all <side> read and write (ui_main.c UI_ForceRulesScript).
+
+screen forcerules {
+	role panel
+	context both
+	onOpen { uiScript forceRules get ; setFocus doneText }
+	onEsc { uiScript forceRules set ; close forcerules }
+	text screenTitle { role title label "Force Rules" }
+	segmented sideNeutral { label "NEUTRAL" help "Every neutral power at once: it is lit while they all have the same rule." cvar "ui_forceRuleAllNeutral" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules all Neutral } }
+	image sideNeutralLine {  }
+	segmented rule_jump { label "Jump" help "Jump: how high and far players leap." cvar "ui_forceRule1" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_speed { label "Speed" help "Speed: a burst of running faster than others." cvar "ui_forceRule2" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_push { label "Push" help "Push: throws players and things away." cvar "ui_forceRule3" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_pull { label "Pull" help "Pull: draws players and things near." cvar "ui_forceRule4" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_seeing { label "Seeing" help "Seeing: shows players through walls and in the dark." cvar "ui_forceRule14" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_saberattack { label "Saber Offense" help "Saber Offense: the saber styles a player has (1 to 3)." cvar "ui_forceRule15" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_saberdefend { label "Saber Defense" help "Saber Defense: how well the saber blocks shots and blows." cvar "ui_forceRule16" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_saberthrow { label "Saber Throw" help "Saber Throw: throwing the saber, and how far." cvar "ui_forceRule17" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	toggle saberonly { label "Sabers Only" help "Every weapon but the lightsaber is off in practice games." cvar "ui_forceRulesSaberOnly" cvarTest "ui_forceRulesFor" showCvar { "practice" } }
+	segmented sideLight { label "LIGHT SIDE" help "Every light side power at once: it is lit while they all have the same rule." cvar "ui_forceRuleAllLight" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules all Light } }
+	image sideLightLine {  }
+	segmented rule_heal { label "Heal" help "Heal: gives back health." cvar "ui_forceRule0" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_protect { label "Protect" help "Protect: takes less damage for a time." cvar "ui_forceRule9" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_absorb { label "Absorb" help "Absorb: takes in force powers used on the player." cvar "ui_forceRule10" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_mindtrick { label "Mind Trick" help "Mind Trick: makes the player unseen to others." cvar "ui_forceRule5" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_teamheal { label "Team Heal" help "Team Heal: heals team mates near (team games)." cvar "ui_forceRule11" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented sideDark { label "DARK SIDE" help "Every dark side power at once: it is lit while they all have the same rule." cvar "ui_forceRuleAllDark" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules all Dark } }
+	image sideDarkLine {  }
+	segmented rule_grip { label "Grip" help "Grip: holds and chokes a player." cvar "ui_forceRule6" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_drain { label "Drain" help "Drain: takes force energy and health from players." cvar "ui_forceRule13" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_lightning { label "Lightning" help "Lightning: hurts players in front." cvar "ui_forceRule7" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_rage { label "Rage" help "Rage: faster and stronger, at the cost of health." cvar "ui_forceRule8" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	segmented rule_teamenergize { label "Team Energize" help "Team Energize: gives team mates near force energy (team games)." cvar "ui_forceRule12" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
+	text note1 { label "Off: no one has the power. Choice: each player sets its level with their points, as always." }
+	text note2 { label "1, 2, 3: every player has the power at that level, and it costs them no points." }
+	text note3 { label "With any power fixed, every player is on the light side; their force page shows the fixed powers locked." }
+	text note4 { label "The rules hold from the next game you host, for every player and bot in it." cvarTest "ui_forceRulesFor" hideCvar { "practice" } }
+	// opened from an AI Padawan's practice options (SET, its own rules: ui_forceRulesFor practice)
+	text note4practice { label "These are practice's own rules: they hold in the games an AI Padawan practises in." cvarTest "ui_forceRulesFor" showCvar { "practice" } }
+	button resetText { label "RESET" do { uiScript forceRules reset } }
+	button doneText { label "DONE" do { uiScript forceRules set ; close forcerules } }
+}

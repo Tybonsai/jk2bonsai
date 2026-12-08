@@ -1,0 +1,43 @@
+// JK2's own small questions and boxes that are not a page's: leaving Setup's video pages with changes not
+// applied, the display driver's details, and an error that sent the game back to the menu. Each look lays
+// them out its own way (the default look as JK2's own menus did; a theme its dialog).
+
+// Leaving the video pages with changes not applied (Setup's back: defer VideoSetup videowarningMenu, which
+// opens it when ui_r_modified says so): apply them and restart the display, or drop them
+screen videowarningMenu {
+	role dialog
+	title @MENUS2_UNAPPLIED_VIDEO_CHANGES
+	onEsc { close videowarningMenu ; setcvar "ui_r_modified" 0 ; uiScript getvideosetup ; rundeferred ; }
+	text vidwarn_text1 { label @MENUS2_YOU_HAVE_MADE_CHANGES }
+	text vidwarn_text2 { label @MENUS2_APPLY_THESE_CHANGES_OR }
+	actions {
+		button vidwarn_no { label @MENUS2_DISCARD do { close videowarningMenu ; setcvar "ui_r_modified" 0 ; uiScript getvideosetup ; rundeferred ; }
+			help @MENUS0_DO_NOT_APPLY_CHANGES }
+		button vidwarn_yes { role primary label @MENUS2_APPLY do { uiScript updatevideosetup ; close all ; } help @MENUS0_APPLY_CHANGES_AND_THEN }
+	}
+}
+
+// The display driver's details (Setup's Show Driver Info: the settings list's row): what the renderer reports
+screen videodriverMenu {
+	role popup
+	title "DRIVER INFO"
+	onEsc { close videodriverMenu ; }
+	custom game_version { ownerdraw UI_GLINFO decoration }
+	actions {
+		button driver_done { role back label @MENUS3_DONE_CAPS }	// what Escape does
+	}
+}
+
+// An error that ended a game or a connection (com_errorMessage), over the main menu: OK goes back to it
+screen error_popmenu {
+	role dialog
+	context main
+	alone 1
+	title @MENUS1_ERROR
+	onClose { uiScript clearError ; }
+	onEsc { close error_popmenu ; open main ; }
+	text errorinfo { cvar "com_errorMessage" }
+	actions {
+		button exit { role back label "OK" }	// what Escape does: back to the main menu
+	}
+}

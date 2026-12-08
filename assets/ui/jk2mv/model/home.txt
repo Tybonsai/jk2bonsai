@@ -1,0 +1,23 @@
+// The home: where the main menu starts and every destination of it (docs/menu-model-spec.md). The
+// destinations the top row also has (main_nav: SETUP, RULES, EXIT) are twins of its entries, which a
+// look that shows the top row may leave out (omit 1). The music player along the bottom.
+
+screen main {
+	role home
+	context main
+	title @MENUS2_START_PLAYING
+	uses main_nav
+	onEsc { play "sound/interface/menuroam.wav" ; close all ; open quitMenu ; }
+	button home_join { label @MENUS3_JOIN_SERVER_CAPS do { close all ; open joinserver ; } help @MENUS1_SEARCH_FOR_SERVERS_TO }
+	button home_host { label @MENUS3_CREATE_SERVER_CAPS do { close all ; open createserver ; } help @MENUS1_CREATE_YOUR_OWN_SERVER }
+	button home_demos { label @MENUS3_PLAY_DEMO_CAPS do { close all ; open demo ; } help @MENUS2_PLAY_BACK_A_RECORDED }
+	// a pop-up over the home (a pop-up alone would not stay on the main menu)
+	button home_padawans { label "AI PADAWANS" do { open ai_padawan_tab ; }
+		help "Characters of your own that fight as you do: make them, train them, see who they learn from." }
+	button home_setup { label @MENUS0_SETUP do { close all ; open setup_menu ; } help @MENUS0_CONFIGURE_GAME_SETTINGS }
+	button home_rules { label @MENUS0_RULES do { close all ; open rulesMenu ; } help @MENUS0_GAME_DESCRIPTIONS }
+	button home_credits { label "CREDITS" do { close all ; open creditsMenu ; } help @MENUS0_SHOW_GAME_CREDITS }
+	button home_exit { role danger label @MENUS0_EXIT do { close all ; open quitMenu ; } help @MENUS0_LEAVE_JEDI_KNIGHT_II }
+	// the music player (ownerdraw 313: UI_MUSIC_BAR, ui_music.c)
+	custom music_bar { role music ownerdraw 313 decoration }
+}

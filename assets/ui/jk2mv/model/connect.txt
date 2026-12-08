@@ -1,0 +1,8 @@
+// The connecting screen's backdrop (Connect): the UI code draws it by name while the game connects and
+// loads, and writes the server, the map and how far it got over it (ui_main.c UI_DrawConnectScreen).
+// Nothing in it is clicked; its picture is the look's (default: JK2's connect.menu).
+
+screen Connect {
+	role panel
+	context main
+}

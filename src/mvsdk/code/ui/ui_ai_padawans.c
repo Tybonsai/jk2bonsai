@@ -20,7 +20,7 @@ ui_ai_padawan is the number of the one chosen; ui_ai_padawanSkill and ui_ai_pada
 skill and blend while it is shown (ui_ai_padawanBlendText says the blend in words; NEW STYLE draws
 another, as NEW does for a new AI Padawan: ai_padawan_players blend new).
 
-The AI Padawan list (ui/jk2mv/ai_padawans.menu) edits them with the controls a player's own looks are set with: the name editor, the lightsaber's colour,
+The AI Padawan list (ui/jk2mv/model/ai_padawans.txt) edits them with the controls a player's own looks are set with: the name editor, the lightsaber's colour,
 the character grid and the custom character. Those all work on the player's settings, so while the
 list is open the settings are the chosen AI Padawan's: the profile in use keeps the player's own and
 puts them back when the list closes, and the engine sends the server nothing of it in between
@@ -33,7 +33,7 @@ player's own back at its next start.
   uiScript ai_padawan new         another AI Padawan, a copy of the one shown (the first: of the
                                   player), and the name editor for its name
   uiScript ai_padawan addOpen     ADD in the AI Padawans' tab (ai_padawan_tab.menu): the pop-up that asks who the new
-                                  one copies and its looks (ui/jk2mv/ai_padawan_add.menu). ui_ai_padawanAddWho is the
+                                  one copies and its looks (ui/jk2mv/model/ai_padawan_add.txt). ui_ai_padawanAddWho is the
                                   person (a Players Seen id; the engine's ai_padawan_players people and pick fill the
                                   pop-up's rows), ui_ai_padawanAddLook its looks: p<n> the saved character n
                                   (ui_profile<n>, ui_ai_padawanLookRow<n> and ui_ai_padawanLookName<n> show the first
@@ -43,10 +43,10 @@ player's own back at its next start.
                                   any the player has (the engine's ai_padawan_own starts fills ui_ai_padawanStart<n>)
   uiScript ai_padawan pick <i>    the person of the pop-up's row i (ai_padawan_players pick, at once)
   uiScript ai_padawan people <page|next|prev>   another page of them
-  uiScript ai_padawan page <n>    its page (ui/jk2mv/ai_padawan_page.menu): the engine fills it (ai_padawan_own <id> page,
+  uiScript ai_padawan page <n>    its page (ui/jk2mv/model/ai_padawan_page.txt): the engine fills it (ai_padawan_own <id> page,
                                   client/cl_ai_padawan_train.cpp) while ui_ai_padawanPageId names it; pageClosed: no more
   uiScript ai_padawan options <train|practice>   the page's TRAIN and PRACTICE: the run's options first
-                                  (ui/jk2mv/ai_padawan_options.menu: rows of the engine's settings list, pages aitrain and
+                                  (ui/jk2mv/model/ai_padawan_options.txt: rows of the engine's settings list, pages aitrain and
                                   aipractice), START then runs it. For practice the free-for-all maps of the arenas' files
                                   go into ui_ai_padawanMap<n> (One Map's list; a map without bot routes says so), and while
                                   it shows ui_ai_padawanPracMaps says which maps it practises on
@@ -344,7 +344,7 @@ static void AIPadawan_NewName( char *name, int size ) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The practice options (ui/jk2mv/ai_padawan_options.menu, menu ai_padawan_practice): where it practises. The
+// The practice options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_practice): where it practises. The
 // engine passes the choice to the trainer (client/cl_ai_padawan_train.cpp, Pad_PracticeArgs), which finds the maps
 // itself (trainer/practice.py); here they are only shown, a map without bot routes marked: the stock bots stand
 // still on it.
@@ -630,8 +630,8 @@ void UI_AIPadawans_Script( const char **args ) {
 		}
 		trap_Cvar_Set( "ui_ai_padawanAddWho", "me" );
 		trap_Cvar_Set( "ui_ai_padawanAddWhoName", "" );
-		// MAKE ONE where the character creator is (its menu comes with the custom character mod's package, for the theme)
-		trap_Cvar_Set( "ui_ai_padawanCanMake", Menus_FindByName( "cc_creator" ) ? "1" : "0" );
+		// MAKE ONE where the character creator has parts to make one from
+		trap_Cvar_Set( "ui_ai_padawanCanMake", UI_CC_Available() ? "1" : "0" );
 		trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_players people 1\n" );
 		trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_own starts\n" );		// (Starts From: the base network, or one there is)
 		for ( n = 0; n < AI_PADAWAN_LOOKS; n++ ) {
@@ -669,7 +669,7 @@ void UI_AIPadawans_Script( const char **args ) {
 			if ( !who[0] || strchr( who, '\\' ) || strchr( who, ';' ) || strchr( who, '"' ) || strchr( who, ':' ) || strchr( who, ',' ) ) {
 				Q_strncpyz( who, "me", sizeof( who ) );
 			}
-			if ( !Q_stricmp( look, "make" ) && !Menus_FindByName( "cc_creator" ) ) {
+			if ( !Q_stricmp( look, "make" ) && !UI_CC_Available() ) {
 				Q_strncpyz( look, "list", sizeof( look ) );		// (no creator: a character from the list)
 			}
 			if ( look[0] == 'p' ) {

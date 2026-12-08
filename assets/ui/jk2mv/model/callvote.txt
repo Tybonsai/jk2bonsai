@@ -1,0 +1,43 @@
+// In game, calling a vote (docs/menu-model-spec.md): ingame_callvote, opened from the in-game menu's Call Vote. Its
+// four kinds are tabs, each a page: the general votes (restart the map, the next map, a warmup), a game type, a
+// map, a player to kick. JK2's entries, with their ids; the kinds' and the OK buttons' ids are the model's (JK2's
+// named each page's items after the page).
+
+screen ingame_callvote {
+	role page
+	context game
+	title @MENUS2_CALL_FOR_VOTES
+	onOpen { uiScript loadArenas ; }
+	onEsc { play "sound/interface/button1.wav" ; close ingame_callvote ; open ingame ; }
+
+	tabs {
+		tab general { label @MENUS2_GENERAL shows misc help @MENUS2_ADJUST_GAME_OPTIONS }
+		tab gametype { label @MENUS2_GAMETYPE shows type help @MENUS2_START_A_DIFFERENT_TYPE }
+		tab changemap { label @MENUS0_MAP shows map help @MENUS2_CHANGE_TO_A_NEW_MAP }
+		tab kickplayer { label @MENUS0_KICK shows kick help @MENUS2_BANISH_A_PLAYER_FROM }
+	}
+
+	page misc {
+		button restartmap { label @MENUS0_RESTART_MAP do { exec "cmd callvote map_restart" ; uiScript closeingame ; } help @MENUS2_BEGIN_VOTE_TO_RESTART }
+		button nextmap { label @MENUS0_NEXT_MAP do { exec "cmd callvote nextmap" ; uiScript closeingame ; } help @MENUS2_BEGIN_VOTE_TO_CYCLE_TO }
+		button dowarmup { label @MENUS2_WARMUP do { exec "cmd callvote g_doWarmup 1" ; uiScript closeingame ; } help @MENUS2_BEGIN_VOTE_TO_DO_A_WARMUP }
+	}
+	page type {
+		custom votegametype { label @MENUS0_GAME_TYPE ownerdraw UI_NETGAMETYPE help @MENUS2_SELECT_A_NEW_GAME_TYPE }
+		button type_ok { role primary label @MENUS0_OK do { uiScript voteGame ; uiScript closeingame ; } help @MENUS2_BEGIN_VOTE_FOR_THIS_GAME }
+	}
+	page map {
+		custom votemap { label @MENUS0_NEW_MAP ownerdraw UI_ALLMAPS_SELECTION decoration }
+		list maplist { feeder FEEDER_ALLMAPS elementwidth 120 elementheight 15 elementtype LISTBOX_TEXT help @MENUS2_SELECT_DESIRED_MAP }
+		button map_ok { role primary label @MENUS0_OK do { uiScript voteMap ; uiScript closeingame ; } help @MENUS2_BEGIN_VOTE_TO_SWITCH }
+	}
+	page kick {
+		text kickhead { label @MENUS0_KICK_PLAYER }
+		list playerlist { feeder FEEDER_PLAYER_LIST elementwidth 120 elementheight 15 elementtype LISTBOX_TEXT help @MENUS2_SELECT_PLAYER_TO_KICK }
+		button kick_ok { role primary label @MENUS0_OK do { uiScript voteKick ; uiScript closeingame ; } help @MENUS2_BEGIN_VOTE_TO_BANISH }
+	}
+
+	actions {
+		button back { role back label "BACK" help "Return to the menu." }
+	}
+}

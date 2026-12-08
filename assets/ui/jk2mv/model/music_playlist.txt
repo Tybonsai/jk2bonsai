@@ -1,0 +1,24 @@
+// music_playlist.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  The music player's playlist: every track that can be played, Jedi Knight II's and the
+//  player's own files (base/music/custom), each with a tick box. Opened by the Audio settings'
+//  Edit Playlist (ui/jk2mv/settings.txt). The list is drawn and kept by the menu module
+//  (ownerdraw 315, UI_MUSIC_PLAYLIST in ui_music.c): a tick puts the track in My Playlist at
+//  once. Its look is the update pop-up's.
+
+screen music_playlist {
+	role panel
+	context both
+	onOpen { setFocus closeText }
+	onEsc { close music_playlist }
+	text screenTitle { role title label "My Playlist" }
+	// behind the tracks
+	image listBack {  }
+	// the tracks, and under them how many are in
+	custom playlistTracks { ownerdraw 315 decoration }
+	text ownFilesNote { label "Your own MP3 and WAV files go in base/music/custom." }
+	button allText { label "All" do { uiScript musicPlaylist all } }
+	button noneText { label "None" do { uiScript musicPlaylist none } }
+	button closeText { label "Close" do { close music_playlist } }
+}

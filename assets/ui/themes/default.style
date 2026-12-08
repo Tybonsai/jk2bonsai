@@ -1,0 +1,617 @@
+// The default look of the menu model: JK2's own (docs/menu-model-spec.md, src/mvsdk/code/ui/ui_model.c).
+// Every theme (ui/themes/<ui_theme>.style) is read over this file and changes only what it names.
+// JK2's art is named by its path, never shipped. Rules name kinds of things, never pages.
+// A property ends with ; (or the rule's }), as in CSS: a line's end does not end it.
+
+#define JK2BLUE		0.65 0.65 1 1
+#define JK2WHITE	1 1 1 1
+#define JK2CYAN		0.235 0.882 0.847 1
+#define JK2RED		1 0 0 1
+#define JK2YELLOW	1 1 0 1
+#define CLICK		"sound/interface/button1.wav"
+
+// ---- the whole look ------------------------------------------------------------------------------
+
+// JK2's fonts and its lightsaber cursor (main.menu's assetGlobalDef), whatever menu files say
+assets {
+	font "ergoec" 18 ; smallFont "ocr_a" 18 ; bigFont "anewhope" 20 ; cursor "cursor" ;
+	shadowColor 0.1 0.1 0.1 0.25
+}
+
+// ---- screens -------------------------------------------------------------------------------------
+
+// a page: JK2's Setup frame, the two sabers with their halos, the two spinning logos and the title art
+// (in stock's order); its help on one line under the box
+screen {
+	rect 0 0 640 480 ; fullscreen 1 ; background "gfx/menus/mainback" ;
+	focuscolor JK2WHITE ; descScale 0.8 ; desccolor JK2CYAN ; descAlignment ITEM_ALIGN_CENTER ;
+	descX 375 ; descY 425 ;
+	decor { image "gfx/menus/menu1" rect 0 0 640 480 }
+	decor { image "gfx/menus/menu3" rect 15 0 60 480 }
+	decor { image "gfx/menus/menu3r" rect 75 0 60 480 }
+	decor { image "gfx/menus/menu4" rect 143 12 470 93 }
+	decor { image "gfx/menus/menu2" rect -255 -50 600 600 forecolor 0.7 0.7 0.7 1 }
+	decor { image "gfx/menus/menu2r" rect -195 35 600 600 forecolor 0.7 0.7 0.7 1 }
+	decor { type ITEM_TYPE_MODEL asset_model "models/map_objects/bespin/jk2logo.md3" model_rotation 3.5 rect -78 83 250 250 }
+	decor { type ITEM_TYPE_MODEL asset_model "models/map_objects/bespin/jk2logo.md3" model_rotation 3.5 rect -19 167 250 250 }
+	decor { image "gfx/menus/menu2b" rect -155 50 400 400 forecolor 0.3 0.3 0.3 1 }
+	decor { image "gfx/menus/menu2br" rect -95 135 400 400 forecolor 0.3 0.3 0.3 1 }
+}
+screen header		{ rect 150 145 450 16 }
+// the tabs: JK2's column of buttons left of the box
+screen tabs			{ rect 120 173 170 240 ; direction down ; tabSize 24 ; gap 0 }
+// the body: under the title, where JK2's Demos has its list; with tabs, the box beside them
+screen body			{ rect 190 171 370 250 ; rowHeight 20 ; gap 0 ; padding 0 }
+screen:tabbed body	{ rect 300 171 300 250 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_box1" }
+// a page's own row of tabs: in the column, in place of the screen's (its title too), as JK2's Controls
+// screen has its tabs; a section's (sections shown one at a time) small, across the top of the box
+subtabs				{ rect 300 173 300 14 ; direction across ; tabSize fit 30 8 ; gap 2 ; after 4 ; replace tabs }
+subtabs:replace		{ rect 120 174 170 240 ; direction down ; tabSize 30 ; gap 0 }
+// sections side by side would not fit JK2's box: one at a time, behind small tabs (JK2's MODS and
+// DOWNLOADS were a tab each)
+columns				{ direction tabs }
+// the main menu's destinations: JK2's top row under the title art with its line, EXIT at the bottom left
+screen nav			{ rect 115 115 520 24 ; direction across ; gap 0 ;
+					  decor { image "gfx/menus/menu_line" rect 125 136 500 4 } }
+// BACK at the bottom right (EXIT has JK2's place); DEFAULTS and APPLY CHANGES join the tabs, below
+screen actions		{ rect 115 444 520 24 ; gap 0 ; align right }
+
+// the home, as JK2's play screen: its destinations down the middle as JK2's big buttons (those the top row
+// has are left out), JK2's menu music, the music player right of EXIT
+screen.home					{ music "music/mp/duel" }
+screen.home body			{ rect 275 205 200 215 ; gap 13 ; padding 0 }
+screen.home body button		{ height 30 ; font 3 ; textscale 1 ; textaligny 2 ; focusPlate "gfx/menus/menu_buttonback" }
+screen.home body button:twin	{ omit 1 }
+screen.home footer			{ rect 252 446 388 34 }
+custom.music {
+	region footer ; rect 0 0 388 34 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0.62 ;
+	decor { rect 0 0 388 1 style WINDOW_STYLE_FILLED backcolor 1 1 1 0.14 }
+	decor { rect 0 0 0.75 34 style WINDOW_STYLE_FILLED backcolor 1 1 1 0.14 }
+}
+
+// an index (JK2's RULES): its destinations, the nav of its own chapters, down the middle as JK2's buttons
+screen.index chapters		{ rect 275 210 200 150 ; direction down ; gap 10 }
+chapters button				{ height 30 ; font 2 ; textscale 1 ; textaligny -2 }
+// a reference (JK2's rules screens): the topics down the tabs' column, 30 high or 15 where that many would not
+// fit, a topic's picture over JK2's box and its text in it (under the picture, where there is one)
+screen.reference tabs		{ rect 120 173 170 225 ; tabSize upto 30 15 ; gap 0 }
+screen.reference tab		{ font 2 ; textscale 0.8 ; textaligny 5 }
+image.icon					{ rect 115 -6 56 56 }
+article {
+	rect 5 0 290 250 ; font 2 ; textscale 0.7 ; textalign ITEM_ALIGN_LEFT ; forecolor 0.433 0.703 0.722 1 ;
+	lineHeight 15 ; maxLineChars 45
+}
+page:pictured article		{ rect 5 39 290 211 }
+// a BACK that does what Escape does: JK2 has none (Escape is its way back)
+button.back:twin			{ omit 1 }
+
+// in game: JK2's box over the game (ingame_setup.menu), the title across its top, the tabs down its left
+screen.page:ingame {
+	rect 45 40 550 335 ; fullscreen 0 ; background none ; descX 305 ; descY 335 ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 550 335 }
+}
+screen.page:ingame header		{ rect 20 5 510 28 }
+screen.page:ingame text.title	{ textscale 0.9 ; textaligny 2 }
+screen.page:ingame tabs			{ rect 20 43 170 290 ; tabSize 29 }
+screen.page:ingame tab			{ textaligny 3 }
+screen.page:ingame body			{ rect 215 41 300 250 ; style WINDOW_STYLE_EMPTY ; background none }
+screen.page:ingame subtabs		{ rect 215 43 300 14 ; replace none }	// no way back to the other tabs in game
+screen.page:ingame actions		{ rect 20 304 510 24 }	// BACK at the box's bottom right
+
+// a dialog that is a screen of its own (JK2's Quit): a page's frame and art, the question under the
+// title, the answers side by side at the bottom
+screen.dialog:alone {
+	rect 0 0 640 480 ; fullscreen 1 ; background "gfx/menus/mainback" ; style WINDOW_STYLE_EMPTY ; border 0 ;
+	descX 375 ; descY 425 ;
+	decor { image "gfx/menus/menu1" rect 0 0 640 480 }
+	decor { image "gfx/menus/menu3" rect 15 0 60 480 }
+	decor { image "gfx/menus/menu3r" rect 75 0 60 480 }
+	decor { image "gfx/menus/menu4" rect 143 12 470 93 }
+	decor { image "gfx/menus/menu2" rect -255 -50 600 600 forecolor 0.7 0.7 0.7 1 }
+	decor { image "gfx/menus/menu2r" rect -195 35 600 600 forecolor 0.7 0.7 0.7 1 }
+	decor { type ITEM_TYPE_MODEL asset_model "models/map_objects/bespin/jk2logo.md3" model_rotation 3.5 rect -78 83 250 250 }
+	decor { type ITEM_TYPE_MODEL asset_model "models/map_objects/bespin/jk2logo.md3" model_rotation 3.5 rect -19 167 250 250 }
+	decor { image "gfx/menus/menu2b" rect -155 50 400 400 forecolor 0.3 0.3 0.3 1 }
+	decor { image "gfx/menus/menu2br" rect -95 135 400 400 forecolor 0.3 0.3 0.3 1 }
+}
+screen.dialog:alone header	{ rect 150 145 450 16 }
+screen.dialog:alone body	{ rect 150 270 450 40 ; padding 0 ; gap 0 }
+screen.dialog:alone actions	{ rect 115 444 520 24 ; gap 0 ; align center }
+screen.dialog:alone text	{ font 2 ; textscale 1 ; forecolor 0.433 0.703 0.722 1 ; height 20 }
+screen.dialog:alone text.title	{ font 3 ; textscale 0.7 ; textaligny -1 ; forecolor JK2WHITE }
+screen.dialog:alone actions button	{ width 130 ; font 3 ; textscale 1 ; textaligny -1 }
+
+// a pop-up and a dialog: a box over the screen beneath
+screen.popup, screen.dialog {
+	rect 120 120 400 240 ; fullscreen 0 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0.12 0.95 ;
+	border WINDOW_BORDER_FULL ; bordercolor JK2BLUE ; borderSize 1 ;
+	descX 320 ; descY 330 ;
+	decor { }					// none of a page's art
+}
+screen.popup header, screen.dialog header	{ rect 10 10 380 18 }
+screen.popup body, screen.dialog body		{ rect 10 40 380 150 ; padding 4 ; gap 2 ; style WINDOW_STYLE_EMPTY ; background none }
+screen.popup actions, screen.dialog actions	{ rect 10 204 380 24 ; gap 10 ; align center }
+
+// ---- text ----------------------------------------------------------------------------------------
+
+text.title			{ font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textaligny -2 ; forecolor JK2WHITE ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" }
+text.heading		{ font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_LEFT ; textalignx 8 ; textaligny -2 ; forecolor JK2WHITE }
+text				{ font 2 ; textscale 0.8 ; forecolor JK2BLUE }
+// a note under a picture: JK2's grey lines under its brightness chart, the second under the first
+text.note			{ textscale 0.8 ; textalign ITEM_ALIGN_CENTER ; textalignx 133 ; text2aligny 14 ; forecolor 0.7 0.7 0.7 1 ; height 40 }
+// a picture: as drawn, untinted; JK2's brightness chart is 280 by 36, in from the box's edge
+image				{ style WINDOW_STYLE_SHADER ; forecolor 1 1 1 1 }
+image.picture		{ width 280 ; height 36 }
+screen.popup text, screen.dialog text	{ textalign ITEM_ALIGN_CENTER ; forecolor JK2YELLOW ; height 22 }
+screen.popup text.title, screen.dialog text.title	{ forecolor JK2WHITE ; textalign ITEM_ALIGN_CENTER ; height 18 }
+// the credits: a white heading and blue-green lines, down the middle
+section.credits text.heading	{ textalign ITEM_ALIGN_CENTER ; textalignx 0 ; textscale 0.7 ; forecolor JK2WHITE ; height 22 ; textaligny 2 }
+section.credits text	{ textalign ITEM_ALIGN_CENTER ; textscale 0.6 ; forecolor 0.433 0.703 0.722 1 ; height 16 }
+
+// ---- controls ------------------------------------------------------------------------------------
+
+tab					{ font 3 ; textscale 0.9 ; textalign ITEM_ALIGN_RIGHT ; textaligny 1 ; forecolor JK2BLUE ; style WINDOW_STYLE_EMPTY ; focusPlate "gfx/menus/menu_blendbox2" ; sound CLICK }
+tab:selected		{ forecolor JK2WHITE }
+subtabs tab			{ font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textaligny -1 ; focusPlate "gfx/menus/menu_blendbox" }
+subtabs:replace tab	{ font 3 ; textscale 0.9 ; textalign ITEM_ALIGN_RIGHT ; textaligny 3 ; focusPlate "gfx/menus/menu_blendbox2" }
+
+button				{ font 3 ; textscale 0.9 ; textalign ITEM_ALIGN_CENTER ; forecolor JK2BLUE ; style WINDOW_STYLE_EMPTY ; focusPlate "gfx/menus/menu_buttonback" ; sound CLICK }
+actions button		{ width 130 ; font 3 ; textscale 1 ; textaligny -1 }
+button.back			{ pin start }
+screen.page actions button.back	{ pin end }
+button.apply		{ forecolor JK2RED }
+nav button			{ width 130 ; textscale 0.9 ; textaligny 0 }
+nav button:selected	{ forecolor JK2WHITE }
+nav button.danger	{ rect 0 329 130 24 ; textscale 1 ; textaligny -1 ; sound "sound/weapons/saber/saberoff.mp3" }
+// DEFAULTS and APPLY CHANGES: more of the tabs, as JK2 has them (the next places down the column)
+actions button.danger, actions button.apply {
+	join tabs ; font 3 ; textscale 0.9 ; textalign ITEM_ALIGN_RIGHT ; textaligny 1 ; focusPlate "gfx/menus/menu_blendbox2"
+}
+body button			{ font 2 ; textscale 0.8 ; height 20 }
+// a page's first answer (JK2's PLAY DEMO): under the body, in the middle
+screen.page actions button.primary	{ rect 185 -46 150 30 ; textaligny 1 }
+buttons button		{ width 110 }
+screen.popup actions button, screen.dialog actions button	{ width 120 ; font 2 ; textscale 1 }
+
+// a setting: its label right-aligned left of the middle of the row, its value after it, as JK2's options
+row, toggle, choice, segmented, dropdown, slider, edit, number, bind, custom {
+	font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_RIGHT ; textalignx 170 ; textaligny -2 ; forecolor JK2WHITE ;
+	style WINDOW_STYLE_EMPTY ; focusPlate "gfx/menus/menu_blendbox" ; sound CLICK
+}
+// a picture of a section's own (no label, or an empty one): an owner draw starts at the text's offset, so
+// from the row's left edge, not where a value goes
+section custom		{ textalign ITEM_ALIGN_LEFT ; textalignx 0 }
+
+// a form (the player's own details): JK2's Player page, labels at the left in from the box's edge, each
+// value right after its label, a heading with a row's space above it
+page.form			{ indent 35 }
+page.form row, page.form toggle, page.form choice, page.form dropdown, page.form edit, page.form custom {
+	textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0
+}
+page.form text.heading		{ textalignx 0 ; height 40 ; textaligny 18 }
+page.form section custom	{ width 240 }
+
+// lists: JK2's filled boxes; one a page of a page has to itself (a section shown alone) as tall as JK2's MODS
+// list; one a screen has to itself as tall as JK2's list of demos
+list				{ style WINDOW_STYLE_FILLED ; backcolor 0 0 0.2 0.5 ; font 2 ; textscale 0.7 ; forecolor JK2WHITE ; height 75 ; sound CLICK }
+screen.page list	{ height 220 }
+screen.page page list		{ height 75 }
+screen.page page page list	{ height 190 }
+
+// the character grid and the chosen character: the grid where JK2's list of heads was, the character by it
+custom.grid			{ width 175 ; height 93 }
+page.form custom.grid	{ width 237 ; height 80 ; special 1 }	// special: its rows (one, as JK2's list of heads, to its right edge)
+custom.preview		{ rect 230 100 40 140 }					// by the box's right edge, past the grid
+// a key being bound: JK2's yellow line where the help goes
+custom.status		{ rect 75 254 0 0 ; textalign ITEM_ALIGN_CENTER ; textaligny 0 ; forecolor JK2YELLOW }
+
+// ---- the server browser (Join), the launcher (Host) and their pop-ups ----------------------------
+
+// JK2's frame and the title over it (no sabers, no logos); every part in JK2's place on the whole screen,
+// the help on one line under the middle
+screen.browser, screen.launcher {
+	descX 320 ; descY 425 ;
+	decor { image "gfx/menus/menu1" rect 0 0 640 480 }
+}
+screen.browser header, screen.launcher header	{ rect 50 4 540 16 }
+screen.browser body, screen.launcher body		{ rect 0 0 640 480 ; rowHeight 24 ; gap 1 ; padding 0 ; style WINDOW_STYLE_EMPTY ; background none }
+screen.launcher body							{ rowHeight 20 ; gap 0 }
+// BACK at the left, the answer at the right, ADVANCED between them
+screen.browser actions, screen.launcher actions	{ rect 10 430 620 32 ; gap 10 ; align center }
+screen.browser actions button, screen.launcher actions button	{ width 200 ; font 3 ; textscale 1 ; textaligny 2 ; textstyle 3 }
+screen.browser actions button.primary, screen.launcher actions button.primary	{ pin end }
+// GET NEW LIST and REFRESH LIST at the top left
+screen.browser actions button.fetch		{ rect 6 -405 180 30 ; font 2 ; textaligny 0 ; textstyle 0 }
+screen.browser actions button.refresh	{ rect 6 -370 180 30 ; font 2 ; textaligny 0 ; textstyle 0 }
+// what the list shows: two columns at the top, the source, version and game type, then empty, full and bots
+section.source		{ rect 250 22 200 72 }
+section.view		{ rect 460 22 150 72 }
+section.source custom, section.view toggle, section.view choice {
+	height 24 ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -2 ; focusPlate "gfx/menus/menu_blendbox3"
+}
+// the list's heads over its columns, grey plates; the list with its stripes behind it
+buttons.sort		{ rect 10 103 602 26 ; gap 0 }
+buttons.sort button {
+	height 26 ; font 2 ; textscale 0.9 ; textalign ITEM_ALIGN_LEFT ; textalignx 4 ; textaligny 0 ;
+	style WINDOW_STYLE_FILLED ; background "gfx/menus/menu_blendbox3" ; backcolor 0.6 0.6 0.6 1
+}
+buttons.sort button[server]		{ width 265 }
+buttons.sort button[map]		{ width 125 }
+buttons.sort button[Players]	{ width 60 }
+buttons.sort button[Type]		{ width 60 }
+buttons.sort button[Ping]		{ width 52 ; pin end }
+section.servers {
+	decor { rect 10 132 604 20 style WINDOW_STYLE_FILLED backcolor 0.1 0.1 0.3 0.5 }
+	decor { rect 10 152 604 20 style WINDOW_STYLE_FILLED backcolor 0 0 0.2 0.5 }
+	decor { rect 10 172 604 20 style WINDOW_STYLE_FILLED backcolor 0.1 0.1 0.3 0.5 }
+	decor { rect 10 192 604 20 style WINDOW_STYLE_FILLED backcolor 0 0 0.2 0.5 }
+	decor { rect 10 212 604 20 style WINDOW_STYLE_FILLED backcolor 0.1 0.1 0.3 0.5 }
+	decor { rect 10 232 604 20 style WINDOW_STYLE_FILLED backcolor 0 0 0.2 0.5 }
+	decor { rect 10 252 604 20 style WINDOW_STYLE_FILLED backcolor 0.1 0.1 0.3 0.5 }
+	decor { rect 10 272 604 20 style WINDOW_STYLE_FILLED backcolor 0 0 0.2 0.5 }
+	decor { rect 10 292 604 20 style WINDOW_STYLE_FILLED backcolor 0.1 0.1 0.3 0.5 }
+	decor { rect 10 312 604 20 style WINDOW_STYLE_FILLED backcolor 0 0 0.2 0.5 }
+	decor { rect 10 332 604 20 style WINDOW_STYLE_FILLED backcolor 0.1 0.1 0.3 0.5 }
+	// the columns' frames, one under each head
+	decor { rect 10 128 265 225 style WINDOW_STYLE_FILLED backcolor 0 0 0 0 border 1 bordersize 1 bordercolor 0.2 0.2 0.5 0.5 }
+	decor { rect 275 128 125 225 style WINDOW_STYLE_FILLED backcolor 0 0 0 0 border 1 bordersize 1 bordercolor 0.2 0.2 0.5 0.5 }
+	decor { rect 400 128 60 225 style WINDOW_STYLE_FILLED backcolor 0 0 0 0 border 1 bordersize 1 bordercolor 0.2 0.2 0.5 0.5 }
+	decor { rect 460 128 100 225 style WINDOW_STYLE_FILLED backcolor 0 0 0 0 border 1 bordersize 1 bordercolor 0.2 0.2 0.5 0.5 }
+	decor { rect 560 128 52 225 style WINDOW_STYLE_FILLED backcolor 0 0 0 0 border 1 bordersize 1 bordercolor 0.2 0.2 0.5 0.5 }
+}
+list.servers {
+	rect 10 128 620 225 ; elementheight 20 ; font 2 ; textscale 0.7 ; forecolor JK2WHITE ; backcolor 0.25 0.25 0.8 0.25 ;
+	border 1 ; bordercolor 0.2 0.2 0.5 0.5 ; outlinecolor 0 1 0 0.25 ; columns 5 2 40 40 275 40 20 400 5 10 460 20 10 560 20 20
+}
+custom.updated		{ rect 10 360 285 25 ; font 2 ; textscale 0.9 ; textalign ITEM_ALIGN_LEFT ; textalignx 10 ; textaligny 0 ; forecolor 1 1 0.4 1 }
+// the password, favourites, a server's details and a player: a row of buttons under the list
+buttons.tools		{ rect 10 390 620 32 ; gap 5 }
+buttons.tools button	{ width 120 ; height 32 ; font 2 ; textscale 0.9 ; textaligny 2 }
+
+// Host: the game type and name across the top, then three boxes: the map, the rules, the players
+section.game custom	{ rect 10 20 300 32 ; textscale 1 ; textalign ITEM_ALIGN_LEFT ; textalignx 10 ; textaligny 0 ; focusPlate "gfx/menus/menu_blendbox3" }
+section.game edit	{ rect 320 20 310 32 ; textscale 1 ; textalign ITEM_ALIGN_LEFT ; textalignx 10 ; textaligny 0 ; focusPlate "gfx/menus/menu_blendbox3" }
+section.map			{ decor { image "gfx/menus/menu_box_mp" rect 2 50 200 370 } }
+section.map custom.picture	{ rect 7 57 190 141 ; border 1 ; bordercolor 0.265 0.824 0.886 0.25 }
+list.maps {
+	rect 6 205 192 211 ; elementheight 20 ; font 2 ; textscale 0.75 ; textstyle 6 ; textalign 3 ; textaligny 2 ; forecolor JK2BLUE ;
+	backcolor 0 0 0.5 0.25 ; border 1 ; bordercolor 0.25 0.464 0.578 0.5 ; outlinecolor 0.25 0.464 0.578 0.5 ; columns 1 2 190 25
+}
+section.rules		{ rect 207 53 221 360 ; decor { image "gfx/menus/menu_box_mp" rect 204 50 227 370 } }
+section.rules toggle, section.rules choice, section.rules number, section.rules edit, section.rules custom, section.rules button {
+	height 20 ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_RIGHT ; textalignx 150 ; textaligny -2 ; forecolor JK2WHITE ; focusPlate "gfx/menus/menu_blendbox"
+}
+section.rules custom[forcemastery]	{ textalignx 120 }
+section.rules edit[password]		{ textalignx 100 }
+// the slots (JK2's numbers carry a space before one digit), blue and red by team; the bots' skill under them
+section.players		{ rect 435 55 196 360 ; decor { image "gfx/menus/menu_box_mp" rect 433 50 200 370 } }
+section.players text.heading	{ omit 1 }
+section.players custom	{ height 20 ; font 2 ; textscale 1 ; textalign ITEM_ALIGN_LEFT ; textalignx 20 ; textaligny -4 ; forecolor JK2WHITE ; focusPlate "gfx/menus/menu_blendbox" }
+section.players custom.blue	{ forecolor 0.65 0.65 1 1 }
+section.players custom.red	{ forecolor 1 0.2 0.2 1 }
+custom[player10], custom[player11], custom[player12], custom[player13], custom[player14], custom[player15], custom[player16]	{ textalignx 10 }	// two digits start further left
+section.players custom.skill	{ rect 0 330 175 24 ; textalign ITEM_ALIGN_LEFT ; textalignx 10 ; textaligny -4 ; focusPlate "gfx/menus/menu_blendbox3" }
+
+// pop-ups of these: JK2's in-game box with the title's plate at its top, the answers along its bottom
+screen.popup {
+	rect 150 80 340 300 ; style WINDOW_STYLE_EMPTY ; border 0 ; descX 320 ; descY 330 ; descScale 0.7 ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 340 300 }
+}
+screen.popup header		{ rect 5 5 330 16 }
+screen.popup body		{ rect 10 40 320 220 ; rowHeight 20 ; gap 0 ; padding 0 }
+screen.popup actions	{ rect 100 267 140 30 ; gap 0 ; align center }
+screen.popup actions button	{ width 140 ; font 3 ; textscale 1 ; textaligny 3 }
+screen.popup toggle, screen.popup number	{ height 20 ; textscale 0.9 ; textalignx 190 ; textaligny -3 }
+// one with a list (a server's details, a player's servers): taller, its answers side by side across it
+screen.popup:listed {
+	rect 140 60 360 360 ; descY 398 ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 360 360 }
+}
+screen.popup:listed header		{ rect 10 5 340 20 }
+screen.popup:listed body		{ rect 10 27 340 280 ; gap 5 }
+screen.popup:listed actions		{ rect 0 310 360 30 }
+screen.popup:listed actions button	{ width 0 ; textscale 0.8 ; textaligny 5 }
+// (JK2's field sits behind the name only, its label just left of it)
+screen.popup:listed edit {
+	height 25 ; width 250 ; pin end ; textscale 0.9 ; textalign ITEM_ALIGN_RIGHT ; textalignx -4 ; textaligny 0 ; valueX 17 ;
+	style WINDOW_STYLE_FILLED ; backcolor 0.25 0.25 0.25 0.5
+}
+screen.popup list	{ font 2 ; textscale 0.7 ; elementheight 16 ; backcolor 0 0 0 0.5 ; border 1 ; bordersize 1 ; bordercolor 0.5 0.5 0.5 1 }
+list.status			{ height 280 ; columns 4 2 40 20 40 40 10 90 40 10 135 40 20 }
+list.found			{ height 90 ; textscale 0.8 ; textaligny -2 ; outlinecolor 0.1 0.1 0.7 0.5 }
+list[playerServerInfo]	{ height 150 ; backcolor 0 0 0 1 }
+// one that asks for a word (a password, an address): small, the field under the title, DONE under it
+screen.prompt {
+	rect 200 150 240 180 ; fullscreen 0 ; background none ; style WINDOW_STYLE_EMPTY ; border 0 ;
+	descX 320 ; descY 300 ; descScale 0.7 ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 240 180 }
+}
+screen.prompt header	{ rect 10 5 220 20 }
+screen.prompt body		{ rect 10 35 220 70 ; rowHeight 20 ; gap 4 ; padding 0 ; style WINDOW_STYLE_EMPTY ; background none }
+screen.prompt actions	{ rect 20 110 200 30 ; gap 0 ; align center }
+screen.prompt actions button	{ width 200 ; font 3 ; textscale 0.8 ; textaligny 5 }
+screen.prompt text		{ height 20 ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_CENTER ; forecolor JK2WHITE }
+screen.prompt text.title	{ font 3 ; textscale 0.7 ; textaligny -1 ; height 20 }
+screen.prompt edit {
+	height 20 ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -2 ;
+	style WINDOW_STYLE_FILLED ; backcolor 0.25 0.25 0.25 0.5
+}
+screen.prompt edit[passwordEntry]	{ rect 10 15 200 30 ; textalignx 20 ; textaligny 3 }
+
+// ---- in game: JK2's bar across the top of the game and its boxes under it ------------------------
+
+// the menu: JK2's bar, its entries side by side across it (eleven, a little narrower than JK2's ten), a
+// plate under the one in focus; no help; the music player along the bottom
+screen.pause {
+	rect 0 0 640 480 ; fullscreen 0 ; background none ; style WINDOW_STYLE_EMPTY ; hints 0 ; outOfBoundsClick 1 ;
+	focuscolor JK2WHITE ; disablecolor 0.5 0.5 0.5 1 ;
+	decor { image "gfx/menus/menu_top_mp" rect 0 0 640 32 }
+}
+screen.pause nav		{ rect 5 0 630 32 ; direction across ; gap 0 ; decor { } }
+screen.pause nav button {
+	width 57.27 ; font 2 ; textscale 0.72 ; textstyle 3 ; textalign ITEM_ALIGN_CENTER ; textaligny 2 ; forecolor JK2WHITE ;
+	focusPlate "gfx/menus/menu_buttonback"
+}
+screen.pause nav button[aiPadawans]	{ textscale 0.55 ; textaligny 5 }
+screen.pause footer		{ rect 0 446 640 34 }
+screen.pause custom.music {
+	rect 0 0 640 34 ;
+	decor { rect 0 0 640 1 style WINDOW_STYLE_FILLED backcolor 1 1 1 0.14 }
+}
+
+// a box: JK2's in-game box under the bar's entry that opens it, its buttons down it; no title, no help; a
+// click outside closes it (and reaches the bar)
+screen.box {
+	fullscreen 0 ; background none ; style WINDOW_STYLE_EMPTY ; border 0 ; hints 0 ; outOfBoundsClick 1 ;
+	focuscolor JK2WHITE ; disablecolor 0.5 0.5 0.5 1
+}
+screen.box text.title	{ omit 1 }
+screen.box body			{ rowHeight 30 ; gap 0 ; padding 0 ; style WINDOW_STYLE_EMPTY ; background none }
+screen.box actions		{ direction down ; gap 0 }
+screen.box body button, screen.box actions button {
+	height 30 ; font 2 ; textscale 0.9 ; textstyle 0 ; textalign ITEM_ALIGN_CENTER ; textaligny 0 ; forecolor JK2BLUE ;
+	focusPlate "gfx/menus/menu_buttonback"
+}
+screen.box text			{ height 30 ; font 2 ; textscale 0.9 ; textalign ITEM_ALIGN_CENTER ; textaligny 0 ; forecolor JK2WHITE }
+screen.box custom		{ height 30 ; font 2 ; textscale 0.9 ; textalign ITEM_ALIGN_RIGHT ; textalignx 60 ; textaligny 0 ; forecolor JK2WHITE }
+screen.box edit, screen.box choice {
+	font 2 ; textscale 0.9 ; textalign ITEM_ALIGN_RIGHT ; textalignx 160 ; textaligny 2 ; forecolor JK2WHITE ; style WINDOW_STYLE_EMPTY
+}
+// each in JK2's place
+screen[ingame_join]		{ rect 55 40 128 128 ; decor { image "gfx/menus/menu_box_ingame" rect 0 0 128 128 } }
+screen[ingame_join] body	{ rect 2 4 124 120 }
+button[team_auto]		{ forecolor 0.2 1 0.2 1 }
+button[team_red]		{ forecolor 1 0.2 0.2 1 }
+button[team_spectate]	{ forecolor JK2WHITE }
+button[join_game]		{ rect 0 30 124 30 }		// (JK2's: the second and third places)
+button[join_spectate]	{ rect 0 60 124 30 }
+screen[ingame_vote]		{ rect 430 40 80 68 ; decor { image "gfx/menus/menu_box_ingame" rect 0 0 80 68 } }
+screen[ingame_vote] actions	{ rect 2 4 76 60 }
+screen[ingame_addbot]	{ rect 105 40 240 128 ; decor { image "gfx/menus/menu_box_ingame" rect 0 0 240 128 } }
+screen[ingame_addbot] body	{ rect 2 4 236 90 }
+screen[ingame_addbot] actions	{ rect 20 94 200 30 }
+screen[ingame_addbot] actions button	{ textaligny 2 }
+screen[ingame_about]	{ rect 10 40 320 240 ; decor { image "gfx/menus/menu_box_ingame" rect 0 0 320 240 } }
+screen[ingame_about] body	{ rect 10 5 300 230 }
+edit[about_hostname]	{ rect 0 0 300 20 ; maxPaintChars 20 ; textalignx 110 ; textaligny -2 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" }
+edit[about_address]		{ rect 0 25 300 20 ; maxPaintChars 24 ; textalignx 110 ; textaligny -2 }
+edit[about_mapname]		{ rect 0 45 300 20 ; maxPaintChars 20 ; textalignx 110 }
+choice[about_gametype]	{ rect 0 65 300 20 ; textalignx 110 }
+edit[about_maxclients]	{ rect 0 95 300 20 ; maxPaintChars 12 }
+edit[about_timelimit]	{ rect 0 115 300 20 ; maxPaintChars 12 }
+edit[about_fraglimit]	{ rect 0 135 300 20 ; maxPaintChars 12 }
+edit[about_capturelimit]	{ maxPaintChars 12 }
+edit[about_duellimit]	{ rect 0 155 300 20 ; maxPaintChars 12 }
+edit[about_botminplayers]	{ rect 0 175 300 20 ; maxPaintChars 4 }
+edit[about_version]		{ rect 0 205 300 20 ; maxPaintChars 40 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 150 }
+screen[ingame_leave], screen[ingame_leave_main], screen[ingame_leave_restart], screen[ingame_leave_quit] {
+	rect 490 40 140 100 ; decor { image "gfx/menus/menu_box_ingame" rect 0 0 140 100 }
+}
+screen[ingame_leave] actions	{ rect 2 5 136 90 }
+// leaving asks in the box: the question in the first place, Yes and No under it
+screen[ingame_leave_main] body, screen[ingame_leave_restart] body, screen[ingame_leave_quit] body	{ rect 2 5 136 30 }
+screen[ingame_leave_main] actions, screen[ingame_leave_restart] actions, screen[ingame_leave_quit] actions	{ rect 2 35 136 60 }
+
+// the player (JK2's Player box, under the bar), laid out as the menu theme's page: the profile, name and
+// team colour across the top in JK2's places; then at the left the lightsaber's colour (or the stun baton) and the
+// character grid, at the right the Force and the chosen character under Configure Force Powers, CUSTOMIZE and
+// DELETE at its feet; the way back into the game along the bottom
+screen[ingame_player] {
+	rect 105 40 430 425 ; descX 320 ; descY 438 ; descScale 0.7 ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 430 425 }
+}
+screen[ingame_player] header	{ rect 20 5 390 28 }
+screen[ingame_player] body		{ rect 80 38 300 330 ; rowHeight 20 ; gap 0 }
+screen[ingame_player] page.form	{ indent 0 }
+screen[ingame_player] edit[namefield]	{ rect 0 20 300 20 }
+screen[ingame_player] custom[setcolor], screen[ingame_player] custom[setcolor_team]	{ rect 0 40 300 20 }
+// the left column (from the box's left edge, 205 wide)
+screen[ingame_player] section[saber]		{ rect -60 66 205 54 }
+screen[ingame_player] custom[effectfield], screen[ingame_player] custom[effectfield_team]	{ rect 0 20 205 22 }
+screen[ingame_player] image[stunbaton]		{ rect 0 18 32 32 }
+screen[ingame_player] section[saber] text	{ textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -2 ; textscale 0.55 ; text2aligny 11 ; forecolor 0.7 0.7 0.7 1 }
+screen[ingame_player] section[saber] text[effectentry]	{ rect 0 0 205 18 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -3 ; textscale 0.8 ; forecolor 0.7 0.7 0.7 1 }	// (as Character Model)
+screen[ingame_player] text[nosaber_stun]	{ rect 38 18 167 14 }
+screen[ingame_player] text[nosaber_attack]	{ rect 38 32 167 22 }
+screen[ingame_player] section[character]	{ rect -60 124 205 208 }
+screen[ingame_player] section[character] text.heading	{ height 18 ; textalignx 0 ; textaligny -3 ; forecolor 0.7 0.7 0.7 1 }
+screen[ingame_player] custom[headlist]		{ rect 0 18 205 188 ; special 0 }	// (special 0: four or five rows of portraits)
+// the right column (185 wide): the Force's plate with its title, the rank, side and points (or why there is no
+// Force, in their rows), Configure Force Powers, the character
+screen[ingame_player] section.force		{ rect 155 66 185 108 }
+screen[ingame_player] section.force text.heading {
+	rect 0 0 185 20 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ;
+	textalign ITEM_ALIGN_CENTER ; textalignx 92 ; textaligny -4 ; textscale 1 ; forecolor JK2WHITE
+}
+screen[ingame_player] section.force custom	{ textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -2 ; textscale 0.7 ; forecolor 0.7 0.7 0.7 1 }
+screen[ingame_player] section.force text	{ textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -2 ; textscale 0.5 ; forecolor 0.7 0.7 0.7 1 }	// (the lines without the Force: in the rows they share)
+screen[ingame_player] custom[rankdisplay]	{ rect 0 26 185 16 }
+screen[ingame_player] custom[setside]		{ rect 0 44 185 16 }
+screen[ingame_player] custom[setpoints]		{ rect 0 62 185 16 }
+screen[ingame_player] custom[jedinonjedi]	{ rect 28 304 105 32 ; textaligny -5 ; textscale 0.9 ; forecolor JK2WHITE }	// (JK2's: in the buttons' row)
+screen[ingame_player] button[configforcebutton]	{ rect 0 84 185 24 ; font 2 ; textscale 0.9 ; textaligny -3 }
+screen[ingame_player] custom.preview		{ region body ; rect 155 176 185 140 }
+screen[ingame_player] buttons.character		{ region body ; rect 155 316 185 14 ; gap 0 }
+screen[ingame_player] buttons.character button	{ width 70 ; height 14 ; font 2 ; textscale 0.55 ; textaligny -3 }
+screen[ingame_player] button[cc_customize]	{ pin start }
+screen[ingame_player] button[cc_delete]		{ pin end }
+screen[ingame_player] actions			{ rect 5 370 420 32 ; gap 0 ; align left }
+screen[ingame_player] actions button	{ width 105 ; font 2 ; textscale 0.9 ; textaligny 2 }
+// JK2's four places: Apply (or Join Game) at the left, Join Red and Join Blue (team games), Spectate at the right
+screen[ingame_player] button[applycurrent], screen[ingame_player] button[applyjoin]	{ rect 0 0 105 32 }
+screen[ingame_player] button[applyred]		{ rect 105 0 105 32 }
+screen[ingame_player] button[applyblue]		{ rect 210 0 105 32 }
+screen[ingame_player] button[applyspectate]	{ rect 315 0 105 32 }
+
+// the Force powers (JK2's box): the rank and the help under the title, the side's plate with the side and the
+// points, the templates at the left, the powers at the right (the label right-aligned, its stars after it: an
+// owner draw's right-aligned label ends its rank's width, a digit, before textalignx)
+screen[ingame_playerforce] {
+	rect 105 40 430 425 ; descX 320 ; descY 438 ; descScale 0.7 ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 430 425 }
+}
+screen[ingame_playerforce] header	{ rect 20 5 390 28 }
+screen[ingame_playerforce] body		{ rect 0 0 430 425 ; rowHeight 20 ; gap 0 }
+screen[ingame_playerforce] custom[siderank]	{ rect 120 40 200 16 ; textalign ITEM_ALIGN_CENTER ; textalignx 100 ; textaligny -6 ; textscale 0.9 ; forecolor 0.7 0.7 0.7 1 }
+screen[ingame_playerforce] text[force_help]	{ rect 20 60 400 16 ; textalign ITEM_ALIGN_CENTER ; textalignx 200 ; textaligny -6 ; textscale 0.7 ; forecolor 0.7 0.7 0.7 1 }
+screen[ingame_playerforce] image[side_light], screen[ingame_playerforce] image[side_dark]	{ rect 20 85 400 20 }
+screen[ingame_playerforce] image[side_light]	{ background "gfx/menus/menu_blendbox" }
+screen[ingame_playerforce] image[side_dark]		{ background "gfx/menus/menu_blendboxr" }
+screen[ingame_playerforce] custom[setside]		{ rect 30 85 175 16 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -5 ; textscale 0.9 }
+screen[ingame_playerforce] custom[forcepoints]	{ rect 250 85 175 16 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -5 ; textscale 0.9 }
+screen[ingame_playerforce] section[templates]	{ rect 20 113 185 260 }
+screen[ingame_playerforce] section[templates] text.heading	{ height 17 ; textalignx 20 ; textaligny -3 ; forecolor 0.7 0.7 0.7 1 }
+screen[ingame_playerforce] list[fcflist] {
+	rect 0 17 185 110 ; textscale 0.75 ; textstyle 6 ; forecolor 0.509 0.609 0.847 1 ; backcolor 0 0 0.5 0.25 ;
+	border 1 ; bordercolor 0.5 0.5 0.5 1 ; outlinecolor 0.25 0.464 0.578 0.5
+}
+screen[ingame_playerforce] edit[namefield]		{ rect 0 157 185 32 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 2 }
+screen[ingame_playerforce] button[templatesave]	{ rect 0 187 185 32 ; font 2 ; textscale 0.9 ; textaligny 2 }
+screen[ingame_playerforce] text[forcefixedother]	{ rect 0 223 185 32 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; textscale 0.55 ; forecolor 1 0.85 0.45 1 }
+screen[ingame_playerforce] section[powers]		{ rect 230 118 200 260 }
+screen[ingame_playerforce] text[forceranktitle]	{ rect 0 0 110 12 ; textalign ITEM_ALIGN_RIGHT ; textalignx 104 ; textaligny -5 ; textscale 0.57 ; forecolor JK2WHITE }
+screen[ingame_playerforce] text[forceranklevels]	{ rect 0 0 175 12 ; textalign ITEM_ALIGN_LEFT ; textalignx 115 ; textaligny -5 ; textscale 0.57 ; forecolor JK2WHITE }
+screen[ingame_playerforce] section[powers] custom	{ textalign ITEM_ALIGN_RIGHT ; textalignx 115 ; textaligny -6 ; textscale 0.9 ; valueX 115 ; forecolor 0.8 0.8 0.8 1 }
+screen[ingame_playerforce] custom[setfp_jump]		{ rect 0 12 175 15 }
+screen[ingame_playerforce] custom[setfp_push]		{ rect 0 29 175 15 }
+screen[ingame_playerforce] custom[setfp_pull]		{ rect 0 46 175 15 }
+screen[ingame_playerforce] custom[setfp_speed]		{ rect 0 63 175 15 }
+screen[ingame_playerforce] custom[setfp_see]		{ rect 0 80 175 15 }
+screen[ingame_playerforce] custom[setfp_absorb], screen[ingame_playerforce] custom[setfp_grip]			{ rect 0 105 175 15 }
+screen[ingame_playerforce] custom[setfp_healself], screen[ingame_playerforce] custom[setfp_drain]		{ rect 0 122 175 15 }
+screen[ingame_playerforce] custom[setfp_protect], screen[ingame_playerforce] custom[setfp_lightning]	{ rect 0 139 175 15 }
+screen[ingame_playerforce] custom[setfp_mindtrick], screen[ingame_playerforce] custom[setfp_rage]		{ rect 0 156 175 15 }
+screen[ingame_playerforce] custom[setfp_teamheal], screen[ingame_playerforce] custom[setfp_powerother]	{ rect 0 173 175 15 }
+screen[ingame_playerforce] custom[setfp_saberattack]	{ rect 0 198 175 15 }
+screen[ingame_playerforce] custom[setfp_saberdefend]	{ rect 0 215 175 15 }
+screen[ingame_playerforce] custom[setfp_saberthrow]		{ rect 0 232 175 15 }
+screen[ingame_playerforce] section[powers] custom.light	{ forecolor 0.5 0.5 1 1 }
+screen[ingame_playerforce] section[powers] custom.dark	{ forecolor 1 0.2 0.2 1 }
+screen[ingame_playerforce] text[nosaber_1], screen[ingame_playerforce] text[nosaber_2] {
+	textalign ITEM_ALIGN_CENTER ; textalignx 88 ; textaligny -1 ; textscale 0.7 ; forecolor 0.5 0.5 0.5 1
+}
+screen[ingame_playerforce] actions		{ rect 140 370 150 32 ; gap 0 }
+screen[ingame_playerforce] actions button.primary	{ rect none ; width 150 ; font 2 ; textscale 0.9 ; textaligny 2 }
+
+// calling a vote (JK2's box under the bar's Call Vote): the title's plate, the kinds down the left as JK2's
+// buttons, a kind's votes at the right, OK at the bottom right
+screen[ingame_callvote] {
+	rect 270 40 360 210 ; descX 280 ; descY 215 ; descScale 0.8 ; descAlignment ITEM_ALIGN_LEFT ;
+	decor { image "gfx/menus/menu_box_ingame" rect 0 0 360 210 }
+}
+screen[ingame_callvote] header		{ rect 10 5 340 15 }
+screen[ingame_callvote] text.title	{ textscale 0.8 ; textaligny -2 }
+screen[ingame_callvote] tabs		{ rect 10 43 103 120 ; direction down ; tabSize 30 ; gap 0 }
+screen[ingame_callvote] tab			{ font 3 ; textscale 0.8 ; textalign ITEM_ALIGN_RIGHT ; textalignx 100 ; textaligny 5 }
+screen[ingame_callvote] body		{ rect 0 0 360 210 ; rowHeight 30 ; gap 0 }
+screen[ingame_callvote] body button	{ font 2 ; textscale 0.9 ; textaligny -2 ; height 30 }
+screen[ingame_callvote] button[restartmap]	{ rect 120 60 230 30 }
+screen[ingame_callvote] button[nextmap]		{ rect 120 90 230 30 }
+screen[ingame_callvote] button[dowarmup]	{ rect 120 120 230 30 }
+screen[ingame_callvote] custom[votegametype]	{ rect 120 90 230 30 ; textalign ITEM_ALIGN_RIGHT ; textalignx 50 ; textaligny -2 ; textscale 0.9 }
+screen[ingame_callvote] custom[votemap]		{ rect 120 20 230 20 ; textalign ITEM_ALIGN_LEFT ; textalignx 5 ; textaligny -2 }
+screen[ingame_callvote] text[kickhead]		{ rect 120 20 230 20 ; textalign ITEM_ALIGN_LEFT ; textalignx 5 ; textaligny -2 ; forecolor JK2WHITE }
+screen[ingame_callvote] list[maplist], screen[ingame_callvote] list[playerlist]	{ rect 120 43 230 120 ; textscale 0.8 ; forecolor JK2BLUE }
+screen[ingame_callvote] button[type_ok], screen[ingame_callvote] button[map_ok], screen[ingame_callvote] button[kick_ok]	{
+	rect 270 170 80 30 ; font 3 ; textscale 1 ; textaligny 0
+}
+
+// ---- JK2's small boxes (model/dialogs.txt) -------------------------------------------------------
+// :default, the screen in this look only: JK2's own layouts, which reach no theme built over this one
+
+// unapplied video changes (vid_warning.menu): the red box, the title in its bar, the two lines far apart,
+// DISCARD and APPLY under them
+screen[videowarningMenu]:default {
+	rect 100 120 440 320 ; style WINDOW_STYLE_EMPTY ; border 0 ; focusColor JK2WHITE ;
+	descX 320 ; descY 450 ; descScale 0.8 ; descColor 0.96 0.933 0.4 1 ; descAlignment ITEM_ALIGN_CENTER ;
+	decor { image "gfx/menus/menu_boxred" rect 0 0 440 320 }
+}
+screen[videowarningMenu]:default header		{ rect 110 29 220 20 }
+screen[videowarningMenu]:default text.title	{ font 3 ; textscale 1 ; textalignx 128 ; textaligny -3 ; forecolor JK2WHITE ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" }
+screen[videowarningMenu]:default body		{ rect 110 110 220 90 ; rowHeight 20 ; gap 50 ; padding 0 }
+screen[videowarningMenu]:default body text	{ font 2 ; textscale 1 ; textalign ITEM_ALIGN_CENTER ; textalignx 110 ; forecolor 1 1 0 1 ; height 20 }
+screen[videowarningMenu]:default actions	{ rect 80 266 280 32 ; gap 40 ; align left }
+screen[videowarningMenu]:default actions button	{ width 120 ; font 2 ; textscale 1 ; textstyle 3 ; textaligny -1 ; forecolor 0.96 0.933 0.4 1 }
+screen[videowarningMenu]:default actions button:focus	{ decor { image "gfx/menus/menu_buttonback" rect 0 0 120 32 under } }
+
+// the display driver (videodriver.menu): the red box, what the renderer reports, DONE under it; no title
+screen[videodriverMenu]:default {
+	rect 100 120 440 320 ; style WINDOW_STYLE_EMPTY ; border 0 ; focusColor JK2WHITE ;
+	decor { image "gfx/menus/menu_boxred" rect 0 0 440 320 }
+}
+screen[videodriverMenu]:default text.title	{ omit 1 }
+screen[videodriverMenu]:default body		{ rect 10 3 430 280 ; padding 0 }
+screen[videodriverMenu]:default custom		{ height 280 ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 0.433 0.703 0.722 1 ; style WINDOW_STYLE_EMPTY }
+screen[videodriverMenu]:default actions		{ rect 180 293 40 24 ; gap 0 }
+screen[videodriverMenu]:default actions button	{ omit 0 ; width 40 ; font 3 ; textscale 1 ; textstyle 3 ; textaligny 0 ; forecolor 0.433 0.703 0.722 1 }
+screen[videodriverMenu]:default actions button:focus	{ decor { image "gfx/menus/menu_buttonback" rect 0 0 40 24 under } }
+
+// an error (error.menu): the gold warning box in its frame, ERROR, the message, OK in its frame (red, green
+// under the mouse: the button's plate is its art beneath it, the frame its art over it)
+screen[error_popmenu]:default {
+	rect 158 80 320 320 ; fullscreen 0 ; background none ; style WINDOW_STYLE_EMPTY ; border 0 ; focusColor 1 0.75 0 1 ;
+	decor { rect 10 15 300 320 style WINDOW_STYLE_FILLED backcolor 0.8 0.66 0.15 1 forecolor 0 0 0 1 }
+	decor { image "warning" rect 10 15 300 320 forecolor 0 0 0 1 }
+	decor { rect 10 15 300 10 style WINDOW_STYLE_FILLED backcolor 0 0 0 0.25 forecolor 0 0 0 1 }
+	decor { rect 30 35 250 270 style WINDOW_STYLE_FILLED backcolor 0.5 0.41 0.09 1 forecolor 0 0 0 1 border 1 bordercolor 0 0 0 1 bordersize 5 }
+	decor { image "ui/assets/ingameleftcorner.tga" rect 0 10 64 64 }
+	decor { image "ui/assets/ingametop.tga" rect 64 10 64 8 }
+	decor { image "ui/assets/ingametop.tga" rect 184 10 96 8 }
+	decor { image "ui/assets/ingamerightcorner.tga" rect 256 10 64 64 }
+	decor { image "ui/assets/ingametop.tga" rect 128 10 64 8 }
+	decor { image "ui/assets/ingameleftcornerb.tga" rect 0 274 64 64 }
+	decor { image "ui/assets/ingamerightcornerb.tga" rect 256 274 64 64 }
+	decor { image "ui/assets/ingameleft.tga" rect 0 64 16 64 }
+	decor { image "ui/assets/ingameleft.tga" rect 0 128 16 64 }
+	decor { image "ui/assets/ingameleft.tga" rect 0 192 16 96 }
+	decor { image "ui/assets/ingameright.tga" rect 304 64 16 64 }
+	decor { image "ui/assets/ingameright.tga" rect 304 128 16 64 }
+	decor { image "ui/assets/ingameright.tga" rect 304 192 16 96 }
+	decor { image "ui/assets/ingamebottom.tga" rect 64 330 64 8 }
+	decor { image "ui/assets/ingamebottom.tga" rect 128 330 98 8 }
+	decor { image "ui/assets/ingamebottom.tga" rect 172 330 98 8 }
+}
+screen[error_popmenu]:default header		{ rect 0 50 320 20 }
+screen[error_popmenu]:default text.title	{ font 2 ; textscale 1 ; textstyle 6 ; textalign ITEM_ALIGN_CENTER ; textalignx 160 ; textaligny 0 ; forecolor JK2WHITE ; style WINDOW_STYLE_EMPTY ; background none }
+screen[error_popmenu]:default body		{ rect 60 80 200 270 ; padding 0 }
+screen[error_popmenu]:default text[errorinfo]	{ height 270 ; font 2 ; textscale 1 ; textstyle 3 ; textalign ITEM_ALIGN_CENTER ; textalignx 90 ; forecolor JK2WHITE ; autowrapped }
+screen[error_popmenu]:default actions		{ rect 138 295 45 26 ; gap 0 }
+screen[error_popmenu]:default actions button {
+	omit 0 ; width 45 ; font 2 ; textscale 1 ; textalign ITEM_ALIGN_CENTER ; textalignx 22 ; textaligny 0 ; forecolor JK2WHITE ;
+	style WINDOW_STYLE_EMPTY ; background none ; sound "sound/misc/nomenu.wav" ;
+	decor { rect 0 0 45 26 style WINDOW_STYLE_FILLED background "ui/assets/button_back.tga" backcolor 0.37 0.1 0.1 1 under }
+	decor { image "ui/assets/framebutton.tga" rect 0 0 45 26 }
+	decor { image "ui/assets/leftbutton.tga" rect -12 0 13 26 }
+	decor { image "ui/assets/rightbutton.tga" rect 44 0 13 26 }
+}
+screen[error_popmenu]:default actions button:focus	{ decor { rect 0 0 45 26 style WINDOW_STYLE_FILLED background "ui/assets/button_back.tga" backcolor 0.1 0.37 0.1 1 under } }
+
+// the connecting screen's backdrop (model/connect.txt), as JK2's connect.menu
+screen[Connect]	{ fullscreen 0 ; rect 0 0 640 480 ; style WINDOW_STYLE_SHADER ; background "menu/art/jk2unknownmap" ;
+	decor { image "menu/art/unknownmap" rect 0 0 640 480 } }
+
+// the engine's own pop-ups (role panel): their places and look, as their menu files had them
+#include "ui/themes/default/panels.style"
+
+// the character creator (model/creator.txt): the theme's arrangement in JK2's colours, art and click
+#include "ui/themes/default/creator.style"

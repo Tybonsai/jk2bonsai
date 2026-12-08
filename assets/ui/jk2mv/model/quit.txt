@@ -1,0 +1,16 @@
+// Leaving the game: a question that is a screen of its own (docs/menu-model-spec.md)
+
+screen quitMenu {
+	role dialog
+	alone 1
+	context main
+	title @MENUS2_LEAVING_JEDI_KNIGHT_2
+	uses main_nav
+	onOpen { setfocus quitgame_cancel ; }
+	onEsc { close quitMenu ; open main ; }
+	text confirm { label @MENUS1_QUIT_JEDI_KNIGHT_II }
+	actions {
+		button quitgame_cancel { label @MENUS0_NO do { close quitMenu ; open main ; } help "Back to the main menu." }
+		button quitgame_yes { role primary label @MENUS0_YES do { uiScript Quit ; } help "Close the game." }
+	}
+}

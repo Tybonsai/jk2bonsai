@@ -1,0 +1,140 @@
+// ai_padawan_tab.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  The AI Padawans' tab, opened from the main menu's AI PADAWANS (main.menu_patch; the theme's main menu), the
+//  game's menu (ingame.menu_patch; the theme's pause menu), Setup's JK2BONSAI row, or the console command
+//  ai_padawan_tab. Three parts, a pop-up each, with the same frame and a tab strip that opens the others:
+//  CUSTOM PADAWANS (ai_padawan_tab, here): the player's AI Padawans, two columns of eight rows, each its name and
+//  what it is doing (the engine's client/cl_ai_padawan_train.cpp sets ui_ai_padawanRowName<n> and
+//  ui_ai_padawanRun<n>; ui_ai_padawanRowBusy<n> 1 shows that in gold) and its picture (ownerdraw 319, ui_ai_padawans.c), a
+//  click opening its page (ai_padawan_page.menu); ADD asks who a new one copies and its looks (ai_padawan_add.menu). TRAINING (ai_padawan_training, here): the recording
+//  and training settings, rows of the engine's settings list (page aipadawans), and the base network new padawans start
+//  from: what is kept, TRAIN, PRACTICE, NETWORKS (ai_padawan_players.menu's second menu), STOP and the trainer's download
+//  question (src/client/cl_ai_padawan_train.cpp; the console command ai_padawan_tab training opens it). PLAYERS SEEN
+//  (ai_padawan_players.menu): who is who among the players they learn from.
+
+screen ai_padawan_tab {
+	role panel
+	context both
+	onOpen { setFocus closeText }
+	onEsc { close ai_padawan_tab }
+	text screenTitle { role title label "AI Padawans" }
+	// the tab strip: the three parts of the AI Padawans' tab (ai_padawan_tab.menu, ai_padawan_players.menu)
+	image tab_tab_well {  }
+	text tab_tab { label "CUSTOM PADAWANS" }
+	image tab_tab_line {  }
+	button tab_training { label "TRAINING" help "What your AI Padawans learn from: the recordings, and when they train." do { open ai_padawan_training ; close ai_padawan_tab } }
+	button tab_players { label "PLAYERS SEEN" help "Who is who among the players your AI Padawans learn from." do { open ai_padawan_players ; close ai_padawan_tab } }
+	text none { label "No AI Padawans yet: ADD makes one. It copies how you play, from what is recorded of you." cvarTest "ui_ai_padawanRow0" showCvar { "0" } }
+	button pad0 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow0" showCvar { "1" } do { uiScript ai_padawan page 0 } }
+	custom pad0Picture { ownerdraw 319 special 0 decoration cvarTest "ui_ai_padawanRow0" showCvar { "1" } }
+	text pad0Name { cvar "ui_ai_padawanRowName0" cvarTest "ui_ai_padawanRow0" showCvar { "1" } }
+	text pad0Status { cvar "ui_ai_padawanRun0" cvarTest "ui_ai_padawanRowBusy0" showCvar { "0" } }
+	text pad0Busy { cvar "ui_ai_padawanRun0" cvarTest "ui_ai_padawanRowBusy0" showCvar { "1" } }
+	button pad1 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow1" showCvar { "1" } do { uiScript ai_padawan page 1 } }
+	custom pad1Picture { ownerdraw 319 special 1 decoration cvarTest "ui_ai_padawanRow1" showCvar { "1" } }
+	text pad1Name { cvar "ui_ai_padawanRowName1" cvarTest "ui_ai_padawanRow1" showCvar { "1" } }
+	text pad1Status { cvar "ui_ai_padawanRun1" cvarTest "ui_ai_padawanRowBusy1" showCvar { "0" } }
+	text pad1Busy { cvar "ui_ai_padawanRun1" cvarTest "ui_ai_padawanRowBusy1" showCvar { "1" } }
+	button pad2 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow2" showCvar { "1" } do { uiScript ai_padawan page 2 } }
+	custom pad2Picture { ownerdraw 319 special 2 decoration cvarTest "ui_ai_padawanRow2" showCvar { "1" } }
+	text pad2Name { cvar "ui_ai_padawanRowName2" cvarTest "ui_ai_padawanRow2" showCvar { "1" } }
+	text pad2Status { cvar "ui_ai_padawanRun2" cvarTest "ui_ai_padawanRowBusy2" showCvar { "0" } }
+	text pad2Busy { cvar "ui_ai_padawanRun2" cvarTest "ui_ai_padawanRowBusy2" showCvar { "1" } }
+	button pad3 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow3" showCvar { "1" } do { uiScript ai_padawan page 3 } }
+	custom pad3Picture { ownerdraw 319 special 3 decoration cvarTest "ui_ai_padawanRow3" showCvar { "1" } }
+	text pad3Name { cvar "ui_ai_padawanRowName3" cvarTest "ui_ai_padawanRow3" showCvar { "1" } }
+	text pad3Status { cvar "ui_ai_padawanRun3" cvarTest "ui_ai_padawanRowBusy3" showCvar { "0" } }
+	text pad3Busy { cvar "ui_ai_padawanRun3" cvarTest "ui_ai_padawanRowBusy3" showCvar { "1" } }
+	button pad4 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow4" showCvar { "1" } do { uiScript ai_padawan page 4 } }
+	custom pad4Picture { ownerdraw 319 special 4 decoration cvarTest "ui_ai_padawanRow4" showCvar { "1" } }
+	text pad4Name { cvar "ui_ai_padawanRowName4" cvarTest "ui_ai_padawanRow4" showCvar { "1" } }
+	text pad4Status { cvar "ui_ai_padawanRun4" cvarTest "ui_ai_padawanRowBusy4" showCvar { "0" } }
+	text pad4Busy { cvar "ui_ai_padawanRun4" cvarTest "ui_ai_padawanRowBusy4" showCvar { "1" } }
+	button pad5 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow5" showCvar { "1" } do { uiScript ai_padawan page 5 } }
+	custom pad5Picture { ownerdraw 319 special 5 decoration cvarTest "ui_ai_padawanRow5" showCvar { "1" } }
+	text pad5Name { cvar "ui_ai_padawanRowName5" cvarTest "ui_ai_padawanRow5" showCvar { "1" } }
+	text pad5Status { cvar "ui_ai_padawanRun5" cvarTest "ui_ai_padawanRowBusy5" showCvar { "0" } }
+	text pad5Busy { cvar "ui_ai_padawanRun5" cvarTest "ui_ai_padawanRowBusy5" showCvar { "1" } }
+	button pad6 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow6" showCvar { "1" } do { uiScript ai_padawan page 6 } }
+	custom pad6Picture { ownerdraw 319 special 6 decoration cvarTest "ui_ai_padawanRow6" showCvar { "1" } }
+	text pad6Name { cvar "ui_ai_padawanRowName6" cvarTest "ui_ai_padawanRow6" showCvar { "1" } }
+	text pad6Status { cvar "ui_ai_padawanRun6" cvarTest "ui_ai_padawanRowBusy6" showCvar { "0" } }
+	text pad6Busy { cvar "ui_ai_padawanRun6" cvarTest "ui_ai_padawanRowBusy6" showCvar { "1" } }
+	button pad7 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow7" showCvar { "1" } do { uiScript ai_padawan page 7 } }
+	custom pad7Picture { ownerdraw 319 special 7 decoration cvarTest "ui_ai_padawanRow7" showCvar { "1" } }
+	text pad7Name { cvar "ui_ai_padawanRowName7" cvarTest "ui_ai_padawanRow7" showCvar { "1" } }
+	text pad7Status { cvar "ui_ai_padawanRun7" cvarTest "ui_ai_padawanRowBusy7" showCvar { "0" } }
+	text pad7Busy { cvar "ui_ai_padawanRun7" cvarTest "ui_ai_padawanRowBusy7" showCvar { "1" } }
+	button pad8 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow8" showCvar { "1" } do { uiScript ai_padawan page 8 } }
+	custom pad8Picture { ownerdraw 319 special 8 decoration cvarTest "ui_ai_padawanRow8" showCvar { "1" } }
+	text pad8Name { cvar "ui_ai_padawanRowName8" cvarTest "ui_ai_padawanRow8" showCvar { "1" } }
+	text pad8Status { cvar "ui_ai_padawanRun8" cvarTest "ui_ai_padawanRowBusy8" showCvar { "0" } }
+	text pad8Busy { cvar "ui_ai_padawanRun8" cvarTest "ui_ai_padawanRowBusy8" showCvar { "1" } }
+	button pad9 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow9" showCvar { "1" } do { uiScript ai_padawan page 9 } }
+	custom pad9Picture { ownerdraw 319 special 9 decoration cvarTest "ui_ai_padawanRow9" showCvar { "1" } }
+	text pad9Name { cvar "ui_ai_padawanRowName9" cvarTest "ui_ai_padawanRow9" showCvar { "1" } }
+	text pad9Status { cvar "ui_ai_padawanRun9" cvarTest "ui_ai_padawanRowBusy9" showCvar { "0" } }
+	text pad9Busy { cvar "ui_ai_padawanRun9" cvarTest "ui_ai_padawanRowBusy9" showCvar { "1" } }
+	button pad10 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow10" showCvar { "1" } do { uiScript ai_padawan page 10 } }
+	custom pad10Picture { ownerdraw 319 special 10 decoration cvarTest "ui_ai_padawanRow10" showCvar { "1" } }
+	text pad10Name { cvar "ui_ai_padawanRowName10" cvarTest "ui_ai_padawanRow10" showCvar { "1" } }
+	text pad10Status { cvar "ui_ai_padawanRun10" cvarTest "ui_ai_padawanRowBusy10" showCvar { "0" } }
+	text pad10Busy { cvar "ui_ai_padawanRun10" cvarTest "ui_ai_padawanRowBusy10" showCvar { "1" } }
+	button pad11 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow11" showCvar { "1" } do { uiScript ai_padawan page 11 } }
+	custom pad11Picture { ownerdraw 319 special 11 decoration cvarTest "ui_ai_padawanRow11" showCvar { "1" } }
+	text pad11Name { cvar "ui_ai_padawanRowName11" cvarTest "ui_ai_padawanRow11" showCvar { "1" } }
+	text pad11Status { cvar "ui_ai_padawanRun11" cvarTest "ui_ai_padawanRowBusy11" showCvar { "0" } }
+	text pad11Busy { cvar "ui_ai_padawanRun11" cvarTest "ui_ai_padawanRowBusy11" showCvar { "1" } }
+	button pad12 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow12" showCvar { "1" } do { uiScript ai_padawan page 12 } }
+	custom pad12Picture { ownerdraw 319 special 12 decoration cvarTest "ui_ai_padawanRow12" showCvar { "1" } }
+	text pad12Name { cvar "ui_ai_padawanRowName12" cvarTest "ui_ai_padawanRow12" showCvar { "1" } }
+	text pad12Status { cvar "ui_ai_padawanRun12" cvarTest "ui_ai_padawanRowBusy12" showCvar { "0" } }
+	text pad12Busy { cvar "ui_ai_padawanRun12" cvarTest "ui_ai_padawanRowBusy12" showCvar { "1" } }
+	button pad13 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow13" showCvar { "1" } do { uiScript ai_padawan page 13 } }
+	custom pad13Picture { ownerdraw 319 special 13 decoration cvarTest "ui_ai_padawanRow13" showCvar { "1" } }
+	text pad13Name { cvar "ui_ai_padawanRowName13" cvarTest "ui_ai_padawanRow13" showCvar { "1" } }
+	text pad13Status { cvar "ui_ai_padawanRun13" cvarTest "ui_ai_padawanRowBusy13" showCvar { "0" } }
+	text pad13Busy { cvar "ui_ai_padawanRun13" cvarTest "ui_ai_padawanRowBusy13" showCvar { "1" } }
+	button pad14 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow14" showCvar { "1" } do { uiScript ai_padawan page 14 } }
+	custom pad14Picture { ownerdraw 319 special 14 decoration cvarTest "ui_ai_padawanRow14" showCvar { "1" } }
+	text pad14Name { cvar "ui_ai_padawanRowName14" cvarTest "ui_ai_padawanRow14" showCvar { "1" } }
+	text pad14Status { cvar "ui_ai_padawanRun14" cvarTest "ui_ai_padawanRowBusy14" showCvar { "0" } }
+	text pad14Busy { cvar "ui_ai_padawanRun14" cvarTest "ui_ai_padawanRowBusy14" showCvar { "1" } }
+	button pad15 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow15" showCvar { "1" } do { uiScript ai_padawan page 15 } }
+	custom pad15Picture { ownerdraw 319 special 15 decoration cvarTest "ui_ai_padawanRow15" showCvar { "1" } }
+	text pad15Name { cvar "ui_ai_padawanRowName15" cvarTest "ui_ai_padawanRow15" showCvar { "1" } }
+	text pad15Status { cvar "ui_ai_padawanRun15" cvarTest "ui_ai_padawanRowBusy15" showCvar { "0" } }
+	text pad15Busy { cvar "ui_ai_padawanRun15" cvarTest "ui_ai_padawanRowBusy15" showCvar { "1" } }
+	button addText { label "ADD" help "A new AI Padawan: who it copies, and its looks." do { uiScript ai_padawan addOpen } }
+	button closeText { label "CLOSE" do { close ai_padawan_tab } }
+}
+
+screen ai_padawan_training {
+	role panel
+	context both
+	onOpen { exec "ai_padawan_players show" setFocus closeText }
+	onEsc { close ai_padawan_training }
+	text screenTitle { role title label "AI Padawans" }
+	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies a player and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_training } }
+	image tab_training_well {  }
+	text tab_training { label "TRAINING" }
+	image tab_training_line {  }
+	button tab_players { label "PLAYERS SEEN" help "Who is who among the players your AI Padawans learn from." do { open ai_padawan_players ; close ai_padawan_training } }
+	text about { label "What your AI Padawans learn from: the games you host and your own play, recorded here. TRAIN makes the base network that new padawans start from, and PRACTICE improves it." }
+	// how much there is to learn from, and the base network: the one new padawans start from (a copy each)
+	text sizes { cvar "ui_ai_padawanSizes" }
+	// training a new base network from all of this (src/client/cl_ai_padawan_train.cpp): how far it is, and its buttons
+	text trainLine { cvar "ui_ai_padawanTrain" }
+	button trainText { label "TRAIN" cvarTest "ui_ai_padawanTrainMode" showCvar { "train" } do { exec "ai_padawan_train" } }
+	button practiceText { label "PRACTICE" cvarTest "ui_ai_padawanTrainMode" showCvar { "train" } do { exec "ai_padawan_train practice" } }
+	button networksText { label "NETWORKS" cvarTest "ui_ai_padawanTrainMode" showCvar { "train" ; "stop" ; "stopping" } do { open ai_padawan_networks } }
+	button stopText { label "STOP" cvarTest "ui_ai_padawanTrainMode" showCvar { "stop" } do { exec "ai_padawan_train stop" } }
+	button downloadText { label "DOWNLOAD" cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" } do { exec "ai_padawan_train cpu" } }
+	button processorText { label "PROCESSOR" cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { exec "ai_padawan_train cpu" } }
+	button nvidiaText { label "NVIDIA CARD" cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { exec "ai_padawan_train cuda" } }
+	button cancelText { label "CANCEL" cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" ; "asknv" } do { exec "ai_padawan_train cancel" } }
+	// a row a setting of the engine's settings list, page aipadawans (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
+	row trainingrows { engineRows "aipadawans" 5 24 }
+	button closeText { label "CLOSE" do { close ai_padawan_training } }
+}

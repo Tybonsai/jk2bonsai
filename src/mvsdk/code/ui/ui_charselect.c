@@ -9,19 +9,24 @@
 // sideways by columns only where they still do not fit. The
 // first tile is not a head from the list: it is the player's custom character (ui_charcreator.c),
 // showing its captured portrait. Choosing it wears that character; where none has been made yet it
-// opens the Custom Character screen.
+// opens the Custom Character screen. Without a parts catalogue (UI_CC_Available) there is no such tile.
 //
-// Owner draws: 303 the grid (with its slider, the settings pages' own, while there is something
+// Owner draws: 303 the grid (special 1-5: its rows, a theme's; with its slider, the settings pages' own, while there is something
 // to scroll; the cvar ui_cc_gridRows fixes the number of rows, 0 for as many as show every head),
 // 304 the chosen character's model, standing on the page with nothing behind or around it.
-// UI_CC_DrawRing is the three-quarter ring, which the Custom Character screen draws
-// behind its own preview.
+// UI_CC_DrawRing is the ring the Custom Character screen draws behind its own preview: its item's
+// picture (background, with style empty), none where the look gives none.
 // The cvar ui_cc_custom is 1 while the chosen character is the custom one: the page shows its
 // CUSTOMIZE button by it.
 //
 // Mouse: clicks and the slider's drag are read while drawing (the menu system gives an owner draw
 // no mouse events of its own), the wheel through UI_CC_SelectKeyEvent. "charCreator pick <n>" picks
 // the grid's n-th tile as a click does, for scripts.
+//
+// The grid's look is its item's (a menu theme's rules for it): backcolor behind each tile, bordercolor
+// round it, the menu's focusColor round the one under the mouse and on its name, outlinecolor round
+// the chosen one, forecolor the name and the custom tile's plus; a click on a tile runs the item's
+// action (the look's click sound). Where the item gives none, JK2's own list's colours.
 
 #include "ui_local.h"
 #include "../ghoul2/g2.h"
@@ -31,13 +36,31 @@
 #define GRID_GAP			2.0f		// between tiles, menu units down (across: the same on screen)
 #define GRID_FOOT			22.0f		// under the tiles: the slider and the name
 #define GRID_MAX_COLS		24
-#define RING_SHADER			"ui/mvtheme/char_ring"
 #define RING_SHARE			0.75f		// the ring's diameter in its picture
 
-static int			gridScroll;				// first column shown
-static qboolean		gridDragging;			// the slider's knob is held
-static qboolean		gridMouseWasDown;
-static rectDef_t	gridRect;				// where the grid was last drawn, when, and whether its menu was in front
+// A grid and a standing character can be drawn by several menus at once (the PLAYER page, and the AI
+// Padawan list over it): each menu's keeps its own state, or the one drawn behind would take the press
+// state of the one in front every frame and no click would ever count.
+#define SEL_SLOTS			8
+#define SEL_GRID			0
+#define SEL_STANDING		1
+
+typedef struct {
+	const menuDef_t	*menu;					// the menu that draws it, and which of the two it is
+	int				kind;
+	int				drawn;					// when last drawn
+	qboolean		wasDown;				// the button, when last drawn
+	qboolean		wasOnTop;				// its menu in front, when last drawn
+	int				scroll;					// a grid's first column shown
+	qboolean		dragging;				// a grid's slider knob, or the standing character, is held
+} selState_t;
+
+extern menuDef_t	*uiPaintingMenu;		// ui_shared.c: the menu being drawn
+static selState_t	selStates[SEL_SLOTS];
+
+static selState_t	*gridFront;				// the grid in front when last drawn (for the wheel)
+static itemDef_t	*gridItem;				// its item (its look; its action on a click)
+static rectDef_t	gridRect;				// where it was drawn, when, and whether its menu was in front
 static qboolean		gridOnTop;
 static int			gridDrawn;
 static int			gridCols, gridTotalCols;
@@ -48,11 +71,7 @@ static qhandle_t	gridCustomIcon;
 static void			*selGhoul2;
 static char			selShown[MAX_QPATH * 2];
 static float		selYaw = 160.0f;
-static qboolean		selDragging;
 static float		selDragX;
-static qboolean		selMouseWasDown;
-static int			selDrawn;
-static qboolean		selWasOnTop;
 
 static qboolean Sel_IsCustom( const char *model ) {
 	return (qboolean)( model && !Q_stricmpn( model, "cc_", 3 ) );
@@ -81,11 +100,13 @@ static const char *Sel_CustomModel( void ) {
 Picks a tile: 0 the custom character, 1.. the heads of the list.
 */
 void UI_CC_PickTile( int tile ) {
-	if ( tile < 0 || tile > UI_CC_HeadCount() ) {
+	if ( tile < 0 || tile > UI_CC_HeadCount() || ( tile == 0 && !UI_CC_Available() ) ) {
 		return;
 	}
-	// (the menu theme's click)
-	trap_S_StartLocalSound( trap_S_RegisterSound( "sound/mvtheme/button1.wav" ), CHAN_LOCAL_SOUND );
+	// the grid's item's action: the look's click
+	if ( gridItem && gridOnTop && uiInfo.uiDC.realTime - gridDrawn <= 200 && gridItem->action ) {
+		Item_RunScript( gridItem, gridItem->action );
+	}
 	if ( tile == 0 ) {
 		const char *model = Sel_CustomModel();
 
@@ -149,33 +170,100 @@ static qhandle_t Sel_CustomIcon( void ) {
 }
 
 /*
+The state of the grid or standing character the menu being drawn has (a slot of its own, the one
+drawn longest ago given up when all are taken).
+*/
+static selState_t *Sel_State( int kind ) {
+	selState_t	*s, *oldest = &selStates[0];
+	int			i;
+
+	for ( i = 0; i < SEL_SLOTS; i++ ) {
+		s = &selStates[i];
+		if ( s->menu == uiPaintingMenu && s->kind == kind && s->drawn ) {
+			return s;
+		}
+		if ( s->drawn < oldest->drawn ) {
+			oldest = s;
+		}
+	}
+	memset( oldest, 0, sizeof( *oldest ) );
+	oldest->menu = uiPaintingMenu;
+	oldest->kind = kind;
+	return oldest;
+}
+
+/*
+A press: the button going down while the menu is in front, and was in front when last drawn. A click
+that closes a pop-up over it (YES of a question) closes it as the button goes down, before the frame is
+drawn: it is in front again with the button just down, which is not a press. The button is followed
+while a menu covers it, and after a time it was not drawn at all (the page just opened) a button already
+down is not a press either.
+*/
+static qboolean Sel_Pressed( selState_t *s ) {
+	qboolean	raw = UI_CC_RawMouseDown();
+	qboolean	onTop = UI_CC_OnTop();
+	qboolean	pressed;
+
+	if ( uiInfo.uiDC.realTime - s->drawn > 200 ) {
+		s->wasDown = raw;
+		s->wasOnTop = qfalse;
+	}
+	pressed = (qboolean)( onTop && s->wasOnTop && raw && !s->wasDown );
+	s->wasDown = raw;
+	s->wasOnTop = onTop;
+	s->drawn = uiInfo.uiDC.realTime ? uiInfo.uiDC.realTime : 1;
+	return pressed;
+}
+
+/*
 The grid. Tiles are square on screen (the menu's 640x480 is stretched on a wide screen), in rows;
 the columns that fit the rectangle's width are shown, and the slider under them moves through the
 rest. Rows are filled from the left, one after the other.
 */
-void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
-	static const vec4_t	back = { 0.012f, 0.051f, 0.106f, 0.55f };
-	static const vec4_t	edge = { 0.624f, 0.655f, 0.667f, 0.35f };
-	static const vec4_t	hover = { 0.918f, 0.878f, 0.820f, 0.9f };
-	static const vec4_t	chosen = { 0.992f, 0.698f, 0.286f, 1.0f };
-	static const vec4_t	shade = { 0.012f, 0.051f, 0.106f, 0.8f };
-	static const vec4_t	grey = { 0.624f, 0.655f, 0.667f, 1.0f };
-	static const vec4_t	light = { 0.918f, 0.878f, 0.820f, 1.0f };
+// one colour of the grid's look: the item's, where it gives one, else JK2's
+static void Sel_Colour( vec4_t out, const float *own, qboolean given, float r, float g, float b, float a ) {
+	if ( own && given ) {
+		Vector4Copy( own, out );
+	} else {
+		out[0] = r; out[1] = g; out[2] = b; out[3] = a;
+	}
+}
+
+void UI_CC_DrawHeadGrid( rectDef_t *rect, int themeRows ) {
+	itemDef_t	*item = uiPaintingItem;
+	menuDef_t	*menu = item ? (menuDef_t *)item->parent : NULL;
+	vec4_t		back, edge, hover, chosen, shade, grey, light;
 	float		aspect = uiInfo.uiDC.yscale / uiInfo.uiDC.xscale;
 	float		tileH, tileW, gapX, mx, my, barX, barY, footY;
 	int			usedRows, forced;
 	int			count, rows, cols, totalCols, maxScroll, tile, row, col, selected, over;
-	qboolean	down, clicked, custom, raw, wasOnTop;
+	qboolean	down, clicked, custom, onTop;
 	const char	*model;
+	selState_t	*grid = Sel_State( SEL_GRID );
+	int			first = UI_CC_Available() ? 0 : 1;	// the first tile shown: the custom one only with a parts catalogue
+
+	Sel_Colour( back, item ? item->window.backColor : NULL, item && item->window.backColor[3] > 0, 0, 0, 0, 0.25f );
+	Sel_Colour( edge, item ? item->window.borderColor : NULL, item && item->window.borderColor[3] > 0, 0.5f, 0.5f, 0.5f, 0.5f );
+	Sel_Colour( chosen, item ? item->window.outlineColor : NULL, item && item->window.outlineColor[3] > 0, 1, 1, 0, 1 );
+	Sel_Colour( grey, item ? item->window.foreColor : NULL, item && ( item->window.flags & WINDOW_FORECOLORSET ), 1, 1, 1, 1 );
+	Sel_Colour( light, menu ? menu->focusColor : NULL, menu && menu->focusColor[3] > 0, 1, 1, 1, 1 );
+	Vector4Copy( light, hover );
+	hover[3] *= 0.9f;
+	Vector4Copy( back, shade );
+	shade[3] = 0.8f;
 
 	model = UI_CC_CurrentModel();
 	custom = Sel_IsCustom( model );
-	trap_Cvar_Set( "ui_cc_custom", custom ? "1" : "0" );
+	trap_Cvar_Set( "ui_cc_custom", custom && !first ? "1" : "0" );
 
-	count = 1 + UI_CC_HeadCount();
+	count = 1 - first + UI_CC_HeadCount();		// tiles shown
 	gapX = GRID_GAP * aspect;
-	// ui_cc_gridRows 1-5: that many rows whatever fits (fewer rows are larger tiles, and more to scroll)
+	// ui_cc_gridRows 1-5: that many rows whatever fits (fewer rows are larger tiles, and more to scroll);
+	// else the theme's (the item's special 1-5: JK2's look is one row of portraits)
 	forced = (int)trap_Cvar_VariableValue( "ui_cc_gridRows" );
+	if ( forced < 1 || forced > GRID_ROWS_MAX ) {
+		forced = themeRows;
+	}
 	for ( rows = forced >= 1 && forced <= GRID_ROWS_MAX ? forced : GRID_ROWS_MIN; ; rows++ ) {
 		tileH = ( rect->h - GRID_FOOT - ( rows - 1 ) * GRID_GAP ) / rows;
 		tileW = tileH * aspect;
@@ -195,29 +283,28 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 		totalCols = cols;
 	}
 	maxScroll = totalCols - cols;
-	if ( gridScroll > maxScroll ) {
-		gridScroll = maxScroll;
+	if ( grid->scroll > maxScroll ) {
+		grid->scroll = maxScroll;
 	}
-	if ( gridScroll < 0 ) {
-		gridScroll = 0;
+	if ( grid->scroll < 0 ) {
+		grid->scroll = 0;
 	}
-	// a press is the button going down while the grid is in front, and was in front when last drawn.
-	// A click that closes a pop-up over the grid (YES of a question) closes it as it goes down, before
-	// the frame is drawn: the grid is in front again with the button just down, which is not a press
-	// of the grid. The button is followed while a menu covers the grid, and after a time the grid was
-	// not drawn at all (the page just opened) a button already down is not a press either.
-	raw = UI_CC_RawMouseDown();
-	wasOnTop = gridOnTop;
-	if ( uiInfo.uiDC.realTime - gridDrawn > 200 ) {
-		gridMouseWasDown = raw;
+	clicked = Sel_Pressed( grid );
+	onTop = UI_CC_OnTop();
+	if ( onTop ) {				// the grid in front: the wheel's, and what the cvars below tell
+		gridFront = grid;
+		gridItem = item;
+		gridRect = *rect;
+		gridDrawn = uiInfo.uiDC.realTime;
+		gridOnTop = qtrue;
+		gridCols = cols;
+		gridTotalCols = totalCols;
+	} else if ( gridFront == grid ) {
+		gridOnTop = qfalse;
 	}
-	gridRect = *rect;
-	gridDrawn = uiInfo.uiDC.realTime;
-	gridOnTop = UI_CC_OnTop();
-	gridCols = cols;
-	gridTotalCols = totalCols;
-	// for scripts and checks: the layout (rows, columns shown, columns in all, tiles) and where it is scrolled to
-	if ( rows != gridSaid[0] || cols != gridSaid[1] || totalCols != gridSaid[2] || count != gridSaid[3] ) {
+	// for scripts and checks: the layout (rows, columns shown, columns in all, tiles) and where it is
+	// scrolled to, of the grid in front
+	if ( onTop && ( rows != gridSaid[0] || cols != gridSaid[1] || totalCols != gridSaid[2] || count != gridSaid[3] ) ) {
 		gridSaid[0] = rows; gridSaid[1] = cols; gridSaid[2] = totalCols; gridSaid[3] = count;
 		trap_Cvar_Set( "ui_cc_gridInfo", va( "%i %i %i %i", rows, cols, totalCols, count ) );
 	}
@@ -225,8 +312,6 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 	mx = UI_CC_CursorX() - rect->x;
 	my = UI_CC_CursorY() - rect->y;
 	down = UI_CC_MouseDown();
-	clicked = (qboolean)( gridOnTop && wasOnTop && raw && !gridMouseWasDown );
-	gridMouseWasDown = raw;
 
 	// under the last row that has a tile: the slider (the settings pages' own bar and knob, while
 	// there are columns out of sight) and the name
@@ -237,28 +322,28 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 	if ( maxScroll > 0 ) {
 		if ( clicked && UI_CC_CursorX() >= barX - 6 && UI_CC_CursorX() <= barX + SLIDER_WIDTH + 6
 			&& UI_CC_CursorY() >= barY - 2 && UI_CC_CursorY() <= barY + SLIDER_HEIGHT + 2 ) {
-			gridDragging = qtrue;
+			grid->dragging = qtrue;
 		}
-		if ( gridDragging ) {
+		if ( grid->dragging ) {
 			if ( !down ) {
-				gridDragging = qfalse;
+				grid->dragging = qfalse;
 			} else {
 				float at = ( UI_CC_CursorX() - barX ) / SLIDER_WIDTH;
 
 				at = at < 0 ? 0 : at > 1 ? 1 : at;
-				gridScroll = (int)( at * maxScroll + 0.5f );
+				grid->scroll = (int)( at * maxScroll + 0.5f );
 			}
 		}
 		UI_DrawHandlePic( barX, barY, SLIDER_WIDTH, SLIDER_HEIGHT, uiInfo.uiDC.Assets.sliderBar );
-		UI_DrawHandlePic( barX + SLIDER_WIDTH * gridScroll / (float)maxScroll - SLIDER_THUMB_WIDTH * 0.5f, barY - 2,
+		UI_DrawHandlePic( barX + SLIDER_WIDTH * grid->scroll / (float)maxScroll - SLIDER_THUMB_WIDTH * 0.5f, barY - 2,
 			SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT, uiInfo.uiDC.Assets.sliderThumb );
 	} else {
-		gridDragging = qfalse;
+		grid->dragging = qfalse;
 	}
 
-	if ( gridScroll != gridSaid[4] ) {
-		gridSaid[4] = gridScroll;
-		trap_Cvar_Set( "ui_cc_gridScroll", va( "%i", gridScroll ) );
+	if ( onTop && grid->scroll != gridSaid[4] ) {
+		gridSaid[4] = grid->scroll;
+		trap_Cvar_Set( "ui_cc_gridScroll", va( "%i", grid->scroll ) );
 	}
 	selected = custom ? 0 : UI_CC_SelectedHead() + 1;
 	over = -1;
@@ -269,11 +354,12 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 			qhandle_t	icon;
 			qboolean	inside;
 
-			tile = row * totalCols + col + gridScroll;
+			tile = row * totalCols + col + grid->scroll;
 			if ( tile >= count ) {
 				continue;
 			}
-			inside = (qboolean)( !gridDragging && mx >= x - rect->x && mx < x - rect->x + tileW
+			tile += first;
+			inside = (qboolean)( !grid->dragging && mx >= x - rect->x && mx < x - rect->x + tileW
 				&& my >= y - rect->y && my < y - rect->y + tileH );
 			if ( inside ) {
 				over = tile;
@@ -311,7 +397,7 @@ void UI_CC_DrawHeadGrid( rectDef_t *rect ) {
 	}
 	// the name of the tile under the cursor, else of the chosen one
 	tile = over >= 0 ? over : selected;
-	if ( tile >= 0 && tile < count ) {
+	if ( tile >= first && tile - first < count ) {
 		UI_CC_Text( rect->x, footY + 2, 0.5f, over >= 0 ? light : grey, Sel_TileLabel( tile ), 2 );
 	}
 }
@@ -322,29 +408,35 @@ The mouse wheel over the grid moves it a column. Returns qtrue when the grid too
 qboolean UI_CC_SelectKeyEvent( int key, qboolean down ) {
 	float x = UI_CC_RawCursorX() - gridRect.x, y = UI_CC_RawCursorY() - gridRect.y;
 
-	if ( ( key != A_MWHEELUP && key != A_MWHEELDOWN ) || !gridOnTop || uiInfo.uiDC.realTime - gridDrawn > 200
+	if ( ( key != A_MWHEELUP && key != A_MWHEELDOWN ) || !gridFront || !gridOnTop || uiInfo.uiDC.realTime - gridDrawn > 200
 		|| x < 0 || y < 0 || x >= gridRect.w || y >= gridRect.h ) {
 		return qfalse;
 	}
 	if ( down ) {
-		gridScroll += key == A_MWHEELUP ? -1 : 1;
-		if ( gridScroll > gridTotalCols - gridCols ) {
-			gridScroll = gridTotalCols - gridCols;
+		gridFront->scroll += key == A_MWHEELUP ? -1 : 1;
+		if ( gridFront->scroll > gridTotalCols - gridCols ) {
+			gridFront->scroll = gridTotalCols - gridCols;
 		}
-		if ( gridScroll < 0 ) {
-			gridScroll = 0;
+		if ( gridFront->scroll < 0 ) {
+			gridFront->scroll = 0;
 		}
 	}
 	return qtrue;
 }
 
 /*
-A three-quarter ring (the menu package's picture), round on screen,
-in the middle of the rectangle: what a character model stands in front of instead of a box.
+A ring (the owner draw's item's picture: background, with style empty, so the menu does not stretch it
+over the item), round on screen, in the middle of the rectangle: what a character model stands in front
+of instead of a box. Nothing where the item has no picture.
 */
 void UI_CC_DrawRing( rectDef_t *rect ) {
-	float	aspect = uiInfo.uiDC.yscale / uiInfo.uiDC.xscale;
-	float	high = rect->h, wide;
+	float		aspect = uiInfo.uiDC.yscale / uiInfo.uiDC.xscale;
+	float		high = rect->h, wide;
+	qhandle_t	ring = uiPaintingItem && uiPaintingItem->window.style == WINDOW_STYLE_EMPTY ? uiPaintingItem->window.background : 0;
+
+	if ( !ring ) {
+		return;
+	}
 
 	if ( high * aspect > rect->w ) {
 		high = rect->w / aspect;
@@ -352,8 +444,7 @@ void UI_CC_DrawRing( rectDef_t *rect ) {
 	high /= RING_SHARE;				// the picture is larger than the ring in it
 	wide = high * aspect;
 	trap_R_SetColor( NULL );
-	UI_DrawHandlePic( rect->x + ( rect->w - wide ) * 0.5f, rect->y + ( rect->h - high ) * 0.5f, wide, high,
-		trap_R_RegisterShaderNoMip( RING_SHADER ) );
+	UI_DrawHandlePic( rect->x + ( rect->w - wide ) * 0.5f, rect->y + ( rect->h - high ) * 0.5f, wide, high, ring );
 }
 
 void UI_CC_FreeSelected( void ) {
@@ -454,24 +545,17 @@ void UI_CC_DrawSelected( rectDef_t *rect ) {
 	vec3_t		angles;
 	float		mx = UI_CC_CursorX() - rect->x, my = UI_CC_CursorY() - rect->y;
 	qboolean	down = UI_CC_MouseDown();
-	qboolean	raw = UI_CC_RawMouseDown();	// a press, as the grid's: the button going down while in front,
-	qboolean	onTop = UI_CC_OnTop();			// and in front when last drawn
+	selState_t	*sel = Sel_State( SEL_STANDING );
 	const char	*model = UI_CC_CurrentModel();
 
-	trap_Cvar_Set( "ui_cc_custom", Sel_IsCustom( model ) ? "1" : "0" );
-	if ( uiInfo.uiDC.realTime - selDrawn > 200 ) {
-		selMouseWasDown = raw;
-	}
-	selDrawn = uiInfo.uiDC.realTime;
-	if ( down && selWasOnTop && !selMouseWasDown && mx >= 0 && my >= 0 && mx < rect->w && my < rect->h ) {
-		selDragging = qtrue;
+	trap_Cvar_Set( "ui_cc_custom", Sel_IsCustom( model ) && UI_CC_Available() ? "1" : "0" );
+	if ( Sel_Pressed( sel ) && mx >= 0 && my >= 0 && mx < rect->w && my < rect->h ) {	// as the grid's
+		sel->dragging = qtrue;
 		selDragX = UI_CC_CursorX();
 	}
-	selMouseWasDown = raw;
-	selWasOnTop = onTop;
-	if ( selDragging ) {
+	if ( sel->dragging ) {
 		if ( !down ) {
-			selDragging = qfalse;
+			sel->dragging = qfalse;
 		} else {
 			selYaw = AngleNormalize360( selYaw + ( UI_CC_CursorX() - selDragX ) * 1.5f );
 			selDragX = UI_CC_CursorX();

@@ -1,0 +1,22 @@
+// bugreport_popup.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  jk2bonsai's bug reports: the player writes what went wrong and sends it to jk2bonsai's issue
+//  tracker (src/client/cl_report.cpp). Opened from Setup, JK2BONSAI, Report a Bug, or with the
+//  console command bugreport (the UI command bonsaiBugPopup). Its look is the download pop-up's.
+
+screen bonsai_bugreport {
+	role panel
+	context both
+	onOpen { exec "bonsai_bugreport open" setFocus bugText }
+	onEsc { close bonsai_bugreport }
+	text screenTitle { role title label "Report a Bug" }
+	text ask { label "What went wrong, and what were you doing?" }
+	edit bugText { label "" cvar "ui_bugReport" maxChars 250 maxPaintChars 46 }
+	choice bugLog { label "Include the end of the console:" cvar "ui_bugReportLog" cvarFloatList { "Yes" 1 "No" 0 } }
+	text public1 { label "Reports are public at github.com/Tybonsai/jk2bonsai/issues." }
+	text public2 { label "Your name, folders and addresses are taken out." }
+	text status { cvar "cl_reportStatus" }
+	button bugSendText { label "Send" do { exec "bonsai_bugreport send" } }
+	button bugCloseText { label "Close" do { close bonsai_bugreport } }
+}

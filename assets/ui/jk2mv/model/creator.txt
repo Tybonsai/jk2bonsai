@@ -1,0 +1,240 @@
+// The character creator (cc_creator): a part-and-palette customiser. What a player builds a character
+// from is the parts catalogue a package installs (ui/ccparts.txt, ui/ccpalette.txt, ui/ccrules.txt,
+// ui/ccspecies.txt; ui_charcreator.c): without one nothing opens this screen (ui_cc_available is 0, and
+// the character grid has no custom tile). Tabs: APPEARANCE (the body and its details), OUTFIT (what is
+// worn), COLOURS (a piece's colour channels and the palette), MAKEUP and PHYSICS (a piece's cloth and
+// hair settings, tried on the preview playing an animation); the live preview to drag round, the
+// portrait, RANDOM, APPLY and BACK. ui_charcreator.c places the rows (CC_Layout) and shows the tabs
+// by these ids. Its look: ui/themes/default/creator.style (JK2's), and a theme's.
+
+screen cc_creator {
+	role panel
+	context both
+	onOpen { show cc_tab_a ; show cc_tabon_a ; hide cc_tab_o ; hide cc_tabon_o ; hide cc_tab_c ; hide cc_tabon_c ; hide cc_tab_m ; hide cc_tabon_m ; hide cc_tab_p ; hide cc_tabon_p ; show cc_random ; uiScript charCreator phys 0 ; uiScript charCreator open }
+	onClose { uiScript charCreator close }
+	onEsc { close cc_creator }
+	image cc_backdrop {  }
+	text cc_crumb { label "SETTINGS / PLAYER" }
+	text cc_title { label "CUSTOM CHARACTER" }
+	text cc_sub { label "Parts and colours of the installed parts catalogue" }
+	image cc_taboff_a {  }
+	button cc_tabbtn_a { label "APPEARANCE" do { show cc_tab_a ; show cc_tabon_a ; hide cc_tab_o ; hide cc_tabon_o ; hide cc_tab_c ; hide cc_tabon_c ; hide cc_tab_m ; hide cc_tabon_m ; hide cc_tab_p ; hide cc_tabon_p ; show cc_random ; uiScript charCreator phys 0 ; } }
+	image cc_tabplate_a { group cc_tabon_a }
+	text cc_tabname_a { label "APPEARANCE" group cc_tabon_a }
+	image cc_taboff_o {  }
+	button cc_tabbtn_o { label "OUTFIT" do { hide cc_tab_a ; hide cc_tabon_a ; show cc_tab_o ; show cc_tabon_o ; hide cc_tab_c ; hide cc_tabon_c ; hide cc_tab_m ; hide cc_tabon_m ; hide cc_tab_p ; hide cc_tabon_p ; show cc_random ; uiScript charCreator phys 0 ; } }
+	image cc_tabplate_o { group cc_tabon_o visible 0 }
+	text cc_tabname_o { label "OUTFIT" group cc_tabon_o visible 0 }
+	image cc_taboff_c {  }
+	button cc_tabbtn_c { label "COLOURS" do { hide cc_tab_a ; hide cc_tabon_a ; hide cc_tab_o ; hide cc_tabon_o ; show cc_tab_c ; show cc_tabon_c ; hide cc_tab_m ; hide cc_tabon_m ; hide cc_tab_p ; hide cc_tabon_p ; show cc_random ; uiScript charCreator phys 0 ; } }
+	image cc_tabplate_c { group cc_tabon_c visible 0 }
+	text cc_tabname_c { label "COLOURS" group cc_tabon_c visible 0 }
+	image cc_taboff_m {  }
+	button cc_tabbtn_m { label "MAKEUP" do { hide cc_tab_a ; hide cc_tabon_a ; hide cc_tab_o ; hide cc_tabon_o ; hide cc_tab_c ; hide cc_tabon_c ; show cc_tab_m ; show cc_tabon_m ; hide cc_tab_p ; hide cc_tabon_p ; show cc_random ; uiScript charCreator phys 0 ; } }
+	image cc_tabplate_m { group cc_tabon_m visible 0 }
+	text cc_tabname_m { label "MAKEUP" group cc_tabon_m visible 0 }
+	image cc_taboff_p {  }
+	button cc_tabbtn_p { label "PHYSICS" do { hide cc_tab_a ; hide cc_tabon_a ; hide cc_tab_o ; hide cc_tabon_o ; hide cc_tab_c ; hide cc_tabon_c ; hide cc_tab_m ; hide cc_tabon_m ; show cc_tab_p ; show cc_tabon_p ; hide cc_random ; uiScript charCreator phys 1 ; } }
+	image cc_tabplate_p { group cc_tabon_p visible 0 }
+	text cc_tabname_p { label "PHYSICS" group cc_tabon_p visible 0 }
+	image cc_tabline {  }
+	text cc_label_species { label "SPECIES" group cc_tab_a cvarTest "ui_cc_show_species" showCvar { "1" } }
+	button cc_prev_species { label "<" group cc_tab_a cvarTest "ui_cc_show_species" showCvar { "1" } do { uiScript charCreator prev species ; } }
+	text cc_value_species { group cc_tab_a cvar "ui_cc_species" cvarTest "ui_cc_show_species" showCvar { "1" } }
+	button cc_next_species { label ">" group cc_tab_a cvarTest "ui_cc_show_species" showCvar { "1" } do { uiScript charCreator next species ; } }
+	text cc_label_gender { label "GENDER  (body, face, voice)" group cc_tab_a cvarTest "ui_cc_show_gender" showCvar { "1" } }
+	button cc_prev_gender { label "<" group cc_tab_a cvarTest "ui_cc_show_gender" showCvar { "1" } do { uiScript charCreator prev gender ; } }
+	text cc_value_gender { group cc_tab_a cvar "ui_cc_gender" cvarTest "ui_cc_show_gender" showCvar { "1" } }
+	button cc_next_gender { label ">" group cc_tab_a cvarTest "ui_cc_show_gender" showCvar { "1" } do { uiScript charCreator next gender ; } }
+	text cc_label_head { label "HEAD" group cc_tab_a cvarTest "ui_cc_show_head" showCvar { "1" } }
+	button cc_prev_head { label "<" group cc_tab_a cvarTest "ui_cc_show_head" showCvar { "1" } do { uiScript charCreator prev head ; } }
+	text cc_value_head { group cc_tab_a cvar "ui_cc_head" cvarTest "ui_cc_show_head" showCvar { "1" } }
+	button cc_next_head { label ">" group cc_tab_a cvarTest "ui_cc_show_head" showCvar { "1" } do { uiScript charCreator next head ; } }
+	text cc_label_hair { label "HAIR" group cc_tab_a cvarTest "ui_cc_show_hair" showCvar { "1" } }
+	button cc_prev_hair { label "<" group cc_tab_a cvarTest "ui_cc_show_hair" showCvar { "1" } do { uiScript charCreator prev hair ; } }
+	text cc_value_hair { group cc_tab_a cvar "ui_cc_hair" cvarTest "ui_cc_show_hair" showCvar { "1" } }
+	button cc_next_hair { label ">" group cc_tab_a cvarTest "ui_cc_show_hair" showCvar { "1" } do { uiScript charCreator next hair ; } }
+	text cc_label_brow { label "EYEBROWS" group cc_tab_a cvarTest "ui_cc_show_brow" showCvar { "1" } }
+	button cc_prev_brow { label "<" group cc_tab_a cvarTest "ui_cc_show_brow" showCvar { "1" } do { uiScript charCreator prev brow ; } }
+	text cc_value_brow { group cc_tab_a cvar "ui_cc_brow" cvarTest "ui_cc_show_brow" showCvar { "1" } }
+	button cc_next_brow { label ">" group cc_tab_a cvarTest "ui_cc_show_brow" showCvar { "1" } do { uiScript charCreator next brow ; } }
+	text cc_label_beard { label "FACIAL HAIR" group cc_tab_a cvarTest "ui_cc_show_beard" showCvar { "1" } }
+	button cc_prev_beard { label "<" group cc_tab_a cvarTest "ui_cc_show_beard" showCvar { "1" } do { uiScript charCreator prev beard ; } }
+	text cc_value_beard { group cc_tab_a cvar "ui_cc_beard" cvarTest "ui_cc_show_beard" showCvar { "1" } }
+	button cc_next_beard { label ">" group cc_tab_a cvarTest "ui_cc_show_beard" showCvar { "1" } do { uiScript charCreator next beard ; } }
+	text cc_label_feat { group cc_tab_a cvar "ui_cc_feattitle" cvarTest "ui_cc_show_feat" showCvar { "1" } }
+	button cc_prev_feat { label "<" group cc_tab_a cvarTest "ui_cc_show_feat" showCvar { "1" } do { uiScript charCreator prev feat ; } }
+	text cc_value_feat { group cc_tab_a cvar "ui_cc_feat" cvarTest "ui_cc_show_feat" showCvar { "1" } }
+	button cc_next_feat { label ">" group cc_tab_a cvarTest "ui_cc_show_feat" showCvar { "1" } do { uiScript charCreator next feat ; } }
+	text cc_label_hcolour { label "HAIR COLOUR  (hair, eyebrows, facial hair)" group cc_tab_a cvarTest "ui_cc_show_hcolour" showCvar { "1" } }
+	button cc_prev_hcolour { label "<" group cc_tab_a cvarTest "ui_cc_show_hcolour" showCvar { "1" } do { uiScript charCreator prev hcolour ; } }
+	text cc_value_hcolour { group cc_tab_a cvar "ui_cc_hcolour" cvarTest "ui_cc_show_hcolour" showCvar { "1" } }
+	button cc_next_hcolour { label ">" group cc_tab_a cvarTest "ui_cc_show_hcolour" showCvar { "1" } do { uiScript charCreator next hcolour ; } }
+	image cc_hcolour_swatch { group cc_tab_a ownerdraw 296 cvarTest "ui_cc_show_hcolour" showCvar { "1" } }
+	text cc_label_skintone { label "SKIN TONE" group cc_tab_a cvarTest "ui_cc_show_skintone" showCvar { "1" } }
+	button cc_prev_skintone { label "<" group cc_tab_a cvarTest "ui_cc_show_skintone" showCvar { "1" } do { uiScript charCreator prev skintone ; } }
+	text cc_value_skintone { group cc_tab_a cvar "ui_cc_skintone" cvarTest "ui_cc_show_skintone" showCvar { "1" } }
+	button cc_next_skintone { label ">" group cc_tab_a cvarTest "ui_cc_show_skintone" showCvar { "1" } do { uiScript charCreator next skintone ; } }
+	image cc_skintone_swatch { group cc_tab_a ownerdraw 297 cvarTest "ui_cc_show_skintone" showCvar { "1" } }
+	text cc_label_eyes { label "EYE COLOUR" group cc_tab_a cvarTest "ui_cc_show_eyes" showCvar { "1" } }
+	button cc_prev_eyes { label "<" group cc_tab_a cvarTest "ui_cc_show_eyes" showCvar { "1" } do { uiScript charCreator prev eyes ; } }
+	text cc_value_eyes { group cc_tab_a cvar "ui_cc_eyes" cvarTest "ui_cc_show_eyes" showCvar { "1" } }
+	button cc_next_eyes { label ">" group cc_tab_a cvarTest "ui_cc_show_eyes" showCvar { "1" } do { uiScript charCreator next eyes ; } }
+	image cc_eyes_swatch { group cc_tab_a ownerdraw 298 cvarTest "ui_cc_show_eyes" showCvar { "1" } }
+	text cc_label_horncolour { label "HORN COLOUR" group cc_tab_a cvarTest "ui_cc_show_horncolour" showCvar { "1" } }
+	button cc_prev_horncolour { label "<" group cc_tab_a cvarTest "ui_cc_show_horncolour" showCvar { "1" } do { uiScript charCreator prev horncolour ; } }
+	text cc_value_horncolour { group cc_tab_a cvar "ui_cc_horncolour" cvarTest "ui_cc_show_horncolour" showCvar { "1" } }
+	button cc_next_horncolour { label ">" group cc_tab_a cvarTest "ui_cc_show_horncolour" showCvar { "1" } do { uiScript charCreator next horncolour ; } }
+	image cc_horncolour_swatch { group cc_tab_a ownerdraw 299 cvarTest "ui_cc_show_horncolour" showCvar { "1" } }
+	text cc_label_mark0 { group cc_tab_a cvar "ui_cc_mark0title" cvarTest "ui_cc_show_mark0" showCvar { "1" } }
+	button cc_prev_mark0 { label "<" group cc_tab_a cvarTest "ui_cc_show_mark0" showCvar { "1" } do { uiScript charCreator prev mark0 ; } }
+	text cc_value_mark0 { group cc_tab_a cvar "ui_cc_mark0" cvarTest "ui_cc_show_mark0" showCvar { "1" } }
+	button cc_next_mark0 { label ">" group cc_tab_a cvarTest "ui_cc_show_mark0" showCvar { "1" } do { uiScript charCreator next mark0 ; } }
+	text cc_label_markcolour0 { label "COLOUR" group cc_tab_a cvarTest "ui_cc_show_markcolour0" showCvar { "1" } }
+	button cc_prev_markcolour0 { label "<" group cc_tab_a cvarTest "ui_cc_show_markcolour0" showCvar { "1" } do { uiScript charCreator prev markcolour0 ; } }
+	text cc_value_markcolour0 { group cc_tab_a cvar "ui_cc_markcolour0" cvarTest "ui_cc_show_markcolour0" showCvar { "1" } }
+	button cc_next_markcolour0 { label ">" group cc_tab_a cvarTest "ui_cc_show_markcolour0" showCvar { "1" } do { uiScript charCreator next markcolour0 ; } }
+	image cc_markcolour0_swatch { group cc_tab_a ownerdraw 300 cvarTest "ui_cc_show_markcolour0" showCvar { "1" } }
+	text cc_label_mark1 { group cc_tab_a cvar "ui_cc_mark1title" cvarTest "ui_cc_show_mark1" showCvar { "1" } }
+	button cc_prev_mark1 { label "<" group cc_tab_a cvarTest "ui_cc_show_mark1" showCvar { "1" } do { uiScript charCreator prev mark1 ; } }
+	text cc_value_mark1 { group cc_tab_a cvar "ui_cc_mark1" cvarTest "ui_cc_show_mark1" showCvar { "1" } }
+	button cc_next_mark1 { label ">" group cc_tab_a cvarTest "ui_cc_show_mark1" showCvar { "1" } do { uiScript charCreator next mark1 ; } }
+	text cc_label_markcolour1 { label "COLOUR" group cc_tab_a cvarTest "ui_cc_show_markcolour1" showCvar { "1" } }
+	button cc_prev_markcolour1 { label "<" group cc_tab_a cvarTest "ui_cc_show_markcolour1" showCvar { "1" } do { uiScript charCreator prev markcolour1 ; } }
+	text cc_value_markcolour1 { group cc_tab_a cvar "ui_cc_markcolour1" cvarTest "ui_cc_show_markcolour1" showCvar { "1" } }
+	button cc_next_markcolour1 { label ">" group cc_tab_a cvarTest "ui_cc_show_markcolour1" showCvar { "1" } do { uiScript charCreator next markcolour1 ; } }
+	image cc_markcolour1_swatch { group cc_tab_a ownerdraw 301 cvarTest "ui_cc_show_markcolour1" showCvar { "1" } }
+	text cc_none_m { label "NO MAKEUP ON THIS HEAD" group cc_tab_m cvarTest "ui_cc_show_nomakeup" showCvar { "1" } visible 0 }
+	text cc_label_cos0 { label "EYELINER" group cc_tab_m cvarTest "ui_cc_show_cos0" showCvar { "1" } visible 0 }
+	button cc_prev_cos0 { label "<" group cc_tab_m cvarTest "ui_cc_show_cos0" showCvar { "1" } visible 0 do { uiScript charCreator prev cos0 ; } }
+	text cc_value_cos0 { group cc_tab_m cvar "ui_cc_cos0" cvarTest "ui_cc_show_cos0" showCvar { "1" } visible 0 }
+	button cc_next_cos0 { label ">" group cc_tab_m cvarTest "ui_cc_show_cos0" showCvar { "1" } visible 0 do { uiScript charCreator next cos0 ; } }
+	text cc_label_coscolour0 { label "EYELINER COLOUR" group cc_tab_m cvarTest "ui_cc_show_coscolour0" showCvar { "1" } visible 0 }
+	button cc_prev_coscolour0 { label "<" group cc_tab_m cvarTest "ui_cc_show_coscolour0" showCvar { "1" } visible 0 do { uiScript charCreator prev coscolour0 ; } }
+	text cc_value_coscolour0 { group cc_tab_m cvar "ui_cc_coscolour0" cvarTest "ui_cc_show_coscolour0" showCvar { "1" } visible 0 }
+	button cc_next_coscolour0 { label ">" group cc_tab_m cvarTest "ui_cc_show_coscolour0" showCvar { "1" } visible 0 do { uiScript charCreator next coscolour0 ; } }
+	text cc_label_cos1 { label "EYESHADOW" group cc_tab_m cvarTest "ui_cc_show_cos1" showCvar { "1" } visible 0 }
+	button cc_prev_cos1 { label "<" group cc_tab_m cvarTest "ui_cc_show_cos1" showCvar { "1" } visible 0 do { uiScript charCreator prev cos1 ; } }
+	text cc_value_cos1 { group cc_tab_m cvar "ui_cc_cos1" cvarTest "ui_cc_show_cos1" showCvar { "1" } visible 0 }
+	button cc_next_cos1 { label ">" group cc_tab_m cvarTest "ui_cc_show_cos1" showCvar { "1" } visible 0 do { uiScript charCreator next cos1 ; } }
+	text cc_label_coscolour1 { label "EYESHADOW COLOUR" group cc_tab_m cvarTest "ui_cc_show_coscolour1" showCvar { "1" } visible 0 }
+	button cc_prev_coscolour1 { label "<" group cc_tab_m cvarTest "ui_cc_show_coscolour1" showCvar { "1" } visible 0 do { uiScript charCreator prev coscolour1 ; } }
+	text cc_value_coscolour1 { group cc_tab_m cvar "ui_cc_coscolour1" cvarTest "ui_cc_show_coscolour1" showCvar { "1" } visible 0 }
+	button cc_next_coscolour1 { label ">" group cc_tab_m cvarTest "ui_cc_show_coscolour1" showCvar { "1" } visible 0 do { uiScript charCreator next coscolour1 ; } }
+	text cc_label_cos2 { label "LIPSTICK" group cc_tab_m cvarTest "ui_cc_show_cos2" showCvar { "1" } visible 0 }
+	button cc_prev_cos2 { label "<" group cc_tab_m cvarTest "ui_cc_show_cos2" showCvar { "1" } visible 0 do { uiScript charCreator prev cos2 ; } }
+	text cc_value_cos2 { group cc_tab_m cvar "ui_cc_cos2" cvarTest "ui_cc_show_cos2" showCvar { "1" } visible 0 }
+	button cc_next_cos2 { label ">" group cc_tab_m cvarTest "ui_cc_show_cos2" showCvar { "1" } visible 0 do { uiScript charCreator next cos2 ; } }
+	text cc_label_coscolour2 { label "LIPSTICK COLOUR" group cc_tab_m cvarTest "ui_cc_show_coscolour2" showCvar { "1" } visible 0 }
+	button cc_prev_coscolour2 { label "<" group cc_tab_m cvarTest "ui_cc_show_coscolour2" showCvar { "1" } visible 0 do { uiScript charCreator prev coscolour2 ; } }
+	text cc_value_coscolour2 { group cc_tab_m cvar "ui_cc_coscolour2" cvarTest "ui_cc_show_coscolour2" showCvar { "1" } visible 0 }
+	button cc_next_coscolour2 { label ">" group cc_tab_m cvarTest "ui_cc_show_coscolour2" showCvar { "1" } visible 0 do { uiScript charCreator next coscolour2 ; } }
+	text cc_label_cos3 { label "FRECKLES" group cc_tab_m cvarTest "ui_cc_show_cos3" showCvar { "1" } visible 0 }
+	button cc_prev_cos3 { label "<" group cc_tab_m cvarTest "ui_cc_show_cos3" showCvar { "1" } visible 0 do { uiScript charCreator prev cos3 ; } }
+	text cc_value_cos3 { group cc_tab_m cvar "ui_cc_cos3" cvarTest "ui_cc_show_cos3" showCvar { "1" } visible 0 }
+	button cc_next_cos3 { label ">" group cc_tab_m cvarTest "ui_cc_show_cos3" showCvar { "1" } visible 0 do { uiScript charCreator next cos3 ; } }
+	text cc_label_cos4 { label "SCAR" group cc_tab_m cvarTest "ui_cc_show_cos4" showCvar { "1" } visible 0 }
+	button cc_prev_cos4 { label "<" group cc_tab_m cvarTest "ui_cc_show_cos4" showCvar { "1" } visible 0 do { uiScript charCreator prev cos4 ; } }
+	text cc_value_cos4 { group cc_tab_m cvar "ui_cc_cos4" cvarTest "ui_cc_show_cos4" showCvar { "1" } visible 0 }
+	button cc_next_cos4 { label ">" group cc_tab_m cvarTest "ui_cc_show_cos4" showCvar { "1" } visible 0 do { uiScript charCreator next cos4 ; } }
+	text cc_label_cos5 { label "VITILIGO" group cc_tab_m cvarTest "ui_cc_show_cos5" showCvar { "1" } visible 0 }
+	button cc_prev_cos5 { label "<" group cc_tab_m cvarTest "ui_cc_show_cos5" showCvar { "1" } visible 0 do { uiScript charCreator prev cos5 ; } }
+	text cc_value_cos5 { group cc_tab_m cvar "ui_cc_cos5" cvarTest "ui_cc_show_cos5" showCvar { "1" } visible 0 }
+	button cc_next_cos5 { label ">" group cc_tab_m cvarTest "ui_cc_show_cos5" showCvar { "1" } visible 0 do { uiScript charCreator next cos5 ; } }
+	text cc_label_helm { label "HELMET  (covers the hair)" group cc_tab_o visible 0 }
+	button cc_prev_helm { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev helm ; } }
+	text cc_value_helm { group cc_tab_o cvar "ui_cc_helm" visible 0 }
+	button cc_next_helm { label ">" group cc_tab_o visible 0 do { uiScript charCreator next helm ; } }
+	image cc_thumb_helm { group cc_tab_o ownerdraw 306 visible 0 }
+	text cc_label_wear { label "HEADWEAR  (worn with the hair)" group cc_tab_o visible 0 }
+	button cc_prev_wear { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev wear ; } }
+	text cc_value_wear { group cc_tab_o cvar "ui_cc_wear" visible 0 }
+	button cc_next_wear { label ">" group cc_tab_o visible 0 do { uiScript charCreator next wear ; } }
+	image cc_thumb_wear { group cc_tab_o ownerdraw 307 visible 0 }
+	text cc_label_tors { label "TORSO" group cc_tab_o visible 0 }
+	button cc_prev_tors { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev tors ; } }
+	text cc_value_tors { group cc_tab_o cvar "ui_cc_tors" visible 0 }
+	button cc_next_tors { label ">" group cc_tab_o visible 0 do { uiScript charCreator next tors ; } }
+	image cc_thumb_tors { group cc_tab_o ownerdraw 308 visible 0 }
+	text cc_label_arms { label "ARMS" group cc_tab_o visible 0 }
+	button cc_prev_arms { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev arms ; } }
+	text cc_value_arms { group cc_tab_o cvar "ui_cc_arms" visible 0 }
+	button cc_next_arms { label ">" group cc_tab_o visible 0 do { uiScript charCreator next arms ; } }
+	image cc_thumb_arms { group cc_tab_o ownerdraw 309 visible 0 }
+	text cc_label_legs { label "LEGS" group cc_tab_o visible 0 }
+	button cc_prev_legs { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev legs ; } }
+	text cc_value_legs { group cc_tab_o cvar "ui_cc_legs" visible 0 }
+	button cc_next_legs { label ">" group cc_tab_o visible 0 do { uiScript charCreator next legs ; } }
+	image cc_thumb_legs { group cc_tab_o ownerdraw 310 visible 0 }
+	text cc_label_boot { label "BOOTS" group cc_tab_o visible 0 }
+	button cc_prev_boot { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev boot ; } }
+	text cc_value_boot { group cc_tab_o cvar "ui_cc_boot" visible 0 }
+	button cc_next_boot { label ">" group cc_tab_o visible 0 do { uiScript charCreator next boot ; } }
+	image cc_thumb_boot { group cc_tab_o ownerdraw 311 visible 0 }
+	text cc_label_pack { label "PACK" group cc_tab_o visible 0 }
+	button cc_prev_pack { label "<" group cc_tab_o visible 0 do { uiScript charCreator prev pack ; } }
+	text cc_value_pack { group cc_tab_o cvar "ui_cc_pack" visible 0 }
+	button cc_next_pack { label ">" group cc_tab_o visible 0 do { uiScript charCreator next pack ; } }
+	image cc_thumb_pack { group cc_tab_o ownerdraw 312 visible 0 }
+	button cc_prev_target { label "<" group cc_tab_c visible 0 do { uiScript charCreator target prev ; } }
+	text cc_value_target { group cc_tab_c cvar "ui_cc_ctarget" visible 0 }
+	button cc_next_target { label ">" group cc_tab_c visible 0 do { uiScript charCreator target next ; } }
+	text cc_value_channel_0 { group cc_tab_c cvar "ui_cc_ch0" visible 0 }
+	button cc_channel_0 { label "" group cc_tab_c visible 0 do { uiScript charCreator channel 0 ; } }
+	image cc_channel_swatch_0 { group cc_tab_c ownerdraw 292 visible 0 }
+	text cc_value_channel_1 { group cc_tab_c cvar "ui_cc_ch1" visible 0 }
+	button cc_channel_1 { label "" group cc_tab_c visible 0 do { uiScript charCreator channel 1 ; } }
+	image cc_channel_swatch_1 { group cc_tab_c ownerdraw 293 visible 0 }
+	text cc_value_channel_2 { group cc_tab_c cvar "ui_cc_ch2" visible 0 }
+	button cc_channel_2 { label "" group cc_tab_c visible 0 do { uiScript charCreator channel 2 ; } }
+	image cc_channel_swatch_2 { group cc_tab_c ownerdraw 294 visible 0 }
+	text cc_value_channel_3 { group cc_tab_c cvar "ui_cc_ch3" visible 0 }
+	button cc_channel_3 { label "" group cc_tab_c visible 0 do { uiScript charCreator channel 3 ; } }
+	image cc_channel_swatch_3 { group cc_tab_c ownerdraw 295 visible 0 }
+	text cc_label_palette { label "PALETTE  (click a colour)" group cc_tab_c visible 0 }
+	image cc_palette { group cc_tab_c ownerdraw 291 visible 0 }
+	button cc_prev_family { label "<" group cc_tab_c visible 0 do { uiScript charCreator family prev ; } }
+	text cc_value_family { group cc_tab_c cvar "ui_cc_family" visible 0 }
+	button cc_next_family { label ">" group cc_tab_c visible 0 do { uiScript charCreator family next ; } }
+	button cc_default { label "DEFAULT" group cc_tab_c visible 0 do { uiScript charCreator colour default ; } }
+	text cc_label_physpiece { label "PIECE  (or click it on the character)" group cc_tab_p visible 0 }
+	button cc_prev_physpiece { label "<" group cc_tab_p visible 0 do { uiScript charCreator physpiece prev ; } }
+	text cc_value_physpiece { group cc_tab_p cvar "ui_cc_physpiece" visible 0 }
+	button cc_next_physpiece { label ">" group cc_tab_p visible 0 do { uiScript charCreator physpiece next ; } }
+	text cc_label_anim { label "ANIMATION" group cc_tab_p visible 0 }
+	button cc_prev_anim { label "<" group cc_tab_p visible 0 do { uiScript charCreator anim prev ; } }
+	text cc_value_anim { group cc_tab_p cvar "ui_cc_anim" visible 0 }
+	button cc_next_anim { label ">" group cc_tab_p visible 0 do { uiScript charCreator anim next ; } }
+	button cc_play_anim { label "PLAY" group cc_tab_p visible 0 do { uiScript charCreator anim play ; } }
+	choice cc_phys_loop { label "Loop the Animation:" group cc_tab_p cvar "ui_cc_animloop" cvarFloatList { @MENUS0_OFF 0 @MENUS0_ON 1 } visible 0 }
+	image cc_phys_line { group cc_tab_p visible 0 }
+	text cc_none_p { label "THIS PIECE HAS NO CLOTH OR HAIR PHYSICS" group cc_tab_p cvarTest "ui_cc_show_nophys" showCvar { "1" } visible 0 }
+	slider cc_phys_stiffness { label "Pull to Shape:" group cc_tab_p cvarFloat "r_cloth_stiffness" 0 0 0.3 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_damping { label "Damping:" group cc_tab_p cvarFloat "r_cloth_damping" 0 0 0.3 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	choice cc_phys_relative { label "Damp Swing Only:" group cc_tab_p cvar "r_cloth_relative" cvarFloatList { @MENUS0_OFF 0 @MENUS0_ON 1 } cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_maxSpeed { label "Speed Limit:" group cc_tab_p cvarFloat "r_cloth_maxSpeed" 0 0 600 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_travel { label "Travel Felt:" group cc_tab_p cvarFloat "r_cloth_travel" 0 0 1 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_turn { label "Turn Felt:" group cc_tab_p cvarFloat "r_cloth_turn" 0 0 1 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_reach { label "Reach:" group cc_tab_p cvarFloat "r_cloth_reach" 0 0 8 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_gravity { label "Gravity:" group cc_tab_p cvarFloat "r_cloth_gravity" 0 0 2 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_iterations { label "Solver Passes:" group cc_tab_p cvarFloat "r_cloth_iterations" 1 1 16 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_backstop { label "Backstop:" group cc_tab_p cvarFloat "r_cloth_backstop" 0 0 4 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_thickness { label "Collision Margin:" group cc_tab_p cvarFloat "r_cloth_thickness" 0 0 16 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	choice cc_phys_smooth { label "Smoothing:" group cc_tab_p cvar "r_cloth_smooth" cvarFloatList { @MENUS0_OFF 0 "Behind" 1 "Ahead" 2 } cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_soft { label "Soft Corrections:" group cc_tab_p cvarFloat "r_cloth_soft" 0 0 1 cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 }
+	slider cc_phys_cone { label "Hair Cone:" group cc_tab_p cvarFloat "r_cloth_cone" 0 0 180 cvarTest "ui_cc_show_physchain" showCvar { "1" } visible 0 }
+	choice cc_phys_drape { label "Hang at Rest:" group cc_tab_p cvar "r_cloth_drape" cvarFloatList { @MENUS0_OFF 0 @MENUS0_ON 1 } cvarTest "ui_cc_show_physchain" showCvar { "1" } visible 0 }
+	button cc_phys_own { label "PIECE'S OWN" group cc_tab_p cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 do { uiScript charCreator physown ; } }
+	button cc_phys_save { label "SAVE FOR THIS PIECE" group cc_tab_p cvarTest "ui_cc_show_phys" showCvar { "1" } visible 0 do { uiScript charCreator physsave ; } }
+	image cc_preview { ownerdraw 290 }
+	image cc_portrait { ownerdraw 302 }
+	text cc_portrait_label { label "PORTRAIT" }
+	text cc_drag { label "Drag to turn, mouse wheel to zoom; on PHYSICS, click a piece" }
+	text cc_note { cvar "ui_cc_note" }
+	image cc_footline {  }
+	image cc_keycap {  }
+	text cc_keyname { label "ESC" }
+	button cc_back { label "BACK" do { close cc_creator ; } }
+	button cc_random { label "RANDOM" do { uiScript charCreator random ; } }
+	button cc_apply { label "APPLY" do { uiScript charCreator done ; } }
+}

@@ -6,7 +6,7 @@
 // day, whose server judged this engine by the JK2MV version it is based on.
 //
 // A copy installed with jk2bonsai's installer (an INSTALLED build with uninstall.exe beside it) can
-// also update itself: the main menu offers the new version in a pop-up (ui/jk2mv/update_popup.menu).
+// also update itself: the main menu offers the new version in a pop-up (ui/jk2mv/model/update_popup.txt).
 // "Update now" (bonsai_update) downloads the release's installer, checks it against the SHA-256
 // GitHub gives for it, closes the game and runs the installer quietly into the same folder; the
 // game starts again when it is done. Windows asks whether the installer may make changes, as it
@@ -19,7 +19,7 @@
 //
 // What's New: the first time a version starts (cl_lastVersion is another), the main menu shows
 // what changed since the version the player had, or this version's notes in a new install, in the
-// pop-up ui/jk2mv/changelog_popup.menu. The menu module reads them from CHANGELOG.md, which the
+// pop-up ui/jk2mv/model/changelog_popup.txt. The menu module reads them from CHANGELOG.md, which the
 // build puts in assetsmv.pk3 as ui/jk2mv/changelog.txt. Setup, JK2BONSAI, What's New and the console
 // command changelog show every version's. cl_whatsNew: 0 never at the start, 1 not when the game
 // was started with commands (a launcher's +connect, a test script; the next start shows it), 2 always.

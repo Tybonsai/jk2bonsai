@@ -1,0 +1,14 @@
+// download_info.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+
+screen download_info {
+	role panel
+	context main
+	onEsc { play "sound/interface/button1.wav" close download_info }
+	onClose { play "sound/interface/button1.wav" }
+	text dlinfo_title { role title label @MV_DOWNLOADS_INFOTITLE }
+	// file name
+	text dlinfo_filename { cvar "ui_dlinfo_name" }
+	button dlinfo_done_button { label @MENUS1_DONE do { close download_info; } }
+}

@@ -5,6 +5,61 @@
 #include "../game/bg_multiversion.h"
 #include "../api/mvapi.h"
 
+/*
+===============
+The token feed
+
+The menu model (ui_model.c) gives menus and items their look and function with the same keyword
+handlers a menu file goes through: it puts the tokens of a keyword's values in the feed
+(UI_FeedTokens) and calls the handler with MODEL_FEED_HANDLE, which reads them as from a file.
+Every read of a token in this file goes through UI_PC_ReadToken.
+===============
+*/
+static const modelToken_t	*feedTokens;
+static int					feedCount, feedAt;
+
+void UI_FeedTokens( const modelToken_t *tokens, int count ) {
+	feedTokens = tokens;
+	feedCount = count;
+	feedAt = 0;
+}
+
+// how many tokens of the feed have been read
+int UI_FeedPosition( void ) {
+	return feedAt;
+}
+
+int UI_PC_ReadToken( int handle, pc_token_t *pc_token ) {
+	const modelToken_t *t;
+
+	if ( handle != MODEL_FEED_HANDLE ) {
+		return trap_PC_ReadToken( handle, pc_token );
+	}
+	if ( feedAt >= feedCount ) {
+		pc_token->string[0] = 0;
+		return 0;
+	}
+	t = &feedTokens[feedAt++];
+	pc_token->type = t->type;
+	pc_token->subtype = t->subtype;
+	pc_token->intvalue = t->intvalue;
+	pc_token->floatvalue = t->floatvalue;
+	Q_strncpyz( pc_token->string, t->string, sizeof( pc_token->string ) );
+	return 1;
+}
+
+static int UI_PC_SourceFileAndLine( int handle, char *filename, int *line ) {
+	if ( handle == MODEL_FEED_HANDLE ) {
+		Q_strncpyz( filename, "the menu model", 64 );
+		*line = 0;
+		return 1;
+	}
+	return trap_PC_SourceFileAndLine( handle, filename, line );
+}
+
+#define trap_PC_ReadToken			UI_PC_ReadToken
+#define trap_PC_SourceFileAndLine	UI_PC_SourceFileAndLine
+
 #define SCROLL_TIME_START					500
 #define SCROLL_TIME_ADJUST				150
 #define SCROLL_TIME_ADJUSTOFFSET	40
@@ -988,6 +1043,9 @@ typedef struct dropDef_s {
 	const char			*folder[MAX_DROP_FOLDERS];
 	const char			*extension[MAX_DROP_FOLDERS];
 	int					numFolders;
+	qboolean			names;								// dropNames: a file's value is its name, not its path
+	qboolean			titles;								// dropTitles: a file that starts with title "<text>" shows the text
+	qboolean			listed;								// its files were listed (before it first draws, and each time it opens)
 	const char			*cvarPrefix;						// dropCvars: the settings <prefix>0, <prefix>1, ...
 	const char			*cvarKey;							// the key of such a setting's value that is its label
 	int					cvarCount;
@@ -1339,6 +1397,9 @@ static int EngineRow_Buttons( menuDef_t *menu, const itemDef_t *tmpl, itemDef_t 
 	if ( !row->rowButtonCount ) {
 		return 0;
 	}
+	if ( menu->modelDefaultLook ) {			// the default look's own: buttons as the row's text
+		button = frame = NULL;
+	}
 	if ( row->rowButtonCount * ( frame ? 2 : 1 ) > room ) {
 		Com_Printf( S_COLOR_YELLOW "%s: menu %s is full: no buttons for %s\n", ENGINE_ROWS_FILE, menu->window.name, row->window.name );
 		return 0;
@@ -1687,6 +1748,37 @@ static int EngineRows_Make( menuDef_t *menu, itemDef_t *tmpl, engineScroll_t *sc
 	return made;
 }
 
+// how many places the rows of these pages ("game audio") take, the alternatives of a group one
+// (for the menu model: a list no longer than it needs)
+int EngineRows_Places( const char *pageList ) {
+	char		pages[256];
+	char		*page, *next;
+	const char	*lastGroup = NULL;
+	int			i, count = 0;
+
+	EngineRows_Load();
+	Q_strncpyz( pages, pageList, sizeof( pages ) );
+	for ( page = pages; page && *page; page = next ) {
+		next = strchr( page, ' ' );
+		if ( next ) {
+			*next++ = 0;
+		}
+		for ( i = 0; i < engineRowCount; i++ ) {
+			const itemDef_t	*def = engineRows[i].def;
+			const char		*group = def->window.group && def->window.group[0] ? def->window.group : NULL;
+
+			if ( Q_stricmp( engineRows[i].page, page ) ) {
+				continue;
+			}
+			if ( !( group && lastGroup && !Q_stricmp( group, lastGroup ) ) ) {
+				count++;
+			}
+			lastGroup = group;
+		}
+	}
+	return count;
+}
+
 // Every template row of the menu becomes its rows, and the items that gave way to them or only
 // changed them are taken out.
 static void Menu_ExpandEngineRows( menuDef_t *menu ) {
@@ -1754,10 +1846,11 @@ void Menus_ExpandEngineRows( void ) {
 ===============
 The engine's pop-ups in the theme's look
 
-The engine's pop-ups (ui/jk2mv/*.menu) are always the engine's: one an update changes or adds shows
-whatever menus are installed, and a menu of the same name that a theme brings gives way to it
-(Menus_GiveWay). A theme only says how they look, in a menu named dialogStyle
-(ui/mvtheme/dialog.menu), whose items are parts (dialogPart <part>). Each pop-up's items are marked
+The engine's pop-ups (screens of the menu model of role panel, ui/jk2mv/model/*.txt) are always the
+engine's: one an update changes or adds shows whatever menus are installed, and a menu of the same name
+that a theme brings gives way to it (Menus_GiveWay). A theme only says how they look, in a menu named
+dialogStyle (its stylesheet's dialogStyle rule, ui_model.c; an older theme's ui/mvtheme/dialog.menu),
+whose items are parts (dialogPart <part>). Each pop-up's items are marked
 with what they are, and take the look of the style's part:
   screen       drawn first, its rect the screen's (a backdrop that dims what is behind)
   frame        drawn next, in the pop-up: x and y from its left and top edge, or when negative its
@@ -1876,6 +1969,9 @@ static void Menu_ApplyDialogStyle( menuDef_t *menu, const menuDef_t *style ) {
 	const itemDef_t	*text = DialogStyle_Part( DIALOG_TEXT );
 	int				i, n = 0;
 
+	if ( menu->modelDefaultLook ) {
+		return;				// a screen of the menu model in the default look: the engine's own, as the look made it
+	}
 	for ( i = 0; i < menu->itemCount && menu->items[i]->dialogPart <= 0; i++ ) {
 	}
 	if ( i == menu->itemCount ) {
@@ -2807,6 +2903,8 @@ qboolean Item_EnableShowViaCvar(itemDef_t *item, int flag) {
 }
 
 
+static qboolean focusQuiet;		// Menu_FocusUnderMouse: the focus moves without the focus sound
+
 // will optionaly set focus to this item 
 qboolean Item_SetFocus(itemDef_t *item, float x, float y) {
 	int i;
@@ -2866,7 +2964,7 @@ qboolean Item_SetFocus(itemDef_t *item, float x, float y) {
 		playSound = qtrue;
 	}
 
-	if (playSound && sfx) {
+	if (playSound && sfx && !focusQuiet) {
 		DC->startLocalSound( *sfx, CHAN_LOCAL_SOUND );
 	}
 
@@ -3189,6 +3287,7 @@ label and help text in a panel beside the list.
                       from the item's left edge instead of after its label; a label's trailing
                       colon is not drawn; an off/on choice shows a switch, any other choice is
                       bracketed by arrows while it has focus; a slider shows its value
+  (an item's own valueX <units> places its value so, whatever the menu's rowValueX)
   focusPlate <shader> drawn over the rect of the item that has focus (items with a label only),
                       fading in; the focus colour is steady instead of pulsing
   descWidth <units>   the focused item's label and its descText, wrapped to this width, at
@@ -3201,6 +3300,9 @@ mouse is (stock needs the cursor over the item).
 static float Item_ValueX( itemDef_t *item ) {
 	menuDef_t *parent = (menuDef_t*)item->parent;
 
+	if ( item->valueX > 0 ) {		// its own value column (valueX), over the menu's
+		return item->window.rect.x + item->valueX;
+	}
 	if ( parent && parent->rowValueX ) {
 		return item->window.rect.x + parent->rowValueX;
 	}
@@ -3850,17 +3952,34 @@ static const char *Multi_Entry( const multiDef_t *multi, int i, qboolean label )
 	return "";
 }
 
+// dropTitles: the text of a file that starts with title "<text>" (a theme's stylesheet: its own name)
+static void Drop_FileTitle( const char *path, char *label, int size ) {
+	pc_token_t	tok;
+	int			handle;
+
+	handle = trap_PC_LoadSource( path );
+	if ( !handle ) {
+		return;
+	}
+	if ( trap_PC_ReadToken( handle, &tok ) && !Q_stricmp( tok.string, "title" )
+		&& trap_PC_ReadToken( handle, &tok ) && tok.type == TT_STRING && tok.string[0] ) {
+		Q_strncpyz( label, tok.string, size );
+	}
+	trap_PC_FreeSource( handle );
+}
+
 // the files of a dropdown list's folders, as they are now
 static void Multi_ListFiles( multiDef_t *multi ) {
 	static char	buf[16384];
 	dropDef_t	*drop = multi->drop;
-	int			f, n, count;
-	const char	*name;
+	int			f, n, count, own;
+	const char	*name, *value;
 
 	if ( !drop ) {
 		return;
 	}
 	drop->count = 0;
+	drop->listed = qtrue;
 	// dropCvars: every one of the settings that has a value; the value chosen is its number
 	for ( n = 0; drop->cvarPrefix && n < drop->cvarCount && drop->count < MAX_DROP_FILES; n++ ) {
 		char line[1024];
@@ -3885,8 +4004,18 @@ static void Multi_ListFiles( multiDef_t *multi ) {
 			}
 			Q_strncpyz( label, name, sizeof( label ) );
 			COM_StripExtension( name, label, sizeof( label ) );
+			value = drop->names ? label : va( "%s/%s", drop->folder[f], name );
+			for ( own = 0; own < multi->count && Q_stricmp( multi->cvarStr[own], value ); own++ ) {
+			}
+			if ( own < multi->count ) {						// one of the item's own values already
+				continue;
+			}
+			value = String_Alloc( value );					// (va's buffer: the title is read with it)
+			if ( drop->titles ) {
+				Drop_FileTitle( va( "%s/%s", drop->folder[f], name ), label, sizeof( label ) );
+			}
 			drop->labels[drop->count] = String_Alloc( label );
-			drop->values[drop->count++] = String_Alloc( va( "%s/%s", drop->folder[f], name ) );
+			drop->values[drop->count++] = String_Alloc( value );
 		}
 	}
 }
@@ -3948,16 +4077,19 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
 		if (multiPtr->strDef) {
-			if ( multiPtr->drop && multiPtr->drop->cvarPrefix ) {
-				Multi_ListFiles( multiPtr );		// settings change while the item shows
+			if ( multiPtr->drop && ( multiPtr->drop->cvarPrefix || ( multiPtr->drop->titles && !multiPtr->drop->listed ) ) ) {
+				Multi_ListFiles( multiPtr );		// settings change while the item shows; a file's title before the list first opens
 			}
 			i = Multi_Current( item );
 			if ( i >= 0 ) {
 				return Multi_Entry( multiPtr, i, qtrue );
 			}
 			// a dropdown list's value that is not among its values now (a file that was not listed
-			// yet, or has gone): its name
+			// yet, or has gone): its name; nothing at all: its first value, the default
 			DC->getCVarString( item->cvar, buff, sizeof( buff ) );
+			if ( multiPtr->drop && !buff[0] && Multi_Count( multiPtr ) > 0 ) {
+				return Multi_Entry( multiPtr, 0, qtrue );
+			}
 			if ( multiPtr->drop && buff[0] ) {
 				const char *slash = Q_strrchr( buff, '/' );
 
@@ -4174,11 +4306,14 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 Dropdown lists
 
 A choice of many values (a multi with cvarStrList and dropList <name> or dropFiles
-"<folder>/*.<extension>", or an owner draw with a cvar and dropCvars, after its ownerdraw keyword: Host
-Game's bot slots) opens a list under its value instead of stepping through them: a click or Enter on
+"<folder>/*.<extension>", with dropNames a file's value its bare name, with dropTitles a file that
+starts with title "<text>" shown by that text (Setup's Menu Theme: a theme's own name); or an owner draw with a cvar
+and dropCvars, after its ownerdraw keyword: Host Game's bot slots) opens a list under its value
+instead of stepping through them: a click or Enter on
 it. The wheel, the arrow keys, Page Up/Down, Home and End move in the list; a click or Enter picks a
 value (and runs the item's action), Escape or a click anywhere else closes it. The list draws over
-every menu in the item's font, in the menu's colours; it opens above the value where there is no
+every menu in the item's font, in the menu's colours (behind it the item's backcolor, where the item
+draws no fill of its own and gives one, else a dark panel); it opens above the value where there is no
 room below. Up to DROP_ROWS values show at once, with a scroll bar beside them when there are more.
 ===============
 */
@@ -4386,8 +4521,9 @@ static qboolean Dropdown_HandleKey( int key, qboolean down ) {
 }
 
 static void Dropdown_Paint( void ) {
-	static const vec4_t	panel = { 0.03f, 0.035f, 0.045f, 0.95f };
+	static const vec4_t	dark = { 0.03f, 0.035f, 0.045f, 0.95f };
 	itemDef_t			*item = dropOpen.item;
+	const float			*panel = dark;
 	menuDef_t			*parent;
 	multiDef_t			*multi;
 	rectDef_t			r;
@@ -4405,6 +4541,9 @@ static void Dropdown_Paint( void ) {
 	}
 	multi = (multiDef_t *)item->typeData;
 	count = Multi_Count( multi );
+	if ( item->window.backColor[3] > 0 && item->window.style == WINDOW_STYLE_EMPTY ) {
+		panel = item->window.backColor;		// the look's colour behind the list (an item that draws no fill of its own)
+	}
 	Dropdown_Layout( &r, &rowH, &rows );
 	if ( ( DC->cursorx != dropOpen.mouseX || DC->cursory != dropOpen.mouseY )
 		&& Rect_ContainsPoint( &r, DC->cursorx, DC->cursory ) && DC->cursorx < r.x + r.w - ( count > rows ? 10 : 0 ) ) {
@@ -5167,6 +5306,19 @@ static rectDef_t *Item_CorrectedTextRect(itemDef_t *item) {
 	return &rect;
 }
 
+// after a click: what is under the mouse now takes the focus, as a move of the mouse would give it, but
+// quietly (the click made its own sound). A click can change what is there under a still mouse (a tab's
+// selected look shows in the clicked tab's place), and its help line stays. Not when the click opened
+// another menu over this one, which has the focus then
+static void Menu_FocusUnderMouse( menuDef_t *menu ) {
+	if ( !menu || !( menu->window.flags & WINDOW_HASFOCUS ) ) {
+		return;
+	}
+	focusQuiet = qtrue;
+	Menu_HandleMouseMove( menu, DC->cursorx, DC->cursory );
+	focusQuiet = qfalse;
+}
+
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 	int i;
 	itemDef_t *item = NULL;
@@ -5304,6 +5456,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 						Item_Action(item);
 					}
 				}
+				Menu_FocusUnderMouse( menu );
 			}
 			break;
 
@@ -5684,7 +5837,7 @@ void Item_TextField_Paint(itemDef_t *item) {
 	}
 
 	offset = (item->text && *item->text) ? 8 : 0;
-	if ( offset && parent->rowValueX ) {	// the value column
+	if ( offset && ( parent->rowValueX || item->valueX > 0 ) ) {	// the value column
 		offset = Item_ValueX( item ) - ( item->textRect.x + item->textRect.w );
 	}
 	if (item->window.flags & WINDOW_HASFOCUS && g_editingField) {
@@ -6785,11 +6938,14 @@ void Item_ListBox_Paint(itemDef_t *item) {
 }
 
 
+itemDef_t *uiPaintingItem;	// the owner draw being drawn: its item's look (colours, picture) is the draw's own
+
 void Item_OwnerDraw_Paint(itemDef_t *item) {
 	if (item == NULL) {
 		return;
 	}
 
+	uiPaintingItem = item;
 	if (DC->ownerDrawItem) {
 		vec4_t color, lowLight;
 		menuDef_t *parent = (menuDef_t*)item->parent;
@@ -6837,6 +6993,7 @@ void Item_OwnerDraw_Paint(itemDef_t *item) {
 			DC->ownerDrawItem(item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, item->textalignx, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle,item->iMenuFont);
 		}
 	}
+	uiPaintingItem = NULL;
 }
 
 
@@ -7231,6 +7388,13 @@ menuDef_t *Menus_ActivateByName(const char *p) {
   int i;
   menuDef_t *m = NULL;
 	menuDef_t *focus = Menu_GetFocused();
+	// the others lose the focus first: a menu its onOpen opens (a relay's, a pop-up's) keeps it, wherever
+	// it is in the list (one after it lost it again when this was done in the same pass)
+  for (i = 0; i < menuCount; i++) {
+    if (Q_stricmp(Menus[i].window.name, p) != 0) {
+      Menus[i].window.flags &= ~WINDOW_HASFOCUS;
+    }
+  }
   for (i = 0; i < menuCount; i++) {
     if (Q_stricmp(Menus[i].window.name, p) == 0) {
 	    m = &Menus[i];
@@ -7238,8 +7402,6 @@ menuDef_t *Menus_ActivateByName(const char *p) {
 			if (openMenuCount < MAX_OPEN_MENUS && focus != NULL) {
 				menuStack[openMenuCount++] = focus;
 			}
-    } else {
-      Menus[i].window.flags &= ~WINDOW_HASFOCUS;
     }
   }
 	Display_CloseCinematics();
@@ -7967,6 +8129,11 @@ qboolean ItemParse_textalignx( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
+// valueX <units>: this item's value starts this far from its left edge, as a menu's rowValueX does for all
+qboolean ItemParse_valueX( itemDef_t *item, int handle ) {
+	return PC_Float_Parse( handle, &item->valueX );
+}
+
 qboolean ItemParse_textaligny( itemDef_t *item, int handle ) {
 	if (!PC_Float_Parse(handle, &item->textaligny)) {
 		return qfalse;
@@ -8422,6 +8589,30 @@ qboolean ItemParse_dropFiles( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
+// dropNames: a file of dropFiles is chosen by its name alone (no folder, no extension), and one that
+// is a value of the item's own already is not listed again
+qboolean ItemParse_dropNames( itemDef_t *item, int handle ) {
+	dropDef_t *drop = Item_DropDef( item );
+
+	if ( !drop ) {
+		return qfalse;
+	}
+	drop->names = qtrue;
+	return qtrue;
+}
+
+// dropTitles: a file of dropFiles that starts with title "<text>" is shown by that text (its value is
+// still its name or path)
+qboolean ItemParse_dropTitles( itemDef_t *item, int handle ) {
+	dropDef_t *drop = Item_DropDef( item );
+
+	if ( !drop ) {
+		return qfalse;
+	}
+	drop->titles = qtrue;
+	return qtrue;
+}
+
 qboolean ItemParse_cvarFloatList( itemDef_t *item, int handle ) 
 {
 	pc_token_t token;
@@ -8559,6 +8750,25 @@ qboolean ItemParse_Appearance_slot( itemDef_t *item, int handle )
 	return qtrue;
 }
 
+// the menu model's words for a control (ui_model.c): role <word>; label, help, helpLong and do are
+// text, descText, descTextLong and action; when <cvar> { values } shows it only for those values
+qboolean ItemParse_role( itemDef_t *item, int handle ) {
+	return PC_String_Parse( handle, &item->modelRole );
+}
+
+// context main | game | both: where the model builds it (read by the model; nothing for the item)
+qboolean ItemParse_context( itemDef_t *item, int handle ) {
+	const char *where;
+	return PC_String_Parse( handle, &where );
+}
+
+qboolean ItemParse_when( itemDef_t *item, int handle ) {
+	if ( !PC_String_Parse( handle, &item->cvarTest ) ) {
+		return qfalse;
+	}
+	return ItemParse_showCvar( item, handle );
+}
+
 
 static keywordHash_t itemParseKeywords[] = {
 	{"action",			ItemParse_action,			NULL	},
@@ -8582,6 +8792,8 @@ static keywordHash_t itemParseKeywords[] = {
 	{"dropCvars",		ItemParse_dropCvars,		NULL	},
 	{"dropFiles",		ItemParse_dropFiles,		NULL	},
 	{"dropList",		ItemParse_dropList,			NULL	},
+	{"dropNames",		ItemParse_dropNames,		NULL	},
+	{"dropTitles",		ItemParse_dropTitles,		NULL	},
 	{"segmented",		ItemParse_segmented,		NULL	},
 	{"cvarTest",		ItemParse_cvarTest,			NULL	},
 	{"desctext",		ItemParse_descText,			NULL	},
@@ -8626,6 +8838,7 @@ static keywordHash_t itemParseKeywords[] = {
 	{"text",			ItemParse_text,				NULL	},
 	{"textalign",		ItemParse_textalign,		NULL	},
 	{"textalignx",		ItemParse_textalignx,		NULL	},
+	{"valueX",			ItemParse_valueX,			NULL	},
 	{"textaligny",		ItemParse_textaligny,		NULL	},
 	{"textscale",		ItemParse_textscale,		NULL	},
 	{"textstyle",		ItemParse_textstyle,		NULL	},
@@ -8647,10 +8860,33 @@ static keywordHash_t itemParseKeywords[] = {
 	{"dialogPart",		ItemParse_dialogPart,		NULL	},
 	{"dialogMaxH",		ItemParse_dialogMaxH,		NULL	},
 
+	// the menu model's words (ui_model.c)
+	{"role",			ItemParse_role,				NULL	},
+	{"context",			ItemParse_context,			NULL	},
+	{"label",			ItemParse_text,				NULL	},
+	{"help",			ItemParse_descText,			NULL	},
+	{"helpLong",		ItemParse_descTextLong,		NULL	},
+	{"do",				ItemParse_action,			NULL	},
+	{"when",			ItemParse_when,				NULL	},
+
 	{0,					0,							0		}
 };
 
 static keywordHash_t *itemParseKeywordHash[KEYWORDHASH_SIZE];
+
+// one keyword of an item, its values read from handle (the token feed: UI_FeedTokens)
+qboolean Item_ApplyKeyword( itemDef_t *item, const char *keyword, int handle ) {
+	keywordHash_t *key = KeywordHash_Find( itemParseKeywordHash, (char *)keyword );
+
+	if ( !key ) {
+		return qfalse;
+	}
+	if ( !key->func( item, handle ) ) {
+		Com_Printf( S_COLOR_YELLOW "the menu model: couldn't read %s\n", keyword );
+		return qfalse;
+	}
+	return qtrue;
+}
 
 /*
 ===============
@@ -9307,6 +9543,14 @@ qboolean MenuParse_popup( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
+// covers: a page over the whole screen, drawn over a menu that stays open beneath it (an in-game page over
+// the in-game menu) but should not show through it: what is drawn before it is not drawn
+qboolean MenuParse_covers( itemDef_t *item, int handle ) {
+	menuDef_t *menu = (menuDef_t*)item;
+	menu->covers = qtrue;
+	return qtrue;
+}
+
 
 qboolean MenuParse_outOfBounds( itemDef_t *item, int handle ) {
 	menuDef_t *menu = (menuDef_t*)item;
@@ -9415,6 +9659,7 @@ static keywordHash_t menuParseKeywords[] = {
 	{"ownerdraw",			MenuParse_ownerdraw,	NULL	},
 	{"ownerdrawFlag",		MenuParse_ownerdrawFlag,NULL	},
 	{"popup",				MenuParse_popup,		NULL	},
+	{"covers",				MenuParse_covers,		NULL	},
 	{"rect",				MenuParse_rect,			NULL	},
 	{"rowValueX",			MenuParse_rowValueX,	NULL	},
 	{"soundLoop",			MenuParse_soundLoop,	NULL	},
@@ -9424,6 +9669,20 @@ static keywordHash_t menuParseKeywords[] = {
 };
 
 static keywordHash_t *menuParseKeywordHash[KEYWORDHASH_SIZE];
+
+// one keyword of a menu, its values read from handle (the token feed: UI_FeedTokens)
+qboolean Menu_ApplyKeyword( menuDef_t *menu, const char *keyword, int handle ) {
+	keywordHash_t *key = KeywordHash_Find( menuParseKeywordHash, (char *)keyword );
+
+	if ( !key || !Q_stricmp( keyword, "itemDef" ) ) {
+		return qfalse;
+	}
+	if ( !key->func( (itemDef_t *)menu, handle ) ) {
+		Com_Printf( S_COLOR_YELLOW "the menu model: couldn't read menu %s\n", keyword );
+		return qfalse;
+	}
+	return qtrue;
+}
 
 /*
 ===============
@@ -9485,6 +9744,9 @@ Menu_New
 void Menu_New(int handle) {
 	menuDef_t *menu = &Menus[menuCount];
 
+	if (menuCount >= MAX_MENUS) {
+		Com_Printf( S_COLOR_YELLOW "more than %i menus: one of a menu file left out\n", MAX_MENUS );
+	}
 	if (menuCount < MAX_MENUS) {
 		Menu_Init(menu);
 		if (Menu_Parse(handle, menu)) {
@@ -9496,6 +9758,31 @@ void Menu_New(int handle) {
 
 int Menu_Count() {
 	return menuCount;
+}
+
+// a new, empty menu (the menu model: ui_model.c); Menu_PostParse when it is done. NULL when full
+menuDef_t *Menu_Create( void ) {
+	if ( menuCount >= MAX_MENUS ) {
+		Com_Printf( S_COLOR_YELLOW "the menu model: more than %i menus\n", MAX_MENUS );
+		return NULL;
+	}
+	Menu_Init( &Menus[menuCount] );
+	return &Menus[menuCount++];
+}
+
+// a new item at the end of a menu; NULL when the menu is full
+itemDef_t *Menu_CreateItem( menuDef_t *menu ) {
+	itemDef_t *item;
+
+	if ( menu->itemCount >= MAX_MENUITEMS ) {
+		Com_Printf( S_COLOR_YELLOW "the menu model: menu %s has more than %i items\n", menu->window.name, MAX_MENUITEMS );
+		return NULL;
+	}
+	item = UI_Alloc( sizeof( itemDef_t ) );
+	Item_Init( item );
+	item->parent = menu;
+	menu->items[menu->itemCount++] = item;
+	return item;
 }
 
 /*
@@ -9538,8 +9825,9 @@ static int Menus_Raised( menuDef_t **raised ) {
 }
 
 void Menu_PaintAll() {
-	int i, j, raisedCount;
+	int i, j, raisedCount, count, first = 0;
 	menuDef_t *raised[MAX_OPEN_MENUS + 1];
+	menuDef_t *order[MAX_MENUS + MAX_OPEN_MENUS + 1];
 	char motd[MAX_STRING_CHARS];
 	vec4_t v = { 1, 1, 1, 1 };
 
@@ -9547,16 +9835,27 @@ void Menu_PaintAll() {
 		captureFunc(captureData);
 	}
 
+	// in definition order, then the menu in focus and the pop-ups it is over (raised); from the last one shown
+	// that covers the screen (covers) on
 	raisedCount = Menus_Raised( raised );
+	count = 0;
 	for (i = 0; i < Menu_Count(); i++) {
 		for ( j = 0; j < raisedCount && raised[j] != &Menus[i]; j++ ) {
 		}
 		if ( j == raisedCount ) {
-			Menu_Paint(&Menus[i], qfalse);
+			order[count++] = &Menus[i];
 		}
 	}
 	for ( j = 0; j < raisedCount; j++ ) {
-		Menu_Paint( raised[j], qfalse );
+		order[count++] = raised[j];
+	}
+	for ( i = 0; i < count; i++ ) {
+		if ( order[i]->covers && ( order[i]->window.flags & WINDOW_VISIBLE ) ) {
+			first = i;
+		}
+	}
+	for ( i = first; i < count; i++ ) {
+		Menu_Paint( order[i], qfalse );
 	}
 	if ( DC->paintOverlay ) {
 		DC->paintOverlay();		// the music player's bar

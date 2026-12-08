@@ -1,0 +1,281 @@
+// The Field Manual (JK2's RULES): an index of its four chapters, and each chapter a screen of topics, a
+// topic's page its picture and its text (docs/menu-model-spec.md). The chapters are a nav of their own
+// (region chapters): JK2's look shows them as the index's column, a theme may show them over each
+// chapter instead and pass the index by (pass 1: opening it opens its first chapter). Escape goes back
+// (back): from a chapter to the index, from the index to the home.
+
+nav rules_chapters {
+	context main
+	region chapters
+	button chapter_games { label @MENUS2_GAMES do { close all ; open rulesMenu_games ; } help @MENUS2_GAME_RULES }
+	button chapter_force { label @MENUS1_FORCE_POWERS do { close all ; open rulesMenu_force ; } help @MENUS2_FORCE_RULES }
+	button chapter_weapons { label @MENUS0_WEAPONS do { close all ; open rulesMenu_weapons ; } help @MENUS2_WEAPON_RULES }
+	button chapter_items { label @MENUS2_ITEMS do { close all ; open rulesMenu_items ; } help @MENUS2_ITEM_RULES }
+}
+
+screen rulesMenu {
+	role index
+	context main
+	title @MENUS0_RULES
+	uses main_nav
+	uses rules_chapters
+	onEsc { play "sound/interface/button1.wav" ; close all ; open main ; }
+}
+
+screen rulesMenu_games {
+	role reference
+	context main
+	title @MENUS3_GAME_RULES
+	uses main_nav
+	uses rules_chapters
+	back rulesMenu
+
+	tabs {
+		tab ffa { label @MENUS3_FFA_CAPS shows ffa help @MENUS2_FREE_FOR_ALL_GAME_RULES }
+		tab hc { label @MENUS3_HCFFA_CAPS shows hc help @MENUS2_HOLOCRON_FFA_GAME_RULES }
+		tab jm { label @MENUS1_JEDI_MASTER shows jm help @MENUS2_JEDI_MASTER_GAME_RULES }
+		tab duel { label @MENUS3_DUEL_CAPS shows duel help @MENUS2_DUEL_GAMETYPE }
+		tab teamffa { label @MENUS3_TEAM_FFA_CAPS shows teamffa help @MENUS2_TEAM_FFA_GAMETYPE }
+		tab ctf { label @MENUS3_CTF_CAPS shows ctf help @MENUS2_CAPTURE_THE_FLAG_RULES }
+		tab cty { label @MENUS2_THE_YSALIMIRI shows cty help @MENUS2_THE_YSALIMIRI_RULES }
+	}
+	page ffa {
+		article ffa_text { label @MENUS0_THIS_GAME_IS_BEST_SUMMED }
+	}
+	page hc {
+		article hc_text { label @MENUS0_THIS_GAME_IS_SIMILAR }
+	}
+	page jm {
+		article jm_text { label @MENUS0_A_LIGHTSABER_IS_PLACED }
+	}
+	page duel {
+		article duel_text { label @MENUS0_THE_GAME_OF_DUEL_IS_ALSO }
+	}
+	page teamffa {
+		article teamffa_text { label @MENUS0_THIS_GAME_PITS_TWO_JEDI }
+	}
+	page ctf {
+		article ctf_text { label @MENUS0_IN_CAPTURE_THE_FLAG_CTF }
+	}
+	page cty {
+		article cty_text { label @MENUS0_CAPTURE_THE_YSALIMIRI }
+	}
+	actions {
+		button back { role back label "BACK" help "Return to the previous menu." }
+	}
+}
+
+screen rulesMenu_force {
+	role reference
+	context main
+	title @MENUS3_FORCE_RULES
+	uses main_nav
+	uses rules_chapters
+	back rulesMenu
+
+	tabs {
+		tab jump { label @MENUS2_JUMP shows jump help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab speed { label @MENUS2_SPEED shows speed help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab push { label @MENUS2_PUSH shows push help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab pull { label @MENUS2_PULL shows pull help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab sight { label @MENUS2_SIGHT shows sight help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab protect { label @MENUS2_PROTECT shows protect help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab absorb { label @MENUS2_ABSORB shows absorb help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab heal { label @MENUS2_HEAL shows heal help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab trick { label @MENUS2_MIND_TRICK shows trick help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab theal { label @MENUS2_TEAM_HEAL shows theal help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab grip { label @MENUS2_GRIP shows grip help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab drain { label @MENUS2_DRAIN shows drain help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab light { label @MENUS2_LIGHTNING shows light help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab rage { label @MENUS2_RAGE_1 shows rage help @MENUS0_DESCRIPTION_OF_A_FORCE }
+		tab power { label @MENUS2_TEAM_POWER_1 shows power help @MENUS0_DESCRIPTION_OF_A_FORCE }
+	}
+	page jump {
+		image jump_picture { role icon background "gfx/hud/f_icon_levitation" }
+		article jump_text { label @MENUS0_DURATION_IMMEDIATE_NAREA }
+	}
+	page speed {
+		image speed_picture { role icon background "gfx/hud/f_icon_speed" }
+		article speed_text { label @MENUS0_DURATION_5_SECONDS_NAREA }
+	}
+	page push {
+		image push_picture { role icon background "gfx/hud/f_icon_push" }
+		article push_text { label @MENUS0_DURATION_INSTANTANEOUS }
+	}
+	page pull {
+		image pull_picture { role icon background "gfx/hud/f_icon_pull" }
+		article pull_text { label @MENUS0_INSTANTANEOUS_EFFECT_NAREA }
+	}
+	page sight {
+		image sight_picture { role icon background "gfx/hud/f_icon_sight" }
+		article sight_text { label @MENUS0_EFFECT_NAREA_OF_EFFECT }
+	}
+	page protect {
+		image protect_picture { role icon background "gfx/hud/f_icon_lt_protect" }
+		article protect_text { label @MENUS0_DURATION_VARIABLE_NAREA }
+	}
+	page absorb {
+		image absorb_picture { role icon background "gfx/hud/f_icon_lt_absorb" }
+		article absorb_text { label @MENUS0_DURATION_CONTINUOUS_NAREA }
+	}
+	page heal {
+		image heal_picture { role icon background "gfx/hud/f_icon_lt_heal" }
+		article heal_text { label @MENUS0_OF_EFFECT_JEDI_ONLY_NEFFECT }
+	}
+	page trick {
+		image trick_picture { role icon background "gfx/hud/f_icon_lt_telepathy" }
+		article trick_text { label @MENUS0_DURATION_VARIABLE_20 }
+	}
+	page theal {
+		image theal_picture { role icon background "gfx/hud/f_icon_lt_healother" }
+		article theal_text { label @MENUS0_OF_EFFECT_JEDI_ALLIES_NEFFECT }
+	}
+	page grip {
+		image grip_picture { role icon background "gfx/hud/f_icon_dk_grip" }
+		article grip_text { label @MENUS0_DURATION_INSTANTANEOUS_NAREA }
+	}
+	page drain {
+		image drain_picture { role icon background "gfx/hud/f_icon_dk_drain" }
+		article drain_text { label @MENUS0_VARIABLE_NAREA_OF_EFFECT }
+	}
+	page light {
+		image light_picture { role icon background "gfx/hud/f_icon_dk_l1" }
+		article light_text { label @MENUS0_OF_EFFECT_LIVING_PERSONS }
+	}
+	page rage {
+		image rage_picture { role icon background "gfx/hud/f_icon_dk_rage" }
+		article rage_text { label @MENUS0_DURATION_VARIABLE_10 }
+	}
+	page power {
+		image power_picture { role icon background "gfx/hud/f_icon_dk_forceother" }
+		article power_text { label @MENUS0_EFFECT_JEDI_ALLIES_NEFFECT }
+	}
+	actions {
+		button back { role back label "BACK" help "Return to the previous menu." }
+	}
+}
+
+screen rulesMenu_weapons {
+	role reference
+	context main
+	title @MENUS3_WEAPON_RULES
+	uses main_nav
+	uses rules_chapters
+	back rulesMenu
+
+	tabs {
+		tab stun { label @MENUS0_STUN_BATON shows stun help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab saber { label @MENUS3_LIGHTSABER_CAPS shows saber help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab pistol { label @MENUS0_BLASTER_PISTOL shows pistol help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab brifle { label @MENUS0_BLASTER_RIFLE shows brifle help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab drifle { label @MENUS2_DISRUPTOR shows drifle help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab bowcast { label @MENUS3_BOWCASTER_CAPS shows bowcast help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab repeater { label @MENUS2_REPEATER shows repeater help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab demp2 { label @MENUS2_DEMP_2_1 shows demp2 help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab flech { label @MENUS2_FLECHETTE_1 shows flech help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab merr { label @MENUS2_MERRSONN shows merr help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab therm { label @MENUS2_THERMAL_DETONATOR shows therm help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab trip { label @MENUS2_TRIP_MINE shows trip help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+		tab detpack { label @MENUS2_DETPACK shows detpack help @MENUS3_DESCRIPTION_OF_A_WEAPON }
+	}
+	page stun {
+		image stun_picture { role icon background "gfx/hud/w_icon_stunbaton" }
+		article stun_text { label @MENUS0_COMMONLY_USED_TO_SUBDUE }
+	}
+	page saber {
+		image saber_picture { role icon background "gfx/hud/w_icon_lightsaber" }
+		article saber_text { label @MENUS0_AN_ELEGANT_WEAPON_FOR }
+	}
+	page pistol {
+		image pistol_picture { role icon background "gfx/hud/w_icon_briar" }
+		article pistol_text { label @MENUS0_KYLE_KATARN_S_WEAPON }
+	}
+	page brifle {
+		image brifle_picture { role icon background "gfx/hud/w_icon_blaster" }
+		article brifle_text { label @MENUS0_THE_PRIMARY_WEAPON_OF }
+	}
+	page drifle {
+		image drifle_picture { role icon background "gfx/hud/w_icon_disruptor" }
+		article drifle_text { label @MENUS0_THIS_NEFARIOUS_WEAPON }
+	}
+	page bowcast {
+		image bowcast_picture { role icon background "gfx/hud/w_icon_bowcaster" }
+		article bowcast_text { label @MENUS0_THIS_ARCHAIC_LOOKING }
+	}
+	page repeater {
+		image repeater_picture { role icon background "gfx/hud/w_icon_repeater" }
+		article repeater_text { label @MENUS0_THIS_DESTRUCTIVE_PROJECTILE }
+	}
+	page demp2 {
+		image demp2_picture { role icon background "gfx/hud/w_icon_demp2" }
+		article demp2_text { label @MENUS0_COMMONLY_REFERRED_TO }
+	}
+	page flech {
+		image flech_picture { role icon background "gfx/hud/w_icon_flechette" }
+		article flech_text { label @MENUS0_WIDELY_USED_BY_THE_CORPORATE }
+	}
+	page merr {
+		image merr_picture { role icon background "gfx/hud/w_icon_merrsonn" }
+		article merr_text { label @MENUS0_THE_PLX_2M_IS_AN_EXTREMELY }
+	}
+	page therm {
+		image therm_picture { role icon background "gfx/hud/w_icon_thermal" }
+		article therm_text { label @MENUS0_THE_THERMAL_DETONATOR }
+	}
+	page trip {
+		image trip_picture { role icon background "gfx/hud/w_icon_tripmine" }
+		article trip_text { label @MENUS0_TRIP_MINES_CONSIST_OF }
+	}
+	page detpack {
+		image detpack_picture { role icon background "gfx/hud/w_icon_detpack" }
+		article detpack_text { label @MENUS0_A_DETONATION_PACK_IS }
+	}
+	actions {
+		button back { role back label "BACK" help "Return to the previous menu." }
+	}
+}
+
+screen rulesMenu_items {
+	role reference
+	context main
+	title @MENUS3_ITEM_RULES
+	uses main_nav
+	uses rules_chapters
+	back rulesMenu
+
+	tabs {
+		tab medpac { label @MENUS0_MEDPAC shows medpac help @MENUS0_DESCRIPTION_OF_ITEM_TYPE }
+		tab bacta { label @MENUS3_BACTA_CAPS shows bacta help @MENUS0_DESCRIPTION_OF_ITEM_TYPE }
+		tab seeker { label @MENUS3_SEEKER_CAPS shows seeker help @MENUS0_DESCRIPTION_OF_ITEM_TYPE }
+		tab sentry { label @MENUS3_SENTRY_CAPS shows sentry help @MENUS0_DESCRIPTION_OF_ITEM_TYPE }
+		tab stationary { label @MENUS0_STATIONARY_SHIELD shows stationary help @MENUS0_DESCRIPTION_OF_ITEM_TYPE }
+		tab personal { label @MENUS0_PERSONAL_SHIELD_ARMOR shows personal help @MENUS0_DESCRIPTION_OF_ITEM_TYPE }
+	}
+	page medpac {
+		image medpac_picture { role icon background "gfx/hud/i_icon_medkit" }
+		article medpac_text { label @MENUS0_THE_MEDPAC_IS_A_SMALL }
+	}
+	page bacta {
+		image bacta_picture { role icon background "gfx/hud/i_icon_bacta" }
+		article bacta_text { label @MENUS0_BACTA_CANISTERS_ARE_PORTABLE }
+	}
+	page seeker {
+		image seeker_picture { role icon background "gfx/hud/i_icon_seeker" }
+		article seeker_text { label @MENUS0_AN_ATTACK_DRONE_SIMILAR }
+	}
+	page sentry {
+		image sentry_picture { role icon background "gfx/hud/i_icon_sentrygun" }
+		article sentry_text { label @MENUS0_THIS_DEADLY_WEAPON_IS }
+	}
+	page stationary {
+		image stationary_picture { role icon background "gfx/hud/i_icon_shieldwall" }
+		article stationary_text { label @MENUS0_THIS_STATIONARY_ENERGY }
+	}
+	page personal {
+		image personal_picture { role icon background "gfx/hud/i_icon_psd" aspect 2.14 }
+		article personal_text { label @MENUS0_THE_PERSONAL_SHIELD_IS }
+	}
+	actions {
+		button back { role back label "BACK" help "Return to the previous menu." }
+	}
+}

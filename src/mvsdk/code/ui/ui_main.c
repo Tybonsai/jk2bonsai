@@ -483,6 +483,66 @@ static const char *GetNetSourceString(int iSource)
 
 
 
+/*
+=================
+UI_LoadControlArt, UI_ControlArt
+
+A menu theme's control art (scroll bars, sliders, switches), where one is installed, kept beside JK2's own:
+the menus are built in one look or the other (Model_Build), and its art goes with it.
+=================
+*/
+#define CONTROL_ART	10
+static qhandle_t	controlArt[2][CONTROL_ART];		// JK2's, the theme's (0: none)
+
+static qhandle_t *UI_ControlSlot( int i ) {
+	qhandle_t *slots[CONTROL_ART];
+
+	slots[0] = &uiInfo.uiDC.Assets.scrollBar;
+	slots[1] = &uiInfo.uiDC.Assets.scrollBarArrowDown;
+	slots[2] = &uiInfo.uiDC.Assets.scrollBarArrowUp;
+	slots[3] = &uiInfo.uiDC.Assets.scrollBarArrowLeft;
+	slots[4] = &uiInfo.uiDC.Assets.scrollBarArrowRight;
+	slots[5] = &uiInfo.uiDC.Assets.scrollBarThumb;
+	slots[6] = &uiInfo.uiDC.Assets.sliderBar;
+	slots[7] = &uiInfo.uiDC.Assets.sliderThumb;
+	slots[8] = &uiInfo.uiDC.Assets.themeToggleOn;
+	slots[9] = &uiInfo.uiDC.Assets.themeToggleOff;
+	return slots[i];
+}
+
+static void UI_LoadControlArt( void ) {
+	static const char *themeArt[CONTROL_ART] = { ASSET_THEME_SCROLLBAR, ASSET_THEME_SCROLLBAR_ARROWDOWN, ASSET_THEME_SCROLLBAR_ARROWUP,
+		ASSET_THEME_SCROLLBAR_ARROWLEFT, ASSET_THEME_SCROLLBAR_ARROWRIGHT, ASSET_THEME_SCROLL_THUMB,
+		ASSET_THEME_SLIDER_BAR, ASSET_THEME_SLIDER_THUMB, ASSET_THEME_TOGGLE_ON, ASSET_THEME_TOGGLE_OFF };
+	fileHandle_t	f;
+	int				i;
+
+	uiInfo.uiDC.Assets.themeToggleOn = uiInfo.uiDC.Assets.themeToggleOff = 0;	// JK2 has no switch: words
+	for ( i = 0; i < CONTROL_ART; i++ ) {
+		controlArt[0][i] = *UI_ControlSlot( i );
+		controlArt[1][i] = 0;
+	}
+	if ( trap_FS_FOpenFile( ASSET_THEME_SLIDER_BAR ".tga", &f, FS_READ ) >= 0 ) {
+		trap_FS_FCloseFile( f );
+		for ( i = 0; i < CONTROL_ART; i++ ) {
+			controlArt[1][i] = trap_R_RegisterShaderNoMip( themeArt[i] );
+		}
+	}
+	UI_ControlArt( qtrue );
+}
+
+// the theme's control art (where it has one, else JK2's), or JK2's own
+void UI_ControlArt( qboolean themed ) {
+	int i;
+
+	if ( !controlArt[0][0] ) {
+		return;										// not loaded yet (AssetCache)
+	}
+	for ( i = 0; i < CONTROL_ART; i++ ) {
+		*UI_ControlSlot( i ) = themed && controlArt[1][i] ? controlArt[1][i] : controlArt[0][i];
+	}
+}
+
 void AssetCache() {
 	int n;
 	//if (Assets.textFont == NULL) {
@@ -506,36 +566,7 @@ void AssetCache() {
 	uiInfo.uiDC.Assets.scrollBarThumb = trap_R_RegisterShaderNoMip( ASSET_SCROLL_THUMB );
 	uiInfo.uiDC.Assets.sliderBar = trap_R_RegisterShaderNoMip( ASSET_SLIDER_BAR );
 	uiInfo.uiDC.Assets.sliderThumb = trap_R_RegisterShaderNoMip( ASSET_SLIDER_THUMB );
-	{	// a menu theme's control art where one is installed
-		static const char *themeArt[] = { ASSET_THEME_SCROLLBAR, ASSET_THEME_SCROLLBAR_ARROWDOWN, ASSET_THEME_SCROLLBAR_ARROWUP,
-			ASSET_THEME_SCROLLBAR_ARROWLEFT, ASSET_THEME_SCROLLBAR_ARROWRIGHT, ASSET_THEME_SCROLL_THUMB,
-			ASSET_THEME_SLIDER_BAR, ASSET_THEME_SLIDER_THUMB };
-		qhandle_t *themeSlot[8];
-		fileHandle_t f;
-		int i;
-
-		themeSlot[0] = &uiInfo.uiDC.Assets.scrollBar;
-		themeSlot[1] = &uiInfo.uiDC.Assets.scrollBarArrowDown;
-		themeSlot[2] = &uiInfo.uiDC.Assets.scrollBarArrowUp;
-		themeSlot[3] = &uiInfo.uiDC.Assets.scrollBarArrowLeft;
-		themeSlot[4] = &uiInfo.uiDC.Assets.scrollBarArrowRight;
-		themeSlot[5] = &uiInfo.uiDC.Assets.scrollBarThumb;
-		themeSlot[6] = &uiInfo.uiDC.Assets.sliderBar;
-		themeSlot[7] = &uiInfo.uiDC.Assets.sliderThumb;
-		uiInfo.uiDC.Assets.themeToggleOn = uiInfo.uiDC.Assets.themeToggleOff = 0;
-		if ( trap_FS_FOpenFile( ASSET_THEME_SLIDER_BAR ".tga", &f, FS_READ ) >= 0 ) {
-			trap_FS_FCloseFile( f );
-			for ( i = 0; i < 8; i++ ) {
-				qhandle_t h = trap_R_RegisterShaderNoMip( themeArt[i] );
-
-				if ( h ) {
-					*themeSlot[i] = h;
-				}
-			}
-			uiInfo.uiDC.Assets.themeToggleOn = trap_R_RegisterShaderNoMip( ASSET_THEME_TOGGLE_ON );
-			uiInfo.uiDC.Assets.themeToggleOff = trap_R_RegisterShaderNoMip( ASSET_THEME_TOGGLE_OFF );
-		}
-	}
+	UI_LoadControlArt();
 
 	for( n = 0; n < NUM_CROSSHAIRS; n++ ) {
 		uiInfo.uiDC.Assets.crosshairShader[n] = trap_R_RegisterShaderNoMip( va("gfx/2d/crosshair%c", 'a' + n ) );
@@ -759,11 +790,22 @@ const char *UI_GetStripEdString(const char *refSection, const char *refName)
 #define	UI_FPS_FRAMES	4
 static char serverInfo[MAX_INFO_STRING];
 static int serverGameType;
+// uiScript menuTheme (the Menu Theme setting's action): when ui_theme is not the theme the menus were
+// built in, they are read again at the start of the next frame, before anything is drawn (not from inside
+// the script that asked, whose menu would go; and not by exec "ui_load", which waits behind whatever the
+// command buffer already holds). A dropdown's action also runs when its list opens: nothing changed yet.
+static qboolean uiReloadMenus;
+
 void _UI_Refresh( int realtime )
 {
 	static int index;
 	static int	previousTimes[UI_FPS_FRAMES];
 	static int nextRefresh;
+
+	if ( uiReloadMenus ) {
+		uiReloadMenus = qfalse;
+		UI_Load();
+	}
 
 	//if ( !( trap_Key_GetCatcher() & KEYCATCH_UI ) ) {
 	//	return;
@@ -978,12 +1020,13 @@ const char *GetMenuBuffer(const char *filename) {
 
 }
 
+// a menu file's assetGlobalDef, or a theme's assets (ui_model.c, through the token feed)
 qboolean Asset_Parse(int handle) {
 	char	stripedFile[MAX_STRING_CHARS];
 	pc_token_t token;
 	const char *tempStr;
 
-	if (!trap_PC_ReadToken(handle, &token))
+	if (!UI_PC_ReadToken(handle, &token))
 		return qfalse;
 	if (Q_stricmp(token.string, "{") != 0) {
 		return qfalse;
@@ -993,7 +1036,7 @@ qboolean Asset_Parse(int handle) {
 
 		memset(&token, 0, sizeof(pc_token_t));
 
-		if (!trap_PC_ReadToken(handle, &token))
+		if (!UI_PC_ReadToken(handle, &token))
 			return qfalse;
 
 		if (Q_stricmp(token.string, "}") == 0) {
@@ -1234,7 +1277,8 @@ qboolean Load_Menu(int handle) {
 }
 
 /*
-Menu themes. A package may bring a whole set of menus in ui/mvtheme/: menus.txt (the menu list
+Menu themes of menu files (before the menu model; a theme now is a stylesheet, ui_model.c). A package may
+bring a whole set of menus in ui/mvtheme/: menus.txt (the menu list
 for the main menu) and ingame.txt (in a game), the menus themselves anywhere but at the stock paths.
 This module loads those lists instead of the stock ones. A mod's own ui.qvm does not know the
 folder and never sees them, so a theme installed in base/ cannot break a server's mod: in a game it
@@ -1371,32 +1415,17 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 	// a theme's menus: its own list (UI_ThemeMenus), or menus of its folder in JK2's list
 	theme = (qboolean)( uiThemeMenus || !Q_stricmpn( menuFile, "ui/mvtheme/", 11 ) );
 
-	// The engine's own pop-ups, always: a menu of one of their names gives way (a theme made before the
-	// engine had them). A theme styles them (ui/mvtheme/dialog.menu, Menus_ApplyDialogStyle).
+	// The engine's own pop-ups are screens of the menu model (role panel, ui/jk2mv/model): the download
+	// questions and the updater's and crash report's on the main menu only; a bug report, What's New, the
+	// music playlist, the kill tracker, the name editor, the profile questions, the lightsaber's colour,
+	// Force Rules and the AI Padawans' pages in both places. A menu of one of their names gives way (a theme
+	// made before the engine had them). A theme restyles their parts (its dialogStyle, Menus_ApplyDialogStyle).
 	first = Menu_Count();
-	if ( !uiInfo.inGameLoad )
-	{
-		UI_ParseMenu("ui/jk2mv/download_popup.menu");
-		UI_ParseMenu("ui/jk2mv/download_info.menu");
-		UI_ParseMenu("ui/jk2mv/update_popup.menu");		// jk2bonsai's updater (src/client/cl_update.cpp)
-		UI_ParseMenu("ui/jk2mv/report_popup.menu");		// the last run's crash report (src/client/cl_report.cpp)
-	}
-	UI_ParseMenu("ui/jk2mv/bugreport_popup.menu");		// a bug report, on the main menu and in game (cl_report.cpp)
-	UI_ParseMenu("ui/jk2mv/changelog_popup.menu");		// What's New, on the main menu and in game (cl_update.cpp)
-	UI_ParseMenu("ui/jk2mv/music_playlist.menu");		// the music player's playlist (ui_music.c)
-	UI_ParseMenu("ui/jk2mv/killtracker.menu");			// the kill tracker's records (ui_killtracker.c)
-	UI_ParseMenu("ui/jk2mv/edit_name.menu");			// the name editor (ui_nameedit.c)
-	UI_ParseMenu("ui/jk2mv/profiles.menu");				// asks before a profile or the custom character is forgotten (ui_profiles.c)
-	UI_ParseMenu("ui/jk2mv/sabercolor.menu");			// the lightsaber's colour (ui_colour.c)
-	UI_ParseMenu("ui/jk2mv/forcerules.menu");			// Force Rules, from Host Game (UI_ForceRulesScript)
-	UI_ParseMenu("ui/jk2mv/ai_padawans.menu");				// the player's AI Padawans (ui_ai_padawans.c)
-	UI_ParseMenu("ui/jk2mv/ai_padawan_tab.menu");			// the AI Padawans' tab: Custom Padawans and Training
-	UI_ParseMenu("ui/jk2mv/ai_padawan_add.menu");			// ... and ADD's pop-up: who a new one copies, its looks
-	UI_ParseMenu("ui/jk2mv/ai_padawan_page.menu");			// ... and a padawan's page
-	UI_ParseMenu("ui/jk2mv/ai_padawan_options.menu");		// ... and the options of its runs (TRAIN, PRACTICE)
-	UI_ParseMenu("ui/jk2mv/ai_padawan_players.menu");		// the players they learn from (src/client/cl_ai_padawan_players.cpp)
 	if ( theme && UI_FileExists( "ui/mvtheme/dialog.menu" ) ) {
 		UI_ParseMenu("ui/mvtheme/dialog.menu");			// the theme's look for them: menu dialogStyle
+	}
+	if ( reset ) {
+		Model_Build();									// the menu model's screens, in the theme's look (ui_model.c)
 	}
 	Menus_GiveWay( first );
 	Menus_ExpandEngineRows();							// the engine's settings onto their pages (ui/jk2mv/settings.txt)
@@ -1413,6 +1442,7 @@ void UI_LoadMenus(const char *menuFile, qboolean reset) {
 void UI_Load() {
 	char *menuSet;
 	char lastName[1024];
+	char lastTab[64];
 	menuDef_t *menu = Menu_GetFocused();
 
 	if (menu && menu->window.name) {
@@ -1421,6 +1451,11 @@ void UI_Load() {
 	else
 	{
 		lastName[0] = 0;
+	}
+	// a screen of the menu model opens again on the tab it showed (Setup's Menu Theme reloads the menus)
+	lastTab[0] = 0;
+	if ( lastName[0] ) {
+		trap_Cvar_VariableStringBuffer( va( "ui_model_tab_%s", lastName ), lastTab, sizeof( lastTab ) );
 	}
 
 	if (uiInfo.inGameLoad)
@@ -1449,6 +1484,7 @@ void UI_Load() {
 	UI_LoadMenus(menuSet, qtrue);
 	Menus_CloseAll();
 	Menus_ActivateByName(lastName);
+	Model_RestoreTab( lastName, lastTab );
 
 }
 
@@ -3379,7 +3415,7 @@ static void UI_OwnerDraw(float x, float y, float w, float h, float text_x, float
 		UI_CC_DrawOwner( ownerDraw, &rect );
 		break;
 	case UI_CC_HEADGRID:
-		UI_CC_DrawHeadGrid( &rect );
+		UI_CC_DrawHeadGrid( &rect, (int)special );
 		break;
 	case UI_SABERSWATCH:
 		UI_DrawSaberSwatch( &rect );
@@ -5101,7 +5137,7 @@ void UI_GetVideoSetup ( void )
 }
 
 /*
-Force Rules (ui/jk2mv/forcerules.menu), opened from Host Game: a choice a power, ui_forceRule0 to 17 in
+Force Rules (ui/jk2mv/model/forcerules.txt), opened from Host Game: a choice a power, ui_forceRule0 to 17 in
 the order of forcePowers_t (-1 off, 0 each player's own choice, 1 to 3 the level every player has), and
 Sabers Only, ui_forceRulesSaberOnly. Under them the server's settings: g_forcePowerDisable (a bit a power
 off), g_forcePowerFixed (a digit a power, bg_misc.c BG_ForcePowerFixed) and g_weaponDisable
@@ -5437,6 +5473,20 @@ static void UI_RunMenuScript(const char **args)
 			Controls_SetConfig(qtrue);
 		} else if (Q_stricmp(name, "loadControls") == 0) {
 			Controls_GetConfig();
+		} else if (Q_stricmp(name, "menuTheme") == 0) {
+			if (Model_ThemeChanged()) {
+				uiReloadMenus = qtrue;		// the next frame (_UI_Refresh)
+			}
+		} else if (Q_stricmp(name, "modelPage") == 0) {
+			// a page of a screen of the menu model, as its tab would show it (ui_model.c)
+			const char *screen, *page;
+			if (String_Parse(args, &screen)) {
+				char screenName[MAX_QPATH];
+				Q_strncpyz(screenName, screen, sizeof(screenName));
+				if (String_Parse(args, &page)) {
+					Model_ShowPage(screenName, page);
+				}
+			}
 		} else if (Q_stricmp(name, "clearError") == 0) {
 			trap_Cvar_Set("com_errorMessage", "");
 		} else if (Q_stricmp(name, "loadGameInfo") == 0) {
@@ -6730,7 +6780,7 @@ static void UI_BuildServerStatus(qboolean force) {
 ==================
 What's New
 
-jk2bonsai's changelog in the pop-up ui/jk2mv/changelog_popup.menu (opened by the engine,
+jk2bonsai's changelog in the pop-up ui/jk2mv/model/changelog_popup.txt (opened by the engine,
 src/client/cl_update.cpp): CHANGELOG.md, which the build puts in assetsmv.pk3 as
 ui/jk2mv/changelog.txt, in lines that fit the pop-up's list. ui_changelogSince says which
 versions: "" this one's notes (a new install), a version those after it (an update), "all"
@@ -9034,6 +9084,7 @@ vmCvar_t	ui_cc_code;
 vmCvar_t	ui_cc_skin;
 vmCvar_t	ui_cc_applied;
 vmCvar_t	ui_cc_gridRows;
+vmCvar_t	ui_theme;
 
 vmCvar_t	ui_team_fraglimit;
 vmCvar_t	ui_team_timelimit;
@@ -9178,6 +9229,7 @@ static const cvarTable_t cvarTable[] = {
 	{ &ui_cc_skin, "ui_cc_skin", "", CVAR_ARCHIVE },		// ... and its colours
 	{ &ui_cc_applied, "ui_cc_applied", "", CVAR_ARCHIVE },	// the custom character last applied, "cc_<code>/<skin>": the grid's first tile
 	{ &ui_cc_gridRows, "ui_cc_gridRows", "0", CVAR_ARCHIVE },	// rows of the character grid, 1-5; 0: as many as show every head
+	{ &ui_theme, "ui_theme", "", CVAR_ARCHIVE },	// the menus' look: ui/themes/<name>.style (ui_model.c); empty: an installed one
 
 	{ &ui_team_fraglimit, "ui_team_fraglimit", "0", CVAR_ARCHIVE },
 	{ &ui_team_timelimit, "ui_team_timelimit", "20", CVAR_ARCHIVE },

@@ -315,6 +315,11 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "ui_menuRects") == 0 ) {	// where each item of a menu is (ui_model.c), for tests
+		Model_PrintRects( UI_Argv( 1 ) );
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "bonsaiReportPopup" ) == 0 )
 	{ // the engine offers the last run's crash report on the main menu (src/client/cl_report.cpp)
 		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_report" ) )

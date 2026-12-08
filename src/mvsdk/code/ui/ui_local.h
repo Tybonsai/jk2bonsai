@@ -1276,7 +1276,7 @@ qboolean	trap_CC_G2_SetBoneAnim( void *ghoul2, int modelIndex, const char *boneN
 void		trap_CC_R_CapturePortrait( int x, int y, int w, int h, const char *model );
 void		UI_CC_Script( const char **args );
 // ui_charselect.c, and what it and the creator share
-void		UI_CC_DrawHeadGrid( rectDef_t *rect );
+void		UI_CC_DrawHeadGrid( rectDef_t *rect, int themeRows );
 void		UI_AIPadawans_DrawPortrait( int which, float x, float y, float w, float h );
 void		UI_CC_DrawSelected( rectDef_t *rect );
 void		UI_CC_DrawRing( rectDef_t *rect );
@@ -1292,6 +1292,7 @@ float		UI_CC_RawCursorY( void );
 qboolean	UI_CC_RawMouseDown( void );			// the button whatever is on top: a press is when it goes down
 void		UI_CC_Idle( qboolean secondSkeleton, int *first, int *count, float *fps );
 const char	*UI_CC_SkeletonName( void );
+qboolean	UI_CC_Available( void );
 // ui_main.c: the head list the grid draws
 int			UI_CC_HeadCount( void );
 qhandle_t	UI_CC_HeadIcon( int index );
@@ -1337,6 +1338,15 @@ void		UI_SaberSixColor( int n, int rgb[3] );
 void		UI_SaberPreset( int n );
 void		UI_SaberColorChanged( void );
 void		UI_SetColor1( int saber, const char *style );
+
+// ui_model.c: the menu model and the menu themes
+void		Model_Build( void );
+void		UI_ControlArt( qboolean themed );
+qboolean	Asset_Parse( int handle );			// assetGlobalDef's keywords (ui_main.c); a theme's assets too
+void		Model_PrintRects( const char *name );
+void		Model_ShowPage( const char *screen, const char *page );
+void		Model_RestoreTab( const char *screen, const char *tab );
+qboolean	Model_ThemeChanged( void );
 
 // ui_nameedit.c: the name editor
 void		UI_NameEdit_Draw( float x, float y, float w, float h );

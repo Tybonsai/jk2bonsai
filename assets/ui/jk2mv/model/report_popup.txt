@@ -1,0 +1,28 @@
+// report_popup.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  jk2bonsai's crash reports: shown on the main menu after the game crashed or stopped with an
+//  error, when the player has not chosen yet or chose to be asked (cl_crashReport 0 or 1;
+//  src/client/cl_report.cpp opens it with the UI command bonsaiReportPopup). The first time it
+//  asks whether to send reports automatically; after Ask each time, whether to send this one.
+//  Its look is the download pop-up's.
+
+screen bonsai_report {
+	role panel
+	context main
+	onEsc { exec "bonsai_report discard" close bonsai_report }
+	text screenTitle { role title label "jk2bonsai Crash Report" }
+	text what { cvar "cl_reportWhat" }
+	text summary { cvar "cl_reportSummary" }
+	text why1 { label "A report helps get it fixed. It holds the error, the" }
+	text why2 { label "game's version and the end of the console, without" }
+	text why3 { label "your name, folders or addresses. It is public on GitHub." }
+	text askFirst { label "Send crash reports automatically?" cvarTest "cl_crashReport" showCvar { "0" } }
+	text askFirst2 { label "(Setup, JK2BONSAI, Crash Reports changes it later.)" cvarTest "cl_crashReport" showCvar { "0" } }
+	text askThis { label "Send this report?" cvarTest "cl_crashReport" showCvar { "1" } }
+	button yesText { label "Yes" cvarTest "cl_crashReport" showCvar { "0" } do { exec "seta cl_crashReport 2 ; bonsai_report send" close bonsai_report } }
+	button askEachText { label "Ask each time" cvarTest "cl_crashReport" showCvar { "0" } do { exec "seta cl_crashReport 1" } }
+	button neverText { label "Never" cvarTest "cl_crashReport" showCvar { "0" } do { exec "seta cl_crashReport 3 ; bonsai_report discard" close bonsai_report } }
+	button sendText { label "Send" cvarTest "cl_crashReport" showCvar { "1" } do { exec "bonsai_report send" close bonsai_report } }
+	button dontSendText { label "Don't send" cvarTest "cl_crashReport" showCvar { "1" } do { exec "bonsai_report discard" close bonsai_report } }
+}

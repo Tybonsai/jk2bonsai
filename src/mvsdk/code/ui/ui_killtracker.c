@@ -4,7 +4,7 @@ The kill tracker's records in the menus
 
 The engine keeps the records (src/client/cl_killtracker.cpp): for every other player met, by name,
 the kills, the deaths and the duels won and lost. This file shows them as a table in a pop-up
-(ui/jk2mv/killtracker.menu, opened from the game settings):
+(ui/jk2mv/model/killtracker.txt, opened from the game settings):
 
   ownerdraw UI_KT_TABLE   a heading for every column (a click sorts by it, another turns the order
                           round), a row for every opponent with a bar to scroll, and the totals

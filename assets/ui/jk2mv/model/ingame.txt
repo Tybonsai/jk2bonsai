@@ -1,0 +1,167 @@
+// In game: the menu Escape opens over the game (role pause) and its small boxes (role box) for the server's
+// details, joining a team, voting, adding a bot and leaving; leaving asks first (docs/menu-model-spec.md).
+// The entries are JK2's, with their ids, in JK2's order; RESUME goes back to the game. A look may give an
+// entry its own words (label) and its own place in the list (order), never leave one out. A box's Cancel
+// or Done does what Escape does (a back twin: a look may leave it out). The pages the menu opens (the
+// player, Setup, Call Vote, the AI Padawans) stay open over it.
+
+screen ingame {
+	role pause
+	context game
+	onEsc { uiScript closeingame ; }
+	nav {
+		button resume { label "RESUME" do { uiScript closeingame ; } help "Return to the game." }
+		button about { label @MENUS0_ABOUT do { open ingame_about ; } help "This server's name, map and rules." }
+		button join { label @MENUS0_JOIN cvarTest "ui_singleplayeractive" disableCvar { "1" } do { open ingame_join ; }
+			help "Join the game, pick a team or watch." }
+		button addBot { label @MENUS0_ADD_BOT cvarTest "ui_singleplayeractive" disableCvar { "1" } do { open ingame_addbot ; }
+			help "Add a computer-controlled player." }
+		button player { label @MENUS0_PLAYER2 do { open ingame_player ; } help "Your name, character, lightsaber and Force powers." }
+		button controls { label @MENUS0_CONTROLS2 do { uiScript getvideosetup ; open setup_menu ; uiScript modelPage setup_menu controls ; }
+			help "Keys and the mouse." }
+		button setup { label @MENUS3_SETUP_INGAME do { uiScript getvideosetup ; open setup_menu ; uiScript modelPage setup_menu display ; }
+			help "Display, sound and game options." }
+		button vote { label @MENUS0_VOTE cvarTest "ui_singleplayeractive" disableCvar { "1" } do { open ingame_vote ; }
+			help "Vote on the question in progress." }
+		button callvote { label @MENUS1_CALL_VOTE cvarTest "ui_singleplayeractive" disableCvar { "1" } do { open ingame_callvote ; }
+			help "Ask the players to vote on a change." }
+		button leave { label @MENUS3_EXIT_INGAME do { open ingame_leave ; } help "Return to the main menu, restart the match or quit." }
+		button aiPadawans { label "AI PADAWANS" do { open ai_padawan_tab ; }
+			help "Your AI Padawans: make them, train them, see who they learn from." }
+	}
+	// the music player (ownerdraw 313: UI_MUSIC_BAR, ui_music.c)
+	custom music_bar { role music ownerdraw 313 decoration }
+}
+
+// the server's details, as the game reports them (game types 6 to 8 have a capture limit where the others
+// have a frag limit; a duel its duel limit)
+screen ingame_about {
+	role box
+	context game
+	title "SERVER INFO"
+	onEsc { close ingame_about ; }
+	edit about_hostname { label @MENUS0_HOST_NAME cvar "ui_about_hostname" decoration }
+	edit about_address { label @MENUS1_ADDRESS cvar "cl_currentServerAddress" decoration }
+	edit about_mapname { label @MENUS0_MAP_NAME cvar "ui_about_mapname" decoration }
+	choice about_gametype { label @MENUS1_TYPE cvar "ui_about_gametype" decoration
+		cvarFloatList { @MENUS1_FREE_FOR_ALL 0 @MENUS1_HOLOCRON_FFA 1 @MENUS1_JEDI_MASTER 2 @MENUS1_DUEL 3 @MENUS1_FREE_FOR_ALL 4
+			@MENUS1_TEAM_FFA 5 @MENUS1_SAGA 6 @MENUS1_CAPTURE_THE_FLAG 7 @MENUS1_CAPTURE_THE_YSALIMARI 8 } }
+	edit about_maxclients { label @MENUS0_MAXIMUM_PLAYERS cvar "ui_about_maxclients" decoration }
+	edit about_timelimit { label @MENUS0_TIME_LIMIT cvar "ui_about_timelimit" decoration }
+	edit about_fraglimit { label @MENUS0_FRAG_LIMIT cvar "ui_about_fraglimit" cvarTest "ui_about_gametype" hideCvar { "6" ; "7" ; "8" } decoration }
+	edit about_capturelimit { shares about_fraglimit label @MENUS1_CAPTURE_LIMIT cvar "ui_about_capturelimit"
+		cvarTest "ui_about_gametype" showCvar { "6" ; "7" ; "8" } decoration }
+	edit about_duellimit { label @MENUS0_DUEL_LIMIT cvar "ui_about_duellimit" cvarTest "ui_about_gametype" showCvar { "3" } decoration }
+	edit about_botminplayers { label @MENUS1_MINIMUM_PLAYERS cvar "ui_about_botminplayers" decoration }
+	edit about_version { label @MENUS0_VERSION cvar "version" decoration }
+	actions {
+		button about_done { role back label @MENUS1_DONE }
+	}
+}
+
+// a team to play on (game types 5 to 8 have teams), or the game without teams; or watching
+screen ingame_join {
+	role box
+	context game
+	title "JOIN GAME"
+	onEsc { close ingame_join ; }
+	button team_auto { label @MENUS0_AUTO_TEAM cvarTest "ui_about_gametype" showCvar { "5" ; "6" ; "7" ; "8" }
+		do { exec "cmd team free" ; uiScript closeingame ; } }
+	button team_red { label @MENUS0_TEAM_RED cvarTest "ui_about_gametype" showCvar { "5" ; "6" ; "7" ; "8" }
+		do { exec "cmd team red" ; uiScript closeingame ; } }
+	button team_blue { label @MENUS0_TEAM_BLUE cvarTest "ui_about_gametype" showCvar { "5" ; "6" ; "7" ; "8" }
+		do { exec "cmd team blue" ; uiScript closeingame ; } }
+	button team_spectate { label @MENUS0_SPECTATE cvarTest "ui_about_gametype" showCvar { "5" ; "6" ; "7" ; "8" }
+		do { exec "cmd team s" ; uiScript closeingame ; } }
+	button join_game { shares team_auto label @MENUS0_JOIN_GAME cvarTest "ui_about_gametype" hideCvar { "5" ; "6" ; "7" ; "8" }
+		do { exec "cmd team free" ; uiScript closeingame ; } }
+	button join_spectate { shares team_red label @MENUS0_SPECTATE cvarTest "ui_about_gametype" hideCvar { "5" ; "6" ; "7" ; "8" }
+		do { exec "cmd team s" ; uiScript closeingame ; } }
+	actions {
+		button join_cancel { role back label "Cancel" }
+	}
+}
+
+// a vote on the question in progress
+screen ingame_vote {
+	role box
+	context game
+	title "VOTE"
+	onEsc { close ingame_vote ; }
+	text vote_help { role help label "Cast your vote on the question in progress." }
+	actions {
+		button vote_yes { label @MENUS0_YES do { exec "vote yes" ; uiScript closeingame ; } }
+		button vote_no { label @MENUS0_NO do { exec "vote no" ; uiScript closeingame ; } }
+		button vote_cancel { role back label "Cancel" }
+	}
+}
+
+// a computer-controlled player: which, on which team (with teams), how good
+screen ingame_addbot {
+	role box
+	context game
+	title "ADD BOT"
+	onEsc { close ingame_addbot ; }
+	custom bot_name { label @MENUS0_NAME ownerdraw UI_BOTNAME }
+	custom bot_team { label @MENUS0_TEAM ownerdraw UI_REDBLUE cvarTest "ui_about_gametype" disableCvar { "0" ; "1" ; "2" ; "3" ; "4" } }
+	custom bot_skill { label @MENUS0_SKILL ownerdraw UI_BOTSKILL }
+	actions {
+		button bot_add { role primary label @MENUS0_ADD_BOT do { uiScript addBot ; uiScript closeingame ; } }
+		button bot_cancel { role back label "Cancel" }
+	}
+}
+
+// leaving: to the main menu, the match again (one's own server only), or out of the game; each asks first
+screen ingame_leave {
+	role box
+	context game
+	title "LEAVE GAME"
+	onEsc { close ingame_leave ; }
+	text leave_help { role help label "Return to the main menu, restart the match, or quit Jedi Knight II." }
+	actions {
+		button leave_main { label @MENUS0_MAIN_MENU do { close ingame_leave ; open ingame_leave_main ; } }
+		button leave_restart { label @MENUS2_RESTART_MATCH cvarTest "cl_currentServerAddress" enableCvar { "Localhost" }
+			do { close ingame_leave ; open ingame_leave_restart ; } }
+		button leave_quit { label @MENUS2_QUIT_PROGRAM do { close ingame_leave ; open ingame_leave_quit ; } }
+		button leave_cancel { role back label "Cancel" }
+	}
+}
+
+screen ingame_leave_main {
+	role box
+	context game
+	title "MAIN MENU"
+	onOpen { setfocus leave_main_no ; }
+	onEsc { close ingame_leave_main ; open ingame_leave ; }
+	text leave_main_question { label @MENUS2_GO_TO_MAIN_MENU }
+	actions {
+		button leave_main_yes { role primary label @MENUS0_YES do { uiScript leave ; } }
+		button leave_main_no { label @MENUS0_NO do { close ingame_leave_main ; open ingame_leave ; } }
+	}
+}
+
+screen ingame_leave_restart {
+	role box
+	context game
+	title "RESTART MATCH"
+	onOpen { setfocus leave_restart_no ; }
+	onEsc { close ingame_leave_restart ; open ingame_leave ; }
+	text leave_restart_question { label @MENUS2_MATCH }
+	actions {
+		button leave_restart_yes { role primary label @MENUS0_YES do { exec "map_restart" ; close ingame_leave_restart ; close ingame ; } }
+		button leave_restart_no { label @MENUS0_NO do { close ingame_leave_restart ; open ingame_leave ; } }
+	}
+}
+
+screen ingame_leave_quit {
+	role box
+	context game
+	title "QUIT"
+	onOpen { setfocus leave_quit_no ; }
+	onEsc { close ingame_leave_quit ; open ingame_leave ; }
+	text leave_quit_question { label @MENUS2_PROGRAM }
+	actions {
+		button leave_quit_yes { role primary label @MENUS0_YES do { uiScript quit ; } }
+		button leave_quit_no { label @MENUS0_NO do { close ingame_leave_quit ; open ingame_leave ; } }
+	}
+}

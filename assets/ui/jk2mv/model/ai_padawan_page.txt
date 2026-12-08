@@ -1,0 +1,68 @@
+// ai_padawan_page.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  An AI Padawan's page, opened from its row in the AI Padawans' tab (uiScript ai_padawan page <n>, ui_ai_padawans.c).
+//  The engine fills it (client/cl_ai_padawan_train.cpp, Pad_ShowPage) while ui_ai_padawanPageId names it: its name,
+//  what it is doing (ui_ai_padawanPageState; ui_ai_padawanPageRun idle, wait or run says which buttons show), who it
+//  copies, its network; while it runs its progress (ui_ai_padawanPageProg<i>), else its networks, the newest first, with
+//  USE for those not in use (ui_ai_padawanHist<i>, ...HistRow<i>, ...HistUse<i>). Its picture is ownerdraw 319, special
+//  200. CUSTOMIZE opens the AI Padawan list on it; TRAIN, PRACTICE, STOP, TAKE OUT and DELETE (asked first:
+//  ai_padawan_pagedelete) are uiScript ai_padawan run <what>.
+
+screen ai_padawan_page {
+	role panel
+	context both
+	onOpen { setFocus closeText }
+	onClose { uiScript ai_padawan pageClosed }
+	onEsc { close ai_padawan_page }
+	text screenTitle { role title label "AI Padawan" }
+	custom picture { ownerdraw 319 special 200 decoration }
+	text name { cvar "ui_ai_padawanPageName" }
+	text state { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "wait" , "ask" } }
+	text stateBusy { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" showCvar { "run" , "wait" , "ask" } }
+	text who { cvar "ui_ai_padawanPageWho" }
+	text net { cvar "ui_ai_padawanPageNet" }
+	button customizeText { label "CUSTOMIZE" help "Its looks, name and skill: the AI Padawan list." do { open ai_padawans } }
+	button trainText { label "TRAIN" help "Carries on from its own network with what was recorded of its person: its options first." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options train } }
+	button practiceText { label "PRACTICE" help "Carries on from its own network in games of its own: its options first." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options practice } }
+	button stopText { label "STOP" help "Stops its run: it keeps the network it had." cvarTest "ui_ai_padawanPageRun" showCvar { "run" } do { uiScript ai_padawan run stop } }
+	button takeoutText { label "TAKE OUT" help "Takes its run out of the queue." cvarTest "ui_ai_padawanPageRun" showCvar { "wait" } do { uiScript ai_padawan run takeout } }
+	text progHead { label "Its progress" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
+	text histHead { label "Its networks, the newest first" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } }
+	text prog0 { cvar "ui_ai_padawanPageProg0" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
+	text prog1 { cvar "ui_ai_padawanPageProg1" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
+	text prog2 { cvar "ui_ai_padawanPageProg2" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
+	text prog3 { cvar "ui_ai_padawanPageProg3" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
+	text hist0 { cvar "ui_ai_padawanHist0" cvarTest "ui_ai_padawanHistRow0" showCvar { "1" } }
+	button use0Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse0" showCvar { "1" } do { uiScript ai_padawan run use 0 } }
+	text hist1 { cvar "ui_ai_padawanHist1" cvarTest "ui_ai_padawanHistRow1" showCvar { "1" } }
+	button use1Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse1" showCvar { "1" } do { uiScript ai_padawan run use 1 } }
+	text hist2 { cvar "ui_ai_padawanHist2" cvarTest "ui_ai_padawanHistRow2" showCvar { "1" } }
+	button use2Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse2" showCvar { "1" } do { uiScript ai_padawan run use 2 } }
+	text hist3 { cvar "ui_ai_padawanHist3" cvarTest "ui_ai_padawanHistRow3" showCvar { "1" } }
+	button use3Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse3" showCvar { "1" } do { uiScript ai_padawan run use 3 } }
+	text hist4 { cvar "ui_ai_padawanHist4" cvarTest "ui_ai_padawanHistRow4" showCvar { "1" } }
+	button use4Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse4" showCvar { "1" } do { uiScript ai_padawan run use 4 } }
+	text hist5 { cvar "ui_ai_padawanHist5" cvarTest "ui_ai_padawanHistRow5" showCvar { "1" } }
+	button use5Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse5" showCvar { "1" } do { uiScript ai_padawan run use 5 } }
+	text askLine { cvar "ui_ai_padawanTrain" cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" , "asknv" } }
+	button downloadText { label "DOWNLOAD" help "Downloads the trainer once, then the run starts." cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" } do { uiScript ai_padawan run cpu } }
+	button processorText { label "PROCESSOR" help "Downloads the trainer for the processor." cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { uiScript ai_padawan run cpu } }
+	button nvidiaText { label "NVIDIA CARD" help "Downloads the trainer for the graphics card." cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { uiScript ai_padawan run cuda } }
+	button askcancelText { label "CANCEL" help "Nothing is downloaded; the runs asked for are taken out." cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" , "asknv" } do { uiScript ai_padawan run cancel } }
+	text histMore { cvar "ui_ai_padawanHistMore" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" } }
+	button deleteText { label "DELETE" help "Deletes it; its networks go to the Recycle Bin (asked first)." cvarTest "ui_ai_padawanPageRun" hideCvar { "run" } do { open ai_padawan_pagedelete } }
+	button closeText { label "CLOSE" do { close ai_padawan_page } }
+}
+
+screen ai_padawan_pagedelete {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close ai_padawan_pagedelete }
+	text screenTitle { role title label "Delete AI Padawan" }
+	text ask { cvar "ui_ai_padawanPageName" }
+	text ask2 { label "Delete it? Its networks go to the Recycle Bin." }
+	button yesText { label "YES" do { uiScript ai_padawan run delete } }
+	button noText { label "NO" do { close ai_padawan_pagedelete } }
+}

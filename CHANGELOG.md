@@ -4,6 +4,24 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.7.0
+
+- **The menus are the engine's own, and a theme only changes how they look.** Every screen, tab, row,
+  button and pop-up now comes with the engine, so an update brings new pages and settings to every
+  player, whatever theme they use. Without a theme the menus look as Jedi Knight II's do; **Menu Theme**
+  in Setup, JK2BONSAI, picks an installed theme, and the menus reload in its look. A theme can rename,
+  move and restyle things, but it can't leave anything out.
+- **The pop-ups match the menus around them**: downloads, updates, bug reports, What's New, the music
+  playlist, the kill tracker, the name editor, saber colour, Force Rules and the AI Padawans' pages. They
+  look like the rest of the menus in Jedi Knight II's look and in a theme.
+- **The character creator also works in Jedi Knight II's look**, laid out like Setup, whenever a set
+  of character parts is installed. Without one the character grid shows only the standard models, and
+  it has as many rows as the look gives it.
+- **Escape on the Player page in the game goes back to the game's menu** instead of closing every menu.
+- **Other mods' menus still load.** A mod's menu with the name of one of the engine's screens gives way
+  to that screen, and any other menu loads as the mod wrote it. A mod can also add its own tabs, rows
+  and pop-ups to the engine's screens, and every theme shows them.
+
 ## 0.6.1
 
 - **AI PADAWANS in Setup**: a tab of its own beside JK2BONSAI, on the main menu and in the game,

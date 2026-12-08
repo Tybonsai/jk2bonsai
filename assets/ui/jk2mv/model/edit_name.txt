@@ -1,0 +1,19 @@
+// edit_name.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  The name editor: the player's name with emoji, colours of the player's own and a font. Opened by a
+//  click on a menu's name field (ui_shared.c, Item_IsNameField). All of it but the two buttons is
+//  drawn by the menu module (ownerdraw 318, UI_NAMEEDIT in ui_nameedit.c), which also takes the keys.
+//  Done keeps the name; Cancel and Escape leave it as it was.
+
+screen edit_name {
+	role panel
+	context both
+	onOpen { uiScript nameEdit start }
+	onEsc { close edit_name }
+	text screenTitle { role title label "Edit Name" }
+	// the name, the Emoji, Colour and Font buttons and what they open
+	custom editor { ownerdraw 318 decoration }
+	button doneText { label @MENUS1_DONE do { uiScript nameEdit done close edit_name } }
+	button cancelText { label "Cancel" do { close edit_name } }
+}

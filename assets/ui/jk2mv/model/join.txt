@@ -1,0 +1,122 @@
+// Join: the server browser and its pop-ups (docs/menu-model-spec.md). The list of servers with what it
+// shows (source, game version, game type, empty, full, bots), the sort heads over it, what can be done with
+// the server chosen in it, and the pop-ups those open. Where each thing goes is the theme's.
+
+screen joinserver {
+	role browser
+	context main
+	title @MENUS2_JOIN_A_GAME_IN_PROGRESS
+	onOpen { uiScript UpdateFilter ; }
+	// Escape leaves at once, as BACK does, a running refresh stopped (JK2's closeJoin only stopped it: a second
+	// press left; Find Player's search is such a refresh)
+	onEsc { uiScript StopRefresh ; close all ; open main ; }
+
+	// what the list shows: where servers come from, which game version and game type
+	section source {
+		role source
+		custom netsource { ownerdraw UI_NETSOURCE help @MENUS0_CHOOSE_SOURCE_OF_SERVERS }
+		custom netfilter { ownerdraw UI_NETFILTER help @MV_GAME_VERSION_BROWSER_INFO }
+		custom gametypefilter { label @MENUS0_GAME_TYPE ownerdraw UI_JOINGAMETYPE help @MENUS0_FILTER_FOR_SPECIFIC_GAME }
+	}
+	// ... and which servers of those: empty ones, full ones, ones with bots
+	section view {
+		role view
+		toggle viewEmpty { label @MENUS0_VIEW_EMPTY cvar "ui_browserShowEmpty" do { uiScript RefreshFilter ; } help @MENUS0_INCLUDE_EMPTY_SERVERS }
+		toggle viewFull { label @MENUS0_VIEW_FULL cvar "ui_browserShowFull" do { uiScript RefreshFilter ; } help @MENUS0_INCLUDE_FULL_SERVERS }
+		choice botfilter { label @MV_BOTFILTER cvar "ui_botfilter" cvarFloatList { "@MENUS0_NO" 1 "@MENUS0_YES" 0 }
+			do { uiScript RefreshFilter ; } help @MV_BOTFILTER_INFO }
+	}
+	// the servers: the list's heads (each sorts it by its column), the list (its columns and how high a line
+	// is: the theme's; a double click joins one), when it was last refreshed and what it holds
+	section servers {
+		role servers
+		buttons sort {
+			role sort
+			button server { label @MENUS0_SERVER_NAME do { uiScript ServerSort 0 ; } help @MENUS0_SORT_BY_SERVER_NAME }
+			button map { label @MENUS0_MAP_NAME_1 do { uiScript ServerSort 1 ; } help @MENUS0_SORT_BY_MAP_NAME }
+			button Players { label @MENUS0_PLYRS do { uiScript ServerSort 2 ; } help @MENUS0_SORT_BY_NUMBER_OF_PLAYERS }
+			button Type { label @MENUS0_SORT_TYPE do { uiScript ServerSort 3 ; } help @MENUS0_SORT_BY_GAME_TYPE }
+			button Ping { label @MENUS0_PING do { uiScript ServerSort 4 ; } help @MENUS0_SORT_BY_PING_TIME }
+		}
+		list serverlist { role servers feeder FEEDER_SERVERS elementwidth 120 elementtype LISTBOX_TEXT
+			doubleclick { uiScript JoinServer ; close joinserver ; } }
+		custom refreshdate { role updated ownerdraw UI_SERVERREFRESHDATE decoration }
+	}
+	// what can be done besides joining: a password, favourites, a server's details, a player
+	buttons tools {
+		role tools
+		button passwordText { label @MENUS0_PASSWORD do { open password_popmenu ; } help @MENUS0_INPUT_PASSWORD }
+		button createFavoriteText { label @MENUS0_NEW_FAVORITE do { open createfavorite_popmenu ; } help @MENUS0_ENTER_IP_ADDRESS_OF_FAVORITE }
+		// one of these two shows at a time: add while the list is not of favourites, delete while it is
+		button addFavorite { label @MENUS0_ADD_FAVORITE ownerdrawFlag UI_SHOW_NOTFAVORITESERVERS do { uiScript addFavorite ; }
+			help @MENUS0_ADD_SELECTED_SERVER_TO }
+		button delfavorite { shares addFavorite label @MENUS0_DEL_FAVORITE ownerdrawFlag UI_SHOW_FAVORITESERVERS
+			do { uiScript DeleteFavorite ; uiScript UpdateFilter ; } help @MENUS0_DELETE_SELECTED_SERVER }
+		button serverinfoText { label @MENUS0_GET_SERVER_INFO do { open serverinfo_popmenu ; } help @MENUS0_DISPLAY_SERVER_INFORMATION }
+		button findplayerText { label @MENUS0_FIND_PLAYER do { open findplayer_popmenu ; } help @MENUS0_SEARCH_CURRENT_SERVER }
+	}
+
+	actions {
+		button back { role back label @MENUS0_BACK do { uiScript StopRefresh ; close all ; open main ; } help @MENUS0_BACKUP_ONE_MENU }
+		button getnewlistText { role fetch label @MENUS0_GET_NEW_LIST do { uiScript RefreshServers ; } help @MENUS0_GET_UPDATED_SERVER_LIST }
+		button refreshFilterText { role refresh label @MENUS0_REFRESH_LIST do { uiScript RefreshFilter ; } help @MENUS0_REFRESH_SERVER_LIST }
+		button accept { role primary label @MENUS0_JOIN do { uiScript JoinServer ; close joinserver ; } help @MENUS0_JOIN_CHOSEN_SERVER }
+	}
+}
+
+// the password to join with
+screen password_popmenu {
+	role prompt
+	context main
+	title @MENUS1_ENTER_PASSWORD
+	onOpen { setfocus passwordEntry ; }
+	edit passwordEntry { label @MENUS2_BLANK_1 cvar "password" maxChars 15 help @MENUS1_INPUT_PASSWORD_1 }
+	actions {
+		button doneText { role primary label @MENUS1_DONE do { close password_popmenu ; } help @MENUS1_FINISHED_INPUTTING_INFO }
+	}
+}
+
+// a server to add to the favourites by its address
+screen createfavorite_popmenu {
+	role prompt
+	context main
+	title @MENUS1_FAVORITE_SERVER_INFO
+	onOpen { setfocus addressEntry ; }
+	text addressTitle { label @MENUS2_ENTER_IP_ADDRESS }
+	edit addressEntry { label " " cvar "ui_favoriteAddress" maxChars 21 maxPaintChars 21 help @MENUS1_INPUT_IP_ADDRESS_OF_SERVER }
+	actions {
+		button doneText { role primary label @MENUS1_DONE do { uiScript CreateFavorite ; close createfavorite_popmenu ; }
+			help @MENUS1_FINISHED_INPUTTING_INFO }
+		// what Escape does: a look may leave it out
+		button cancel { role back label "Cancel" help "Close without adding a favourite." }
+	}
+}
+
+// the chosen server's settings and players
+screen serverinfo_popmenu {
+	role popup
+	context main
+	title @MENUS1_SERVER_INFORMATION
+	onOpen { uiScript ServerStatus ; }
+	list serverinfoList { role status feeder FEEDER_SERVERSTATUS elementwidth 120 elementtype LISTBOX_TEXT notselectable }
+	actions {
+		button refresh { role refresh label @MENUS0_REFRESH_LIST do { uiScript ServerStatus ; } help @MENUS0_REFRESH_SERVER_LIST }
+		button doneText { role close label @MENUS3_DONE_CAPS do { close serverinfo_popmenu ; } help @MENUS3_DONE_DESC }
+	}
+}
+
+// a player by name on the listed servers: the servers they are on, the chosen one's details
+screen findplayer_popmenu {
+	role popup
+	context main
+	title @MENUS0_FIND_PLAYER
+	onOpen { uiScript FindPlayer ; setfocus nameEntry ; }
+	edit nameEntry { label @MENUS0_NAME cvar "ui_findplayer" maxChars 15 do { ui_script FindPlayer ; } help @MENUS1_INPUT_PLAYER_NAME }
+	list serverNameList { role found feeder FEEDER_FINDPLAYER elementwidth 120 elementtype LISTBOX_TEXT }
+	list playerServerInfo { role status feeder FEEDER_SERVERSTATUS elementwidth 120 elementtype LISTBOX_TEXT notselectable }
+	actions {
+		button search { label @MENUS3_SEARCH_CAPS do { ui_script FindPlayer ; } help @MENUS3_SEARCH_DESC }
+		button doneText { role close label @MENUS3_DONE_CAPS do { close findplayer_popmenu ; } help @MENUS3_DONE_DESC }
+		button join { role primary label @MENUS3_JOIN_CAPS do { ui_script FoundPlayerJoinServer ; } help @MENUS3_JOIN_PLAYER_DESC }
+	}
+}

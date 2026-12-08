@@ -1,0 +1,38 @@
+// ai_padawan_options.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  The options of an AI Padawan's run, opened by PRACTICE and TRAIN on its page (ai_padawan_page.menu; uiScript
+//  ai_padawan options practice|train, ui_ai_padawans.c): rows of the engine's settings list (ui/jk2mv/settings.txt,
+//  pages aipractice and aitrain), each with its help. START queues the run (uiScript ai_padawan run practice|train);
+//  the engine passes the options to the trainer (client/cl_ai_padawan_train.cpp, Pad_PracticeArgs and Pad_TrainArgs).
+//  ui_ai_padawanPracMaps says where it practises (ui_ai_padawans.c, AIPadawan_PracticeFrame).
+
+screen ai_padawan_practice {
+	role panel
+	context both
+	onOpen { setFocus startText }
+	onEsc { close ai_padawan_practice }
+	text screenTitle { role title label "Practice" }
+	text about { cvar "ui_ai_padawanPageName" }
+	text aboutLine { label "Games of its own on servers nobody sees: it learns from how they went. Its options:" }
+	// a row a setting of the engine's settings list, page aipractice (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
+	row practicerows { engineRows "aipractice" 9 24 }
+	text maps { cvar "ui_ai_padawanPracMaps" }
+	button startText { label "START" help "Starts its practice now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run practice ; close ai_padawan_practice } }
+	button cancelText { label "CANCEL" do { close ai_padawan_practice } }
+}
+
+screen ai_padawan_trainopts {
+	role panel
+	context both
+	onOpen { setFocus startText }
+	onEsc { close ai_padawan_trainopts }
+	text screenTitle { role title label "Train" }
+	text about { cvar "ui_ai_padawanPageName" }
+	text who { cvar "ui_ai_padawanPageWho" }
+	text aboutLine { label "It carries on from its own network, learning to fight as its person does. Its options:" }
+	// a row a setting of the engine's settings list, page aitrain (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
+	row trainrows { engineRows "aitrain" 3 24 }
+	button startText { label "START" help "Starts its training now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run train ; close ai_padawan_trainopts } }
+	button cancelText { label "CANCEL" do { close ai_padawan_trainopts } }
+}

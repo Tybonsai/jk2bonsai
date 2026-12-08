@@ -14,7 +14,7 @@ s_musicPlaylist0..11 with | between them. This file is what the menus show of it
                                is a row of a settings page.
   ownerdraw UI_MUSIC_TITLE     the name of the track that plays, as a row's value
   ownerdraw UI_MUSIC_PLAYLIST  every track with a tick box: the playlist, in its pop-up
-                               (ui/jk2mv/music_playlist.menu)
+                               (ui/jk2mv/model/music_playlist.txt)
 
 An item's outlinecolor is the colour of what is on (shuffle, repeat, the line as it is sought on),
 for a theme to set; without one it is this file's. A menu named main or ingame that has no bar of

@@ -3,9 +3,9 @@
 // When the game crashes it writes crashlog-<time>.txt (sys_win32.cpp), and when it stops on a fatal
 // error errorlog-<time>.txt (sys_main.cpp), in its home folder. At the next start this finds the
 // newest one it has not looked at and, as the player chose, sends it, offers it on the main menu
-// (ui/jk2mv/report_popup.menu) or leaves it. The first time it asks which they want (cl_crashReport:
+// (ui/jk2mv/model/report_popup.txt) or leaves it. The first time it asks which they want (cl_crashReport:
 // 0 not asked yet, 1 ask each time, 2 send automatically, 3 never). Players can also write a bug
-// report at any time: the pop-up ui/jk2mv/bugreport_popup.menu (Setup, JK2BONSAI, Report a Bug) or the
+// report at any time: the pop-up ui/jk2mv/model/bugreport_popup.txt (Setup, JK2BONSAI, Report a Bug) or the
 // console command bugreport.
 //
 // Reports go to jk2bonsai's report relay (BONSAI_REPORT_URL, set at build time; a small web service),

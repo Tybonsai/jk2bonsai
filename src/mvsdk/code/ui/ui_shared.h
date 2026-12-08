@@ -15,7 +15,7 @@
 #define MAX_ITEMACTION				64
 #define MAX_MENUDEFFILE				4096
 #define MAX_MENUFILE				32768
-#define MAX_MENUS					96		// was 64
+#define MAX_MENUS					160		// was 64, then 96: JK2's lists and the menu model's screens take about 80, a mod's own menus the rest
 #define MAX_MENUITEMS				256
 #define MAX_COLOR_RANGES			10
 #define MAX_OPEN_MENUS				16
@@ -287,12 +287,15 @@ typedef struct itemDef_s {
 	int			dialogPart;					// what this item is in a pop-up the theme styles (DIALOG_*, Menus_ApplyDialogStyle)
 	float		dialogMaxH;					// a style's part: at most this high, centred in the height it would have
 	int			iMenuFont;					// FONT_SMALL,FONT_MEDIUM,FONT_LARGE	// changed from 'font' so I could see what didn't compile, and differentiate between font handles returned from RegisterFont -ste
+	const char	*modelRole;					// the menu model's role of this control (role <word>: back, apply, nav, ...)
+	float		valueX;						// valueX: its value starts this far from its left edge (over the menu's rowValueX)
 } itemDef_t;
 
 typedef struct {
 	Window window;
 	const char  *font;						// font
 	qboolean fullScreen;					// covers entire screen 
+	qboolean covers;						// covers: a page over the whole screen; the menus beneath it are not drawn
 	int itemCount;							// number of items;
 	int fontIndex;							// 
 	int cursorItem;							// which item as the cursor
@@ -321,6 +324,7 @@ typedef struct {
 	int			descWidth;					// > 0: the focused item's label and wrapped descText, this wide, at descX/descY
 	void		*plateItem;					// the item the plate was last drawn for, and since when (its fade)
 	int			plateTime;
+	qboolean	modelDefaultLook;			// a menu model screen in the default look: no legacy theme's dialog style
 } menuDef_t;
 
 typedef struct {
@@ -488,6 +492,7 @@ void Menu_Init(menuDef_t *menu);
 void Item_Init(itemDef_t *item);
 void Menu_PostParse(menuDef_t *menu);
 menuDef_t *Menu_GetFocused();
+extern itemDef_t *uiPaintingItem;	// the owner draw being drawn (Item_OwnerDraw_Paint), else NULL
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down);
 void Menu_HandleMouseMove(menuDef_t *menu, float x, float y);
 void Menu_ScrollFeeder(menuDef_t *menu, int feeder, qboolean down);
@@ -517,6 +522,9 @@ int Display_CursorType(int x, int y);
 qboolean Display_KeyBindPending();
 void Menus_OpenByName(const char *p);
 menuDef_t *Menus_FindByName(const char *p);
+itemDef_t *Menu_FindItemByName(menuDef_t *menu, const char *p);
+void Item_RunScript(itemDef_t *item, const char *s);
+int EngineRows_Places( const char *pageList );
 void Menus_ShowByName(const char *p);
 void Menus_CloseByName(const char *p);
 void Display_HandleKey(int key, qboolean down, int x, int y);
@@ -530,6 +538,35 @@ void Display_CacheAll();
 void *UI_Alloc( int size );
 void UI_InitMemory( void );
 qboolean UI_OutOfMemory();
+
+// The menu model (ui_model.c) builds menus with the parser's own keyword handlers: tokens kept in
+// memory are read through the handle MODEL_FEED_HANDLE (UI_FeedTokens), as from a file.
+typedef struct modelToken_s {
+	int			type, subtype, intvalue;
+	float		floatvalue;
+	const char	*string;
+} modelToken_t;
+
+#define MODEL_FEED_HANDLE	0x7ff0
+
+void		UI_FeedTokens( const modelToken_t *tokens, int count );
+int			UI_FeedPosition( void );
+int			UI_PC_ReadToken( int handle, pc_token_t *pc_token );
+qboolean	Item_ApplyKeyword( itemDef_t *item, const char *keyword, int handle );
+qboolean	Menu_ApplyKeyword( menuDef_t *menu, const char *keyword, int handle );
+menuDef_t	*Menu_Create( void );
+itemDef_t	*Menu_CreateItem( menuDef_t *menu );
+void		Menu_PostParse( menuDef_t *menu );
+qboolean	PC_Script_Parse( int handle, const char **out );
+qboolean	PC_String_Parse( int handle, const char **out );
+qboolean	PC_Float_Parse( int handle, float *f );
+qboolean	PC_Int_Parse( int handle, int *i );
+void		Item_Init( itemDef_t *item );
+qboolean	Item_Parse( int handle, itemDef_t *item );
+void		Item_ValidateTypeData( itemDef_t *item );
+void		Item_InitControls( itemDef_t *item );
+qboolean	Item_EnableShowViaCvar( itemDef_t *item, int flag );
+qboolean	IsVisible( int flags );
 
 void Controls_GetConfig( void );
 void Controls_SetConfig(qboolean restart);

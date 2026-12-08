@@ -1,0 +1,35 @@
+// killtracker.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  The kill tracker's records: for every other player met, the kills, the deaths and the duels
+//  won and lost, with the totals. Opened by the game settings' Kill Tracker Records
+//  (ui/jk2mv/settings.txt). The engine keeps the records (cl_killtracker.cpp); the table is drawn
+//  by the menu module (ownerdraw 316, UI_KT_TABLE in ui_killtracker.c): a click on a heading
+//  sorts by it. Reset All asks first, in the second menu of this file. Its look is the playlist's.
+
+screen killtracker {
+	role panel
+	context both
+	onOpen { setFocus closeText }
+	onEsc { close killtracker }
+	text screenTitle { role title label "Kill Tracker" }
+	// behind the records
+	image listBack {  }
+	// the headings, the opponents and the totals
+	custom records { ownerdraw 316 decoration }
+	text recordsNote { label "Kept on this PC by the other player's name. Bots are left out." }
+	button resetText { label "Reset All" do { open killtracker_reset } }
+	button closeText { label "Close" do { close killtracker } }
+}
+
+screen killtracker_reset {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close killtracker_reset }
+	text screenTitle { role title label "Reset All" }
+	text ask { label "Forget every record of the kill tracker?" }
+	text ask2 { label "This cannot be undone." }
+	button yesText { label @MENUS0_YES do { uiScript killTracker reset close killtracker_reset } }
+	button noText { label @MENUS0_NO do { close killtracker_reset } }
+}

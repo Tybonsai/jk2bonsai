@@ -1,0 +1,33 @@
+// Who made what a player sees (docs/menu-model-spec.md). The theme's own lines come from its
+// stylesheet (about { heading ... ; line ... }), in their place among these.
+
+screen creditsMenu {
+	role page
+	context main
+	title @MENUS2_CREDITS
+	uses main_nav
+	onEsc { close all ; open main ; }
+	section credits_game {
+		role credits
+		label "JEDI KNIGHT II: JEDI OUTCAST"
+		text credits_game1 { label "Developed by Raven Software" }
+		text credits_game2 { label "Published by LucasArts and Activision" }
+	}
+	section credits_engine {
+		role credits
+		label "JK2MV"
+		text credits_engine1 { label "The multi-version engine this build runs on, by the JK2MV team" }
+	}
+	section credits_look {
+		role credits
+		about look
+	}
+	section credits_starwars {
+		role credits
+		label "STAR WARS"
+		text credits_starwars1 { label "Star Wars and its characters are the property of Lucasfilm Ltd." }
+	}
+	actions {
+		button back { role back label "BACK" do { close all ; open main ; } help "Return to the main menu." }
+	}
+}

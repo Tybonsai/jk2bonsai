@@ -1,0 +1,19 @@
+// Recorded games to watch (docs/menu-model-spec.md)
+
+screen demo {
+	role page
+	context main
+	title @MENUS2_DEMOS
+	uses main_nav
+	onOpen { uiScript LoadDemos ; setfocus demolist ; }
+	onEsc { close all ; open main ; }
+	// its label and long help: the help panel's, while the list has the focus (it has it when the screen opens)
+	list demolist { role demos label "RECORDED GAMES" feeder FEEDER_DEMOS elementwidth 120 elementheight 20 elementtype LISTBOX_TEXT
+		doubleclick { close demo ; uiScript RunDemo ; }
+		help "Double-click a demo to play it."
+		helpLong "Demos are read from the demos folder of the game. Record one in game with the record command, or let every game be recorded (JK2BONSAI, Auto Demo).\n\nDouble-click a demo to play it." }
+	actions {
+		button back { role back label "BACK" do { close all ; open main ; } help "Return to the main menu." }
+		button begin { role primary label @MENUS2_PLAY_DEMO do { close demo ; uiScript RunDemo ; } help "Play the chosen demo." }
+	}
+}

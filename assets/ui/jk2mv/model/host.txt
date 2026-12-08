@@ -1,0 +1,115 @@
+// Host: a game of your own (docs/menu-model-spec.md). The game type and the server's name, the map, the
+// rules (those of the chosen game type: alternatives share a place), who plays in each slot, and the
+// advanced options' pop-up. Where each thing goes is the theme's.
+
+screen createserver {
+	role launcher
+	context main
+	title @MENUS2_CREATE_A_NEW_MULTIPLAYER
+	onOpen { setcvartocvar password g_password ; uiScript loadArenas ; }
+	onEsc { setcvartocvar password g_password ; close all ; open main ; }
+
+	section game {
+		role game
+		custom gametypefield { label @MENUS0_GAME_TYPE ownerdraw UI_NETGAMETYPE help @MENUS0_ALLOWS_YOU_TO_SELECT }
+		edit hostname { label @MENUS2_SERVER_NAME_1 cvar "sv_hostname" maxChars 32 maxPaintChars 18 help @MENUS0_ENTER_THE_NAME_FOR_YOUR }
+	}
+	section map {
+		role map
+		custom mappreview { role picture ownerdraw UI_STARTMAPCINEMATIC decoration }
+		list maplist { role maps feeder FEEDER_ALLMAPS elementwidth 120 elementtype LISTBOX_TEXT help @MENUS0_CHOOSE_YOUR_GAME }
+	}
+	// the rules, in JK2's order; ui_netGameType: 0 free for all, 1 holocron, 2 Jedi Master, 3 duel, 4 team,
+	// 5 capture the flag, 6 capture the Ysalamiri
+	section rules {
+		role rules
+		number maxclients { label @MENUS0_MAXIMUM_PLAYERS cvar "sv_maxclients" maxChars 8 help @MENUS0_SETS_THE_MAXIMUM_NUMBER }
+		number timelimit { label @MENUS0_TIME_LIMIT cvar "timelimit" maxChars 4 help @MENUS0_THIS_VALUE_ADJUSTS_THE }
+		number fraglimit { label @MENUS2_KILL_LIMIT cvar "fraglimit" maxChars 4 cvarTest "ui_netGameType" hideCvar { "3" ; "5" ; "6" }
+			help @MENUS0_ESTABLISH_THE_NUMBER }
+		number capturelimit { shares fraglimit label @MENUS1_CAPTURE_LIMIT cvar "capturelimit" maxChars 8 when ui_netGameType { "5" ; "6" }
+			help @MENUS0_THIS_IS_THE_NUMBER_OF }
+		number duel_fraglimit { shares fraglimit label @MENUS0_DUEL_LIMIT cvar "duel_fraglimit" maxChars 8 when ui_netGameType { "3" }
+			help @MENUS0_VALUE_ADJUSTS_THE_TOTAL }
+		toggle friendlyfire { label @MENUS0_FRIENDLY_FIRE cvar "g_friendlyfire" when ui_netGameType { "2" ; "4" ; "5" ; "6" }
+			help @MENUS0_WHEN_ON_IT_MEANS_TEAMMATES }
+		choice holocrons { shares friendlyfire label @MENUS2_MAXIMUM_HOLOCRONS cvar "g_MaxHolocronCarry"
+			cvarFloatList { @MENUS2_UNLIMITED 0 "1" 1 "2" 2 "3" 3 "4" 4 "5" 5 } when ui_netGameType { "1" } help @MENUS3_MAX_HOLO_INFO }
+		toggle weapondisable { label @MENUS2_LIGHTSABER_ONLY cvar "g_weaponDisable" cvarTest "ui_netGameType" hideCvar { "2" ; "3" }
+			help @MENUS3_SABER_ONLY_INFO }
+		toggle duelweapondisable { shares weapondisable label @MENUS2_LIGHTSABER_ONLY cvar "g_duelWeaponDisable" when ui_netGameType { "3" }
+			help @MENUS3_SABER_ONLY_INFO }
+		toggle privateduel { label @MENUS2_ALLOW_SABER_CHALLENGE cvar "g_privateDuel" when ui_netGameType { "0" ; "1" }
+			help @MENUS3_SABER_CHALLENGE_INFO }
+		custom forcemastery { label @MENUS0_FORCE_MASTERY ownerdraw UI_FORCE_MASTERY_SET cvarTest "ui_netGameType" hideCvar { "1" ; "2" }
+			help @MENUS3_FORCE_MASTERY_INFO }
+		button forcerules { label "Force Rules..." cvarTest "ui_netGameType" hideCvar { "1" ; "2" } do { open forcerules ; }
+			help "Which force powers are off, each player's choice, or fixed at a level for everyone." }
+		toggle forcebasedteams { label @MENUS2_LIGHT_DARK_TEAMS cvar "g_forceBasedTeams" when ui_netGameType { "4" ; "5" ; "6" }
+			help @MENUS3_LIGHT_DARK_INFO }
+		toggle teamforcebalance { label @MENUS0_EVEN_TEAMS cvar "g_teamforcebalance" when ui_netGameType { "4" ; "5" ; "6" }
+			help @MENUS0_THIS_OPTION_RE_BALANCES }
+		number minplayers { label @MENUS2_PLAYERS cvar "bot_minplayers" maxChars 4 help @MENUS3_PLAYERS_INFO }
+		toggle automapcycle { label @MENUS3_AUTO_MAP_CYCLE cvar "g_autoMapCycle" help @MENUS3_AUTO_MAP_CYCLE_DESC }
+		toggle dowarmup { label @MENUS0_DO_WARMUP cvar "g_dowarmup" help @MENUS0_ENABLES_A_COUNTDOWN_BEFORE }
+		number warmup { label @MENUS0_WARMUP_TIME cvar "g_warmup" maxChars 8 cvarTest "g_dowarmup" hideCvar { "0" } help @MENUS0_SETS_THE_AMOUNT_OF_TIME }
+		toggle allowvote { label @MENUS0_ENABLE_VOTING cvar "g_allowvote" help @MENUS0_THIS_ALLOWS_PLAYERS_TO }
+		choice dedicated { label @MENUS2_DEDICATED_SERVER cvar "ui_dedicated" cvarFloatList { @MENUS0_NO 0 @MENUS2_LAN 1 @MENUS2_INTERNET 2 }
+			help @MENUS0_A_DEDICATED_SERVER_IS }
+		choice serverversion { label @MV_GAME_VERSION cvar "mv_serverversion" cvarStrList { "1.02" , "1.02" , "1.03" , "1.03" , "1.04" , "1.04" }
+			help @MV_GAME_VERSION_HOST_INFO }
+		// (JK2's Require Password is left out: g_needpass is the game's to set, from g_password)
+		edit password { label @MENUS2_PASSWORD_1 cvar "g_password" maxChars 8 help @MENUS0_SETS_PASSWORD_FOR_YOUR }
+	}
+	// who plays in each slot: a human, a bot, or no one (closed), each slot for the blue or the red team in a
+	// team game (a click opens a list of Human and every bot: ui_shared.c "Dropdown lists"; the right button
+	// steps back through them); and how well bots play
+	section players {
+		role players
+		// (JK2's @MENUS2_PLAYERS reads "Minimum Players:")
+		label "Players"
+		custom player1 { role blue label @MENUS2_1_1 ownerdraw UI_BLUETEAM1 cvar "ui_blueteam1" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player2 { role red label @MENUS2_2_1 ownerdraw UI_REDTEAM1 cvar "ui_redteam1" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player3 { role blue label @MENUS2_3_1 ownerdraw UI_BLUETEAM2 cvar "ui_blueteam2" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player4 { role red label @MENUS2_4_1 ownerdraw UI_REDTEAM2 cvar "ui_redteam2" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player5 { role blue label @MENUS2_5_1 ownerdraw UI_BLUETEAM3 cvar "ui_blueteam3" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player6 { role red label @MENUS2_6 ownerdraw UI_REDTEAM3 cvar "ui_redteam3" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player7 { role blue label @MENUS2_7 ownerdraw UI_BLUETEAM4 cvar "ui_blueteam4" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player8 { role red label @MENUS2_8 ownerdraw UI_REDTEAM4 cvar "ui_redteam4" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player9 { role blue label @MENUS2_9 ownerdraw UI_BLUETEAM5 cvar "ui_blueteam5" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player10 { role red label @MENUS2_10 ownerdraw UI_REDTEAM5 cvar "ui_redteam5" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player11 { role blue label @MENUS2_11 ownerdraw UI_BLUETEAM6 cvar "ui_blueteam6" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player12 { role red label @MENUS2_12 ownerdraw UI_REDTEAM6 cvar "ui_redteam6" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player13 { role blue label @MENUS2_13 ownerdraw UI_BLUETEAM7 cvar "ui_blueteam7" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player14 { role red label @MENUS2_14 ownerdraw UI_REDTEAM7 cvar "ui_redteam7" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player15 { role blue label @MENUS2_15 ownerdraw UI_BLUETEAM8 cvar "ui_blueteam8" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom player16 { role red label @MENUS2_16 ownerdraw UI_REDTEAM8 cvar "ui_redteam8" dropCvars "ui_botChoice" 256 "n" help @MENUS0_CLICK_FOR_HUMAN_BOTS }
+		custom difficultyfield { role skill label @MENUS0_SKILL ownerdraw UI_SKILL help @MENUS0_ADJUSTS_THE_DIFFICULTY }
+	}
+
+	actions {
+		button back { role back label @MENUS0_BACK do { setcvartocvar password g_password ; close all ; open main ; } help @MENUS0_EXIT_TO_MAIN_MENU }
+		button advanced { label @MENUS0_ADVANCED do { open advancedcreateserver ; } help @MENUS0_UPDATE_ADVANCED_SERVER }
+		button accept { role primary label @MENUS0_BEGIN
+			do { uiScript weaponDisable ; uiScript StartServer ; setcvartocvar password g_password ; close createserver ; } help @MENUS0_START_SERVER }
+	}
+}
+
+// the server's less used options
+screen advancedcreateserver {
+	role popup
+	context main
+	title @MENUS2_ADVANCED_SERVER_OPTIONS
+	toggle friendlysaber { label @MENUS2_FRIENDLY_SABER cvar "g_friendlySaber" help @MENUS2_IDLE_SABER_CAN_DAMAGE }
+	toggle teamautojoin { label @MENUS2_AUTO_JOIN cvar "g_teamautojoin" help @MENUS0_SET_TO_ON_TO_HAVE_PLAYERS }
+	toggle pure { label @MENUS1_PURE_SERVER cvar "sv_pure" help @MENUS2_CLIENT_MUST_HAVE_EXACT }
+	toggle allowdownload { label @MENUS1_AUTO_DOWNLOAD cvar "sv_allowdownload" help @MENUS2_CLIENTS_CAN_DOWNLOAD }
+	toggle saberlocking { label @MENUS3_SABERLOCKING cvar "g_saberLocking" help @MENUS3_SABERLOCKING_DESC }
+	number minping { label @MENUS1_MINIMUM_PING cvar "sv_minping" maxChars 4 help @MENUS2_FASTEST_CLIENT_ALLOWED }
+	number maxping { label @MENUS1_MAXIMUM_PING cvar "sv_maxping" maxChars 4 help @MENUS2_SLOWEST_CLIENT_ALLOWED }
+	number maxrate { label @MENUS1_MAX_RATE cvar "sv_maxrate" help @MENUS2_DATA_TRANSFER_RATE_TO }
+	number reconnectlimit { label @MENUS1_RECONNECT_LIMIT cvar "sv_reconnectlimit" maxChars 4 help @MENUS2_MINIMUM_TIME_ALLOWED }
+	actions {
+		button done { role close label @MENUS1_DONE do { close advancedcreateserver ; } help @MENUS2_GO_BACK_TO_STANDARD_SETTINGS }
+	}
+}

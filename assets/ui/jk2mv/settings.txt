@@ -94,6 +94,19 @@ row player {
 //------------------------------------------------------------------------------------------------
 // bonsai
 
+row bonsai {	// the menus' look (ui_model.c): default, or a theme installed (ui/themes/<name>.style); the menus reload (the next frame)
+	name			menutheme
+	type			ITEM_TYPE_MULTI
+	text			"Menu Theme:"
+	descText		"How the menus look: Jedi Knight II's own, or a theme you installed. The menus reload."
+	cvar			"ui_theme"
+	cvarStrList		{ "Default", "default" }
+	dropFiles		"ui/themes/*.style"
+	dropNames
+	dropTitles
+	action			{ uiScript menuTheme }
+}
+
 // JK2MV's
 
 row bonsai {
@@ -219,7 +232,7 @@ row bonsai {	// What's New (src/client/cl_update.cpp)
 }
 
 
-// The AI Padawans' tab, its TRAINING part (ui/jk2mv/ai_padawan_tab.menu, menu ai_padawan_training): what they
+// The AI Padawans' tab, its TRAINING part (ui/jk2mv/model/ai_padawan_tab.txt, menu ai_padawan_training): what they
 // learn from and when they train.
 row aipadawans {	// games recorded for learning (src/server/sv_record.cpp); it starts with the next map
 	name			gamerecord
@@ -257,7 +270,7 @@ row aipadawans {	// training waits while a game is played (src/client/cl_ai_pada
 	cvar			"cl_ai_padawanTrainPause"
 }
 
-// A Custom Padawan's practice options (ui/jk2mv/ai_padawan_options.menu, menu ai_padawan_practice: PRACTICE on its
+// A Custom Padawan's practice options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_practice: PRACTICE on its
 // page). The engine passes them to the trainer (src/client/cl_ai_padawan_train.cpp, Pad_PracticeArgs; trainer/practice.py).
 row aipractice {	// how long PRACTICE plays (Players Seen's PRACTICE too)
 	name			practiceminutes
@@ -359,7 +372,7 @@ row aipractice {	// Force Rules: Host Game's, or its own (SET: the Force Rules p
 	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules ; ", "Opens the Force Rules chosen: Host Game's, or practice's own."
 }
 
-// A Custom Padawan's training options (ui/jk2mv/ai_padawan_options.menu, menu ai_padawan_trainopts: TRAIN on its page;
+// A Custom Padawan's training options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_trainopts: TRAIN on its page;
 // Pad_TrainArgs, trainer/train.py).
 row aitrain {
 	name			trainminutes

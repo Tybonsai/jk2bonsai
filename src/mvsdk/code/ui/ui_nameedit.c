@@ -2,7 +2,7 @@
 ===========================================================================
 The name editor
 
-The EDIT NAME pop-up (ui/jk2mv/edit_name.menu), opened by a click on a menu's name field
+The EDIT NAME pop-up (ui/jk2mv/model/edit_name.txt), opened by a click on a menu's name field
 (ui_shared.c). It shows the name as other players will see it, with a caret and a selection, and
 under it three things to change it with:
 

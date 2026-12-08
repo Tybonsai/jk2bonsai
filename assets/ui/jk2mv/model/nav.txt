@@ -1,0 +1,13 @@
+// The main menu's destinations, as JK2 has them over each of its screens: a screen shows them with
+// uses main_nav (the entry for the screen it is on shows selected; docs/menu-model-spec.md). PLAY opens
+// the home (model/home.txt), JK2's play screen in its look. CONTROLS is a page of Setup: it opens Setup
+// there (from Setup, it shows that page).
+
+nav main_nav {
+	context main
+	button nav_play { role nav label @MENUS2_PLAY do { defer VideoSetup videowarningMenu ; uiScript update "ui_SetName" ; close all ; open main ; } help @MENUS2_START_PLAYING_NOW }
+	button nav_rules { role nav label @MENUS0_RULES do { defer VideoSetup videowarningMenu ; uiScript update "ui_SetName" ; close all ; open rulesMenu ; } help @MENUS0_GAME_DESCRIPTIONS }
+	button nav_controls { role nav label "CONTROLS" do { uiScript modelPage setup_menu controls ; } help @MENUS0_CONFIGURE_GAME_CONTROLS }
+	button nav_setup { role nav label @MENUS0_SETUP do { close all ; open setup_menu ; } help @MENUS0_CONFIGURE_GAME_SETTINGS }
+	button nav_exit { role danger label @MENUS0_EXIT do { defer VideoSetup videowarningMenu ; uiScript update "ui_SetName" ; close all ; open quitMenu ; } help @MENUS1_JEDI_KNIGHT_II }
+}

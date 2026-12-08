@@ -608,6 +608,7 @@ if (BuildMVMP)
 		"mvsdk/code/ui/ui_nameedit.c"
 		"mvsdk/code/ui/ui_ai_padawans.c"
 		"mvsdk/code/ui/ui_profiles.c"
+		"mvsdk/code/ui/ui_model.c"
 
 		"mvsdk/code/game/bg_misc.c"
 		"mvsdk/code/game/bg_weapons.c"

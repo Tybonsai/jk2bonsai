@@ -1,0 +1,27 @@
+// update_popup.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  jk2bonsai's updater: shown on the main menu when a newer release is out and this copy was
+//  installed with jk2bonsai's installer (src/client/cl_update.cpp, which opens it with the UI
+//  command bonsaiUpdatePopup). Its look is the download pop-up's.
+
+screen bonsai_update {
+	role panel
+	context main
+	onOpen { setFocus updateText }
+	onEsc { exec "bonsai_update cancel" close bonsai_update }
+	text screenTitle { role title label "jk2bonsai Update" }
+	text available { label "A new version of jk2bonsai is out:" }
+	// the new version
+	text newVersion { cvar "cl_updateVersion" }
+	// this one
+	text thisLabel { label "You have:" }
+	text thisVersion { cvar "jk2bonsai" }
+	text how1 { label "Update now downloads it, closes the game," }
+	text how2 { label "installs it and starts the game again. Windows" }
+	text how3 { label "asks whether the installer may make changes." }
+	// what the updater is doing
+	text status { cvar "cl_updateStatus" }
+	button updateText { label "Update now" do { exec "bonsai_update" } }
+	button laterText { label "Later" do { exec "bonsai_update cancel" close bonsai_update } }
+}

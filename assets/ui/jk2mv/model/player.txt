@@ -1,0 +1,157 @@
+// In game, the player (docs/menu-model-spec.md): ingame_player, opened from the in-game menu's Player, and
+// ingame_playerforce, its Force powers. The entries are JK2's, with their ids. The game's code shows and hides
+// parts of them by group (ui_main.c UI_UpdateClientForcePowers, ui_force.c): the Force or why there is none
+// (yesforce, noforce), Jedi or not (jedinonjedi), the lightsaber or the stun baton (yessaber, nosaber), which
+// way back into the game (playerapply, playerforcejoin, playerforcered, playerforceblue, playerforcespectate),
+// the light or the dark side's powers (lightpowers, darkpowers and their _team), the saber's powers by id.
+
+screen ingame_player {
+	role page
+	context game
+	title @MENUS2_PLAYER_CONFIGURATION
+	onOpen { uiScript update "ui_GetName" ; uiScript updateForceStatus ; uiScript charCreator page ; }
+	onClose { uiScript update "ui_SetName" ; uiScript updateForceStatus ; }
+	onEsc { play "sound/interface/button1.wav" ; close ingame_player ; open ingame ; }
+
+	// (Setup's pages are the pause menu's Setup and Controls: no row of them here)
+	page player {
+		role form
+		rows player
+		edit namefield { label @MENUS0_NAME cvar "ui_Name" maxPaintChars 22 help @MENUS2_ENTER_YOUR_NAME_HERE }
+		// the team colour: chosen outside team games, the team's own in them
+		custom setcolor { label @MENUS2_TEAM_COLOR ownerdraw UI_SKIN_COLOR cvarTest "ui_about_gametype" hideCvar { "5" ; "6" ; "7" ; "8" }
+			help @MENUS2_CHOOSE_THE_COLOR_FOR }
+		custom setcolor_team { shares setcolor label @MENUS2_TEAM_COLOR ownerdraw UI_SKIN_COLOR decoration
+			cvarTest "ui_about_gametype" showCvar { "5" ; "6" ; "7" ; "8" } }
+		// the lightsaber's colour (the team's in team games), or the stun baton when there is no lightsaber
+		section saber {
+			text effectentry { role heading label @MENUS2_LIGHTSABER_COLOR group yessaber }
+			custom effectfield { label "" ownerdraw UI_EFFECTS group yessaber cvarTest "ui_about_gametype" hideCvar { "5" ; "6" ; "7" ; "8" }
+				help @MENUS2_CHOOSE_THE_COLOR_OF_YOUR }
+			custom effectfield_team { shares effectfield label "" ownerdraw UI_EFFECTS group yessaber decoration
+				cvarTest "ui_about_gametype" showCvar { "5" ; "6" ; "7" ; "8" } }
+			image stunbaton { role icon background "gfx/hud/w_icon_stunbaton" group nosaber }
+			text nosaber_stun { label @MENUS3_NOSABER_STUN_1 group nosaber }
+			text nosaber_attack { label @MENUS3_NOSABER_STUNA_1 text2 @MENUS3_NOSABER_STUNA_2 group nosaber
+				cvarTest "ui_about_gametype" hideCvar { "2" } }
+		}
+		section character {
+			label @MENUS2_CHARACTER_MODEL
+			custom headlist { role grid ownerdraw 303 decoration help @MENUS2_CHOOSE_THE_MODEL_FOR }
+			custom cc_selected { role preview ownerdraw 304 decoration }
+			buttons character {
+				role character
+				button cc_customize { label "CUSTOMIZE" when ui_cc_custom { "1" } do { open cc_creator ; } help "Change your custom character in the Custom Character screen." }
+				button cc_delete { label "DELETE" when ui_cc_custom { "1" } do { open character_delete ; } help "Delete your custom character. It asks first." }
+			}
+		}
+		// the Force: its rank, side and points and the way to its page; or why there is none (the server took it
+		// away, or a game type whose Force is not one's own: Holocron and Jedi Master)
+		section force {
+			role force
+			text forcetitle { role heading label @MENUS2_THE_FORCE group yesforce cvarTest "ui_about_gametype" hideCvar { "1" ; "2" } }
+			text noforce_title { role heading shares forcetitle label @MENUS3_NOFORCE_DISABLED_0 group noforce
+				cvarTest "ui_about_gametype" hideCvar { "1" ; "2" } }
+			text holo_title { role heading shares forcetitle label @MENUS3_NOFORCE_HOLO_0 cvarTest "ui_about_gametype" showCvar { "1" } }
+			text jedi_title { role heading shares forcetitle label @MENUS3_NOFORCE_JEDI_0 cvarTest "ui_about_gametype" showCvar { "2" } }
+			custom rankdisplay { label @MENUS0_FORCE_MASTERY ownerdraw UI_FORCE_RANK decoration group yesforce
+				cvarTest "ui_about_gametype" hideCvar { "1" ; "2" } }
+			text holo_1 { shares rankdisplay label @MENUS3_NOFORCE_HOLO_1 cvarTest "ui_about_gametype" showCvar { "1" } }
+			text jedi_1 { shares rankdisplay label @MENUS3_NOFORCE_JEDI_1 cvarTest "ui_about_gametype" showCvar { "2" } }
+			custom setside { label @MENUS0_FORCE_SIDE ownerdraw UI_FORCE_SIDE group yesforce cvarTest "ui_about_gametype" hideCvar { "1" ; "2" }
+				help @MENUS2_CHOOSE_THE_PATH_OF_THE }
+			text noforce_text { shares setside label @MENUS3_NOFORCE_DISABLED_1 group noforce cvarTest "ui_about_gametype" hideCvar { "1" ; "2" } }
+			text holo_2 { shares setside label @MENUS3_NOFORCE_HOLO_2 cvarTest "ui_about_gametype" showCvar { "1" } }
+			text jedi_2 { shares setside label @MENUS3_NOFORCE_JEDI_2 cvarTest "ui_about_gametype" showCvar { "2" } }
+			custom setpoints { label @MENUS0_POINTS_REMAINING ownerdraw UI_FORCE_POINTS decoration group yesforce
+				cvarTest "ui_about_gametype" hideCvar { "1" ; "2" } }
+			text holo_3 { shares setpoints label @MENUS3_NOFORCE_HOLO_3 cvarTest "ui_about_gametype" showCvar { "1" } }
+			text jedi_3 { shares setpoints label @MENUS3_NOFORCE_JEDI_3 cvarTest "ui_about_gametype" showCvar { "2" } }
+			custom jedinonjedi { label @MENUS3_JEDI_NONJEDI ownerdraw UI_JEDI_NONJEDI group jedinonjedi do { uiScript updateForceStatus ; }
+				help @MENUS3_CHOOSE_JEDI_NONJEDI }
+			button configforcebutton { label @MENUS2_CONFIGURE_FORCE_POWERS group yesforce cvarTest "ui_about_gametype" hideCvar { "1" ; "2" }
+				do { uiScript update "ui_SetName" ; close ingame_player ; open ingame_playerforce ; } help @MENUS2_SET_UP_THE_FORCE_ABILITIES }
+		}
+	}
+
+	// back into the game: apply (playing already) or join (watching), a team (team games, watching), or watch
+	actions {
+		button back { role back label "BACK" help "Return to the menu." }
+		button applycurrent { role primary label @MENUS2_APPLY group playerapply
+			do { uiScript update "ui_SetName" ; uiScript setForce "none" ; uiScript closeingame ; } help @MENUS2_APPLY_CHANGES_AND_JOIN }
+		button applyjoin { role primary shares applycurrent label @MENUS0_JOIN_GAME group playerforcejoin
+			do { uiScript update "ui_SetName" ; uiScript setForce "free" ; uiScript closeingame ; } help @MENUS2_APPLY_CHANGES_AND_JOIN }
+		button applyred { label @MENUS0_JOIN_RED group playerforcered cvarTest "ui_about_gametype" hideCvar { "0" ; "1" ; "2" ; "3" ; "4" }
+			do { uiScript update "ui_SetName" ; uiScript setForce "red" ; uiScript closeingame ; } help @MENUS2_CHANGES_AND_JOIN_THE }
+		button applyblue { label @MENUS0_JOIN_BLUE group playerforceblue cvarTest "ui_about_gametype" hideCvar { "0" ; "1" ; "2" ; "3" ; "4" }
+			do { uiScript update "ui_SetName" ; uiScript setForce "blue" ; uiScript closeingame ; } help @MENUS2_AND_JOIN_THE_BLUE_TEAM }
+		button applyspectate { label @MENUS0_SPECTATE group playerforcespectate
+			do { uiScript update "ui_SetName" ; uiScript setForce "s" ; uiScript closeingame ; } help @MENUS2_APPLY_CHANGES_BUT_REMAIN }
+	}
+}
+
+// the Force powers: rank, side and points; templates to load and save; a level for each power, the light side's or
+// the dark side's (the side chosen), the team powers in team games, the lightsaber's three (with saber attack)
+screen ingame_playerforce {
+	role page
+	context game
+	title @MENUS2_CHOOSE_YOUR_FORCE_TRAINING
+	onOpen { uiScript setForce "none" ; }
+	onClose { uiScript setForce "none" ; }
+	onEsc { play "sound/interface/button1.wav" ; close ingame_playerforce ; open ingame_player ; }
+
+	custom siderank { label @MENUS0_FORCE_MASTERY ownerdraw UI_FORCE_RANK decoration group playersettingforcegroup }
+	text force_help { role note label @MENUS2_SPEND_YOUR_POINTS_BY }
+	// the side's band behind the side and the points (the light side's or the dark side's)
+	image side_light { role band group lightpowers }
+	image side_dark { role band shares side_light group darkpowers }
+	custom setside { label @MENUS0_FORCE_SIDE ownerdraw UI_FORCE_SIDE group playersettingforcegroup help @MENUS2_CHOOSE_THE_PATH_OF_THE }
+	custom forcepoints { label @MENUS0_POINTS_REMAINING ownerdraw UI_FORCE_POINTS decoration group playersettingforcegroup }
+
+	section templates {
+		label @MENUS0_FORCE_TEMPLATES
+		list fcflist { feeder FEEDER_FORCECFG elementwidth 155 elementheight 17 elementtype LISTBOX_TEXT help @MENUS2_CHOOSE_A_PRE_MADE_ALLOCATION }
+		edit namefield { label @MENUS2_FILENAME cvar "ui_SaveFCF" help @MENUS2_ENTER_THE_TITLE_FOR_YOUR }
+		button templatesave { label @MENUS2_SAVE_FILE group playerforcetemplatesave do { uiScript saveTemplate ; } help @MENUS2_SAVE_CURRENT_FORCE_SETUP }
+		// Force Rules (ui_force.c UI_ForceFixedOther): the other side's powers the server gives everyone at a fixed level
+		text forcefixedother { role note cvar "ui_forceFixedOther" autowrapped }
+	}
+
+	section powers {
+		text forceranktitle { label @MENUS2_POWER }
+		text forceranklevels { label @MENUS2_1_2_3 }
+		custom setfp_jump { label @MENUS0_FORCE_JUMP ownerdraw UI_FORCE_RANK_LEVITATION group playersettingforcegroup help @MENUS2_LEAP_TO_AMAZING_HEIGHTS }
+		custom setfp_push { label @MENUS0_FORCE_PUSH ownerdraw UI_FORCE_RANK_PUSH group playersettingforcegroup help @MENUS2_PUSH_YOUR_FOES_AWAY_AND }
+		custom setfp_pull { label @MENUS0_FORCE_PULL ownerdraw UI_FORCE_RANK_PULL group playersettingforcegroup help @MENUS2_PULL_YOUR_FOES_TO_YOU }
+		custom setfp_speed { label @MENUS0_FORCE_SPEED ownerdraw UI_FORCE_RANK_SPEED group playersettingforcegroup help @MENUS2_MOVE_AT_AN_ACCELERATED }
+		custom setfp_see { label @MENUS0_FORCE_SIGHT ownerdraw UI_FORCE_RANK_SEE group playersettingforcegroup help @MENUS2_SEE_ENEMIES_AT_ALL_TIMES }
+		// the light side's (role light), or in the same places the dark side's (role dark)
+		custom setfp_absorb { role light label @MENUS0_FORCE_ABSORB ownerdraw UI_FORCE_RANK_ABSORB group lightpowers help @MENUS2_PROTECT_AGAINST_FORCE }
+		custom setfp_healself { role light label @MENUS0_FORCE_HEAL ownerdraw UI_FORCE_RANK_HEAL group lightpowers help @MENUS2_HEAL_YOUR_BODY_WITH_THE }
+		custom setfp_protect { role light label @MENUS0_FORCE_PROTECT ownerdraw UI_FORCE_RANK_PROTECT group lightpowers help @MENUS2_CREATE_AN_AURA_THAT_PROTECTS }
+		custom setfp_mindtrick { role light label @MENUS0_FORCE_MINDTRICK ownerdraw UI_FORCE_RANK_TELEPATHY group lightpowers help @MENUS2_RENDER_YOURSELF_INVISIBLE }
+		custom setfp_teamheal { role light label @MENUS0_FORCE_TEAM_HEAL ownerdraw UI_FORCE_RANK_TEAM_HEAL group lightpowers_team
+			cvarTest "ui_about_gametype" hideCvar { "0" ; "1" ; "2" ; "3" ; "4" } help @MENUS2_CHANNEL_THE_FORCE_TO }
+		custom setfp_grip { role dark shares setfp_absorb label @MENUS0_FORCE_GRIP ownerdraw UI_FORCE_RANK_GRIP group darkpowers help @MENUS2_IMMOBILIZE_OPPONENTS }
+		custom setfp_drain { role dark shares setfp_healself label @MENUS0_FORCE_DRAIN ownerdraw UI_FORCE_RANK_DRAIN group darkpowers help @MENUS2_DRAIN_THE_FORCE_POWER }
+		custom setfp_lightning { role dark shares setfp_protect label @MENUS0_FORCE_LIGHTNING ownerdraw UI_FORCE_RANK_LIGHTNING group darkpowers
+			help @MENUS2_UNLEASH_DEADLY_ELECTRICAL }
+		custom setfp_rage { role dark shares setfp_mindtrick label @MENUS0_DARK_RAGE ownerdraw UI_FORCE_RANK_RAGE group darkpowers help @MENUS2_BECOME_A_NEARLY_UNSTOPPABLE }
+		custom setfp_powerother { role dark shares setfp_teamheal label @MENUS0_FORCE_TEAM_REPLENISH ownerdraw UI_FORCE_RANK_TEAM_FORCE group darkpowers_team
+			cvarTest "ui_about_gametype" hideCvar { "0" ; "1" ; "2" ; "3" ; "4" } help @MENUS2_THE_FORCE_TO_BOOST_THE }
+		// the lightsaber's: defend and throw only with saber attack (else why not, in their place: hidden until the game
+		// shows them, ui_force.c)
+		custom setfp_saberattack { label @MENUS0_SABER_ATTACK ownerdraw UI_FORCE_RANK_SABERATTACK group playersettingforcegroup
+			help @MENUS2_USE_MORE_POWERFUL_LIGHTSABER }
+		custom setfp_saberdefend { label @MENUS0_SABER_DEFEND ownerdraw UI_FORCE_RANK_SABERDEFEND help @MENUS2_USE_THE_LIGHTSABER_TO }
+		custom setfp_saberthrow { label @MENUS0_SABER_THROW ownerdraw UI_FORCE_RANK_SABERTHROW help @MENUS2_THROW_YOUR_LIGHTSABER }
+		text nosaber_1 { shares setfp_saberdefend label @MENUS2_NO_LIGHTSABER group nosaber visible 0 }
+		text nosaber_2 { shares setfp_saberthrow label @MENUS2__REQUIRES_SABER_ATTACK group nosaber visible 0 }
+	}
+
+	actions {
+		button back { role back label "BACK" help "Return to the player's page." }
+		button applyjoin { role primary label @MENUS2_APPLY_POWERS
+			do { uiScript setForce "same" ; close ingame_playerforce ; open ingame_player ; } help @MENUS2_MAKE_THESE_CHANGES_TO }
+	}
+}

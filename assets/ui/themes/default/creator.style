@@ -1,0 +1,228 @@
+// The character creator (model/creator.txt) in the default look: the theme's arrangement in JK2's
+// colours, art and click (tools/menu-model/convert_creator.py). Read by default.style (#include).
+
+screen[cc_creator]	{ fullScreen 0 ; rect 20 20 600 444 ; focusColor 1 1 1 1 ; focusPlate "gfx/menus/menu_buttonback" ; rowValueX 112 }
+screen[cc_creator] image[cc_backdrop]	{ rect -20 -20 640 480 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0.2 1 }
+screen[cc_creator] text[cc_crumb]	{ rect 20 -3 300 10 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] text[cc_title]	{ rect 20 6 400 24 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; font 3 ; textscale 1 ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_sub]	{ rect 20 32 400 12 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; font 2 ; textscale 0.48 ; forecolor 0.65 0.65 1 1 }
+screen[cc_creator] image[cc_taboff_a]	{ rect 20.0 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox2" ; forecolor 1 1 1 1 }
+screen[cc_creator] button[cc_tabbtn_a]	{ rect 20.0 50 52 15 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 2.9 ; font 2 ; textscale 0.4 ; forecolor 0.65 0.65 1 1 ; style 0 ; focusPlate "gfx/menus/menu_buttonback" ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_tabplate_a]	{ rect 20.0 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_tabname_a]	{ rect 20.0 50 52 15 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 26.0 ; textaligny 3.4 ; font 2 ; textscale 0.4 ; forecolor 1 1 1 1 }
+screen[cc_creator] image[cc_taboff_o]	{ rect 73.5 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox2" ; forecolor 1 1 1 1 }
+screen[cc_creator] button[cc_tabbtn_o]	{ rect 73.5 50 52 15 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 2.9 ; font 2 ; textscale 0.4 ; forecolor 0.65 0.65 1 1 ; style 0 ; focusPlate "gfx/menus/menu_buttonback" ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_tabplate_o]	{ rect 73.5 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_tabname_o]	{ rect 73.5 50 52 15 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 26.0 ; textaligny 3.4 ; font 2 ; textscale 0.4 ; forecolor 1 1 1 1 }
+screen[cc_creator] image[cc_taboff_c]	{ rect 127.0 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox2" ; forecolor 1 1 1 1 }
+screen[cc_creator] button[cc_tabbtn_c]	{ rect 127.0 50 52 15 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 2.9 ; font 2 ; textscale 0.4 ; forecolor 0.65 0.65 1 1 ; style 0 ; focusPlate "gfx/menus/menu_buttonback" ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_tabplate_c]	{ rect 127.0 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_tabname_c]	{ rect 127.0 50 52 15 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 26.0 ; textaligny 3.4 ; font 2 ; textscale 0.4 ; forecolor 1 1 1 1 }
+screen[cc_creator] image[cc_taboff_m]	{ rect 180.5 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox2" ; forecolor 1 1 1 1 }
+screen[cc_creator] button[cc_tabbtn_m]	{ rect 180.5 50 52 15 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 2.9 ; font 2 ; textscale 0.4 ; forecolor 0.65 0.65 1 1 ; style 0 ; focusPlate "gfx/menus/menu_buttonback" ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_tabplate_m]	{ rect 180.5 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_tabname_m]	{ rect 180.5 50 52 15 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 26.0 ; textaligny 3.4 ; font 2 ; textscale 0.4 ; forecolor 1 1 1 1 }
+screen[cc_creator] image[cc_taboff_p]	{ rect 234.0 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox2" ; forecolor 1 1 1 1 }
+screen[cc_creator] button[cc_tabbtn_p]	{ rect 234.0 50 52 15 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 2.9 ; font 2 ; textscale 0.4 ; forecolor 0.65 0.65 1 1 ; style 0 ; focusPlate "gfx/menus/menu_buttonback" ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_tabplate_p]	{ rect 234.0 50 52 15 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_tabname_p]	{ rect 234.0 50 52 15 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 26.0 ; textaligny 3.4 ; font 2 ; textscale 0.4 ; forecolor 1 1 1 1 }
+screen[cc_creator] image[cc_tabline]	{ rect 20 68 266 1 ; style WINDOW_STYLE_FILLED ; backcolor 0.65 0.65 1 0.3 }
+screen[cc_creator] text[cc_label_species]	{ rect 20 74 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_species]	{ rect 20 83 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_species]	{ rect 46 83 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_species]	{ rect 264 83 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_gender]	{ rect 20 100 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_gender]	{ rect 20 109 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_gender]	{ rect 46 109 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_gender]	{ rect 264 109 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_head]	{ rect 20 126 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_head]	{ rect 20 135 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_head]	{ rect 46 135 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_head]	{ rect 264 135 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_hair]	{ rect 20 152 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_hair]	{ rect 20 161 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_hair]	{ rect 46 161 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_hair]	{ rect 264 161 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_brow]	{ rect 20 178 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_brow]	{ rect 20 187 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_brow]	{ rect 46 187 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_brow]	{ rect 264 187 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_beard]	{ rect 20 204 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_beard]	{ rect 20 213 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_beard]	{ rect 46 213 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_beard]	{ rect 264 213 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_feat]	{ rect 20 230 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_feat]	{ rect 20 239 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_feat]	{ rect 46 239 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_feat]	{ rect 264 239 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_hcolour]	{ rect 20 256 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_hcolour]	{ rect 20 265 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_hcolour]	{ rect 46 265 190 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 95 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_hcolour]	{ rect 264 265 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_hcolour_swatch]	{ rect 240 266 16 14 ;  }
+screen[cc_creator] text[cc_label_skintone]	{ rect 20 282 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_skintone]	{ rect 20 291 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_skintone]	{ rect 46 291 190 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 95 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_skintone]	{ rect 264 291 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_skintone_swatch]	{ rect 240 292 16 14 ;  }
+screen[cc_creator] text[cc_label_eyes]	{ rect 20 308 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_eyes]	{ rect 20 317 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_eyes]	{ rect 46 317 190 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 95 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_eyes]	{ rect 264 317 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_eyes_swatch]	{ rect 240 318 16 14 ;  }
+screen[cc_creator] text[cc_label_horncolour]	{ rect 20 334 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_horncolour]	{ rect 20 343 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_horncolour]	{ rect 46 343 190 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 95 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_horncolour]	{ rect 264 343 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_horncolour_swatch]	{ rect 240 344 16 14 ;  }
+screen[cc_creator] text[cc_label_mark0]	{ rect 20 360 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_mark0]	{ rect 20 369 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_mark0]	{ rect 46 369 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_mark0]	{ rect 264 369 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_markcolour0]	{ rect 20 386 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_markcolour0]	{ rect 20 395 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_markcolour0]	{ rect 46 395 190 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 95 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_markcolour0]	{ rect 264 395 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_markcolour0_swatch]	{ rect 240 396 16 14 ;  }
+screen[cc_creator] text[cc_label_mark1]	{ rect 20 412 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_mark1]	{ rect 20 421 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_mark1]	{ rect 46 421 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_mark1]	{ rect 264 421 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_markcolour1]	{ rect 20 438 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_markcolour1]	{ rect 20 447 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_markcolour1]	{ rect 46 447 190 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 95 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_markcolour1]	{ rect 264 447 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_markcolour1_swatch]	{ rect 240 448 16 14 ;  }
+screen[cc_creator] text[cc_none_m]	{ rect 20 76 266 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] text[cc_label_cos0]	{ rect 20 76 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_cos0]	{ rect 20 87 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_cos0]	{ rect 46 87 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_cos0]	{ rect 264 87 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_coscolour0]	{ rect 20 109 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_coscolour0]	{ rect 20 120 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_coscolour0]	{ rect 46 120 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_coscolour0]	{ rect 264 120 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_cos1]	{ rect 20 142 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_cos1]	{ rect 20 153 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_cos1]	{ rect 46 153 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_cos1]	{ rect 264 153 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_coscolour1]	{ rect 20 175 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_coscolour1]	{ rect 20 186 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_coscolour1]	{ rect 46 186 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_coscolour1]	{ rect 264 186 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_cos2]	{ rect 20 208 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_cos2]	{ rect 20 219 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_cos2]	{ rect 46 219 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_cos2]	{ rect 264 219 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_coscolour2]	{ rect 20 241 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_coscolour2]	{ rect 20 252 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_coscolour2]	{ rect 46 252 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_coscolour2]	{ rect 264 252 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_cos3]	{ rect 20 274 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_cos3]	{ rect 20 285 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_cos3]	{ rect 46 285 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_cos3]	{ rect 264 285 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_cos4]	{ rect 20 307 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_cos4]	{ rect 20 318 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_cos4]	{ rect 46 318 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_cos4]	{ rect 264 318 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_cos5]	{ rect 20 340 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_cos5]	{ rect 20 351 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_cos5]	{ rect 46 351 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_cos5]	{ rect 264 351 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_helm]	{ rect 20 76 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_helm]	{ rect 20 87 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_helm]	{ rect 46 87 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_helm]	{ rect 264 87 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_helm]	{ rect 47 88 17 17 ;  }
+screen[cc_creator] text[cc_label_wear]	{ rect 20 110 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_wear]	{ rect 20 121 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_wear]	{ rect 46 121 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_wear]	{ rect 264 121 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_wear]	{ rect 47 122 17 17 ;  }
+screen[cc_creator] text[cc_label_tors]	{ rect 20 144 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_tors]	{ rect 20 155 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_tors]	{ rect 46 155 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_tors]	{ rect 264 155 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_tors]	{ rect 47 156 17 17 ;  }
+screen[cc_creator] text[cc_label_arms]	{ rect 20 178 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_arms]	{ rect 20 189 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_arms]	{ rect 46 189 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_arms]	{ rect 264 189 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_arms]	{ rect 47 190 17 17 ;  }
+screen[cc_creator] text[cc_label_legs]	{ rect 20 212 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_legs]	{ rect 20 223 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_legs]	{ rect 46 223 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_legs]	{ rect 264 223 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_legs]	{ rect 47 224 17 17 ;  }
+screen[cc_creator] text[cc_label_boot]	{ rect 20 246 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_boot]	{ rect 20 257 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_boot]	{ rect 46 257 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_boot]	{ rect 264 257 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_boot]	{ rect 47 258 17 17 ;  }
+screen[cc_creator] text[cc_label_pack]	{ rect 20 280 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_pack]	{ rect 20 291 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_pack]	{ rect 46 291 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_pack]	{ rect 264 291 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_thumb_pack]	{ rect 47 292 17 17 ;  }
+screen[cc_creator] button[cc_prev_target]	{ rect 20 82 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_target]	{ rect 46 82 214 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_target]	{ rect 264 82 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_channel_0]	{ rect 20 110 240 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 120 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_channel_0]	{ rect 20 110 240 19 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_channel_swatch_0]	{ rect 266 112 20 15 ;  }
+screen[cc_creator] text[cc_value_channel_1]	{ rect 20 132 240 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 120 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_channel_1]	{ rect 20 132 240 19 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_channel_swatch_1]	{ rect 266 134 20 15 ;  }
+screen[cc_creator] text[cc_value_channel_2]	{ rect 20 154 240 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 120 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_channel_2]	{ rect 20 154 240 19 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_channel_swatch_2]	{ rect 266 156 20 15 ;  }
+screen[cc_creator] text[cc_value_channel_3]	{ rect 20 176 240 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 120 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_channel_3]	{ rect 20 176 240 19 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_channel_swatch_3]	{ rect 266 178 20 15 ;  }
+screen[cc_creator] text[cc_label_palette]	{ rect 20 202 240 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] image[cc_palette]	{ rect 20 216 266 110 ;  }
+screen[cc_creator] button[cc_prev_family]	{ rect 20 332 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_family]	{ rect 46 332 140 19 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 70 ; textaligny 3.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_family]	{ rect 190 332 22 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 3.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] button[cc_default]	{ rect 218 332 68 19 ; textalign ITEM_ALIGN_CENTER ; textalignx 34 ; textaligny 4.0 ; font 2 ; textscale 0.5 ; forecolor 0.65 0.65 1 1 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; border 1 ; bordersize 1 ; bordercolor 0.65 0.65 1 0.45 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_physpiece]	{ rect 20 74 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_physpiece]	{ rect 20 83 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_physpiece]	{ rect 46 83 214 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 107 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_physpiece]	{ rect 264 83 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_label_anim]	{ rect 20 103 240 9 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] button[cc_prev_anim]	{ rect 20 112 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] text[cc_value_anim]	{ rect 46 112 130 17 ; style WINDOW_STYLE_FILLED ; textalign ITEM_ALIGN_CENTER ; textalignx 65 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; backcolor 0.122 0.129 0.141 0.55 }
+screen[cc_creator] button[cc_next_anim]	{ rect 180 112 22 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 11 ; textaligny 2.1 ; font 2 ; textscale 0.6 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] button[cc_play_anim]	{ rect 208 112 78 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 39 ; textaligny 3.0 ; font 2 ; textscale 0.5 ; forecolor 0.65 0.65 1 1 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; border 1 ; bordersize 1 ; bordercolor 0.65 0.65 1 0.45 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] choice[cc_phys_loop]	{ rect 20 133 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_phys_line]	{ rect 20 149 266 1 ; style WINDOW_STYLE_FILLED ; backcolor 0.65 0.65 1 0.3 }
+screen[cc_creator] text[cc_none_p]	{ rect 20 155 266 11 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] slider[cc_phys_stiffness]	{ rect 20 153 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_damping]	{ rect 20 167.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] choice[cc_phys_relative]	{ rect 20 182.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_maxSpeed]	{ rect 20 196.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_travel]	{ rect 20 211.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_turn]	{ rect 20 225.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_reach]	{ rect 20 240.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_gravity]	{ rect 20 254.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_iterations]	{ rect 20 269.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_backstop]	{ rect 20 283.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_thickness]	{ rect 20 298.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] choice[cc_phys_smooth]	{ rect 20 312.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_soft]	{ rect 20 327.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] slider[cc_phys_cone]	{ rect 20 341.5 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] choice[cc_phys_drape]	{ rect 20 356.0 266 13 ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 2 ; textaligny 1.5 ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] button[cc_phys_own]	{ rect 20 373.5 130 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 65 ; textaligny 3.0 ; font 2 ; textscale 0.5 ; forecolor 0.65 0.65 1 1 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; border 1 ; bordersize 1 ; bordercolor 0.65 0.65 1 0.45 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] button[cc_phys_save]	{ rect 156 373.5 130 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 65 ; textaligny 3.0 ; font 2 ; textscale 0.5 ; forecolor 1 1 0 1 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; border 1 ; bordersize 1 ; bordercolor 0.65 0.65 1 0.95 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] image[cc_preview]	{ rect 308 54 270 314 ; background none }
+screen[cc_creator] image[cc_portrait]	{ rect 490 56 88 88 ;  }
+screen[cc_creator] text[cc_portrait_label]	{ rect 490 146 88 9 ; style 0 ; textalign ITEM_ALIGN_RIGHT ; textalignx 88 ; textaligny -1 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] text[cc_drag]	{ rect 306 374 274 12 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 137 ; textaligny 0 ; font 2 ; textscale 0.42 ; forecolor 0.433 0.703 0.722 1 }
+screen[cc_creator] text[cc_note]	{ rect 20 390 280 12 ; style 0 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; font 2 ; textscale 0.5 ; forecolor 1 1 0 1 }
+screen[cc_creator] image[cc_footline]	{ rect 20 412 560 1 ; style WINDOW_STYLE_FILLED ; backcolor 0.65 0.65 1 0.3 }
+screen[cc_creator] image[cc_keycap]	{ rect 20 422 15 11 ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; forecolor 1 1 1 1 }
+screen[cc_creator] text[cc_keyname]	{ rect 20 422 15 11 ; style 0 ; textalign ITEM_ALIGN_CENTER ; textalignx 7.5 ; textaligny 2.2 ; font 2 ; textscale 0.34 ; forecolor 0.65 0.65 1 1 }
+screen[cc_creator] button[cc_back]	{ rect 39 420 32 15 ; textalign ITEM_ALIGN_CENTER ; textalignx 16 ; textaligny 1.55 ; font 2 ; textscale 0.55 ; forecolor 0.65 0.65 1 1 ; style 0 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] button[cc_random]	{ rect 400 419 86 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 43 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 0.65 0.65 1 1 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; border 1 ; bordersize 1 ; bordercolor 0.65 0.65 1 0.45 ; sound "sound/interface/button1.wav" }
+screen[cc_creator] button[cc_apply]	{ rect 492 419 88 17 ; textalign ITEM_ALIGN_CENTER ; textalignx 44 ; textaligny 2.55 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; border 1 ; bordersize 1 ; bordercolor 0.65 0.65 1 0.95 ; sound "sound/interface/button1.wav" }

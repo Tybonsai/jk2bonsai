@@ -1,0 +1,142 @@
+// Setup: every settings page and the row of tabs over them (docs/menu-model-spec.md). The menu model's
+// syntax is in ui_model.c; how it looks is the theme's (ui/themes/*.style).
+
+screen setup_menu {
+	role page
+	title @MENUS2_SETUP_OPTIONS
+	onOpenMain { uiScript getvideosetup ; uiScript update "ui_GetName" ; }
+	onOpenGame { uiScript getvideosetup ; }
+	onClose { uiScript saveControls ; }
+	onEscMain { play "sound/interface/button1.wav" ; defer VideoSetup videowarningMenu ; uiScript update "ui_SetName" ; close all ; open main ; }
+	onEscGame { play "sound/interface/button1.wav" ; defer VideoSetup videowarningMenu ; close setup_menu ; open ingame ; }
+
+	tabs {
+		tab player { label "PLAYER" shows player context main help "Your name, your lightsaber's colour and your character." }
+		tab player_game { label "PLAYER" context game do { close setup_menu ; open ingame_player ; } help "Your name, your lightsaber's colour and your character." }
+		tab display { label "DISPLAY" shows display help "The screen: its resolution, the window, brightness." }
+		tab graphics { label "GRAPHICS" shows graphics help "Detail, effects and the lightsaber's glow." }
+		tab audio { label "AUDIO" shows audio help "Volume, music and the sound system." }
+		tab game { label "GAME" shows game help "What the game shows while you play." }
+		tab controls { label "CONTROLS" shows controls help "Keys and the mouse." }
+		tab jk2bonsai { label "JK2BONSAI" shows jk2bonsai help "This engine's own settings, and downloads." }
+		tab aipadawans { label "AI PADAWANS" opens ai_padawan_tab help "Your AI Padawans: their networks, training and practice." }
+		tab mods { label "MODS" shows mods context main help "Mods to run, and the files servers sent you." }
+	}
+
+	page player {
+		role form
+		context main
+		rows player
+		edit namefield { label @MENUS0_NAME cvar "ui_Name" maxPaintChars 22 help "Your name. Click to edit it: emoji, colours of your own and a font." }
+		section saber {
+			label @MENUS2_SABER_COLOR
+			custom saber_color { label "" ownerdraw UI_EFFECTS help "The colour of your lightsaber. Click to mix it from red, green and blue." }
+		}
+		custom setcolor { label @MENUS2_TEAM_COLOR ownerdraw UI_SKIN_COLOR help @MENUS2_CHOOSE_THE_COLOR_FOR }
+		section character {
+			label "CHARACTER"
+			custom headlist { role grid ownerdraw 303 decoration }
+			custom cc_selected { role preview ownerdraw 304 decoration }
+			buttons character {
+				role character
+				button cc_customize { label "CUSTOMIZE" when ui_cc_custom { "1" } do { open cc_creator ; } help "Change your custom character in the Custom Character screen." }
+				button cc_delete { label "DELETE" when ui_cc_custom { "1" } do { open character_delete ; } help "Delete your custom character. It asks first." }
+			}
+		}
+	}
+	page display {
+		onShow { uiScript syncVideoSetup ; }
+		// JK2's chart for setting the brightness, and how to read it
+		image brightness_chart { role picture background "gfx/menus/greyscale" }
+		text brightness_note { role note label @MENUS0_ADJUST_BRIGHTNESS_SLIDER text2 @MENUS0_THE_NUMBER_6_CAN_BARELY }
+		rows display
+	}
+	page graphics {
+		onShow { uiScript syncVideoSetup ; uiScript saberGlow get ; }
+		rows graphics
+	}
+	page audio {
+		rows audio
+	}
+	page game {
+		rows "game language"
+	}
+	page controls {
+		title @MENUS1_CONFIGURE_CONTROLS	// a theme that shows the page in the screen's place
+		onShow { uiScript loadControls ; }
+		tabs {
+			tab move { label "MOVEMENT" shows ctl_move }
+			tab combat { label "COMBAT" shows ctl_combat }
+			tab weapons { label "WEAPONS" shows ctl_weapons }
+			tab force { label "FORCE" shows ctl_force }
+			tab items { label "ITEMS" shows ctl_items }
+			tab mouse { label "MOUSE" shows ctl_mouse }
+			tab other { label "OTHER" shows ctl_other }
+		}
+		custom keybindstatus { role status ownerdraw UI_KEYBINDSTATUS label @MENUS2_BLANK_1 decoration }
+		page ctl_move { rows controls_move }
+		page ctl_combat { rows controls_combat }
+		page ctl_weapons { rows controls_weapons }
+		page ctl_force { rows controls_force }
+		page ctl_items { rows controls_items }
+		page ctl_mouse { rows controls_mouse }
+		page ctl_other { rows "controls_other music_keys" }
+	}
+	page jk2bonsai {
+		rows "downloads bonsai"
+	}
+	page mods {
+		context main
+		onShow { uiScript loadMods ; uiScript LoadDLFiles ; }
+		columns {
+			section installed {
+				label "INSTALLED MODS"
+				list serverinfo { role mods feeder FEEDER_MODS elementwidth 120 elementheight 16 elementtype LISTBOX_TEXT }
+				button loadmod { label @MENUS1_LOAD_MOD do { uiScript RunMod ; } help @MENUS1_LOAD_CHOSEN_MOD }
+			}
+			section downloaded {
+				label "DOWNLOADED FILES"
+				// feeder 17: FEEDER_DOWNLOADS, JK2MV's, which JK2's ui/jk2mp/menudef.h does not define
+				list downloads_list { role downloads feeder 17 elementwidth 120 elementheight 15 elementtype LISTBOX_TEXT }
+				buttons {
+					button dlpermanent_button { label @MV_DOWNLOADS_DLPERMANENT do { uiScript DLPermanent ; } help @MV_DOWNLOADS_DLPERMANENT_INFO }
+					button dlremove_button { label @MV_DOWNLOADS_DLREMOVE do { uiScript DLRemove ; } help @MV_DOWNLOADS_DLREMOVE_INFO }
+				}
+			}
+		}
+	}
+
+	// the main menu's destinations (model/nav.txt), as JK2 has them over each of its screens
+	uses main_nav
+
+	actions {
+		button back { role back label "BACK" context main do { defer VideoSetup videowarningMenu ; uiScript update "ui_SetName" ; close all ; open main ; } help "Return to the previous menu." }
+		button back_game { role back label "BACK" context game do { defer VideoSetup videowarningMenu ; close setup_menu ; open ingame ; } help "Return to the previous menu." }
+		button defaults { role danger label @MENUS1_DEFAULTS do { open setup_defaults ; } help "Return every setting to its factory value." }
+		button applyChanges { role apply label @MENUS0_APPLY_CHANGES when ui_r_modified { "1" } do { open setup_apply ; } help "Apply the display and graphics changes. The display restarts." }
+	}
+}
+
+screen setup_defaults {
+	role dialog
+	title "RESTORE DEFAULTS"
+	text defaults_text1 { label @MENUS2_THIS_WILL_SET_ALL_GAME }
+	text defaults_text2 { label @MENUS2_TO_THEIR_FACTORY_SETTINGS }
+	text defaults_text3 { label @MENUS0_VID_RESTART3 }
+	actions {
+		button setup_defaults_b0 { role primary label @MENUS0_YES do { close all ; uiScript resetdefaults ; } help "Use the factory settings." }
+		button setup_defaults_b1 { label @MENUS0_NO do { close setup_defaults ; } help "Keep the settings as they are." }
+	}
+}
+
+screen setup_apply {
+	role dialog
+	title "APPLY CHANGES"
+	text apply_text1 { label @MENUS0_THIS_WILL_APPLY_VIDEO }
+	text apply_text2 { label @MENUS0_AND_RETURN_TO_THE_MAIN }
+	text apply_text3 { label @MENUS0_VID_RESTART3 }
+	actions {
+		button setup_apply_b0 { role primary label @MENUS0_YES do { close all ; uiScript updatevideosetup ; } help "Apply the changes and restart the display." }
+		button setup_apply_b1 { label @MENUS0_NO do { close setup_apply ; } help "Go back without applying." }
+	}
+}

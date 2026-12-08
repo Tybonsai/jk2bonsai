@@ -17,7 +17,7 @@ the first time the settings as they are become the first.
 
   uiScript profile new               another profile, a copy of the one in use, and uses it
                                      (and opens the name editor: its name tells it from the others)
-  uiScript profile askDelete         opens the pop-up that asks (ui/jk2mv/profiles.menu), where
+  uiScript profile askDelete         opens the pop-up that asks (ui/jk2mv/model/profiles.txt), where
                                      there is more than one profile
   uiScript profile delete            forgets the profile in use; the one before it is used
   uiScript profile deleteCharacter   forgets the custom character: the grid's first tile is empty

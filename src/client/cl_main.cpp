@@ -1414,7 +1414,7 @@ static void CL_AIPadawans_f( void ) {
 	Cbuf_ExecuteText( EXEC_NOW, "bonsaiAIPadawansPopup\n" );
 }
 
-// the AI Padawans' tab (ui/jk2mv/ai_padawan_tab.menu), as its button on the main menu or the game's menu opens it;
+// the AI Padawans' tab (ui/jk2mv/model/ai_padawan_tab.txt), as its button on the main menu or the game's menu opens it;
 // "ai_padawan_tab training" opens its Training part (the base network's TRAIN, PRACTICE and NETWORKS)
 static void CL_AIPadawanTab_f( void ) {
 	qboolean	training = (qboolean)!Q_stricmp( Cmd_Argv( 1 ), "training" );

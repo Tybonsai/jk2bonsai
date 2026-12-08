@@ -1,0 +1,23 @@
+// sabercolor.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
+// everything is and how it looks: the default look, ui/themes/default/panels.style
+//
+//  The lightsaber's colour: any colour, chosen on the colour picker (ownerdraw 317, UI_COLOUR_SABER in
+//  ui_colour.c) with JK2's six to start from. Opened by a click on a player page's saber colour
+//  (ui_main.c, UI_Effects_HandleKey), where the menus have no pop-up of this name themselves. The
+//  blade above the picker (ownerdraw 305) writes the colour to the userinfo: color2 the colour, color1
+//  the nearest of the six for players on other engines.
+
+screen sabercolor {
+	role panel
+	context both
+	onOpen { uiScript saberColor get ; setFocus doneText }
+	onEsc { close sabercolor }
+	text screenTitle { role title label @MENUS2_SABER_COLOR }
+	// the blade in the colour as it is
+	image swatchBack {  }
+	custom swatch { ownerdraw 305 decoration }
+	// the disc, the sliders and JK2's six colours
+	custom picker { ownerdraw 317 decoration }
+	text note { label "Other players with this engine see this colour, the others the nearest of the six." }
+	button doneText { label @MENUS1_DONE do { close sabercolor } }
+}

@@ -607,7 +607,7 @@ static void Pad_WriteMaps( void ) {
 	}
 }
 
-// a padawan's practice options (the practice pop-up, ui/jk2mv/ai_padawan_options.menu: the settings list's page
+// a padawan's practice options (the practice pop-up, ui/jk2mv/model/ai_padawan_options.txt: the settings list's page
 // aipractice) as train.py takes them (trainer/practice.py): where, the stock bots, its partners, the Force Rules
 static std::string Pad_PracticeArgs( void ) {
 	std::string	mode = Cvar_VariableString( "cl_ai_padawanPracticeMaps" ), maps, fixed;
@@ -895,7 +895,7 @@ static void Pad_ShowStarts( void ) {
 #define PAGE_HISTORY	6			// networks a padawan's page lists
 #define PAGE_PROGRESS	4			// lines of progress
 
-// the padawan's page (ui/jk2mv/ai_padawan_page.menu), for the one shown (ui_ai_padawanPageId): ui_ai_padawanPageName,
+// the padawan's page (ui/jk2mv/model/ai_padawan_page.txt), for the one shown (ui_ai_padawanPageId): ui_ai_padawanPageName,
 // ...Who (the person it copies), ...Net (its network), ...State and ...Run (idle, wait, run, or ask while the download
 // question is asked: which buttons and parts show),
 // ...Prog<i> (while it runs), ...Hist<i> with ...HistRow<i> and ...HistUse<i> (1: USE shows), ...HistNet<i> (the name)

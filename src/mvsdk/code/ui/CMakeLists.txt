@@ -35,6 +35,7 @@ set(MVUISOURCES
 	"${SRCDir}/ui/ui_nameedit.c"
 	"${SRCDir}/ui/ui_ai_padawans.c"
 	"${SRCDir}/ui/ui_profiles.c"
+	"${SRCDir}/ui/ui_model.c"
 
 	"${SRCDir}/game/bg_misc.c"
 	"${SRCDir}/game/bg_weapons.c"
