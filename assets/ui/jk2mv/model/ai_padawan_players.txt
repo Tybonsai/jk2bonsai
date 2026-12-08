@@ -12,7 +12,7 @@
 screen ai_padawan_players {
 	role panel
 	context both
-	onOpen { exec "ai_padawan_players show" setFocus closeText }
+	onOpen { exec "ai_padawan_players show" setFocus backText }
 	onEsc { close ai_padawan_players }
 	text screenTitle { role title label "AI Padawans" }
 	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies a player and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_players } }
@@ -33,7 +33,7 @@ screen ai_padawan_players {
 	// the last answer, which can be taken back
 	text undoLine { cvar "ui_ai_padawanUndo" }
 	button undoText { label "UNDO" cvarTest "ui_ai_padawanCanUndo" hideCvar { "0" } do { exec "ai_padawan_players undo" } }
-	button closeText { label "CLOSE" do { close ai_padawan_players } }
+	button backText { role back label "BACK" do { close ai_padawan_players } }
 }
 
 // the networks the trainer made (src/client/cl_ai_padawan_nets.cpp: ai_padawan_nets): the one that plays every

@@ -7583,7 +7583,9 @@ void UI_FeederScrollTo(float feederId, int scrollTo) {
 
 	if (menu) {
 		for (i = 0; i < menu->itemCount; i++) {
-			if (menu->items[i]->special == feederId) {
+			// only a list of that feeder: other items use special too (an owner draw's number, e.g. which row's
+			// picture), and the focused menu need not be the one whose list is drawn
+			if (menu->items[i]->special == feederId && menu->items[i]->type == ITEM_TYPE_LISTBOX && menu->items[i]->typeData) {
 				itemDef_t *item = menu->items[i];
 				listBoxDef_t *listPtr = (listBoxDef_t*)item->typeData;
 

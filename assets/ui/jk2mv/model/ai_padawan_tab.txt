@@ -7,7 +7,9 @@
 //  CUSTOM PADAWANS (ai_padawan_tab, here): the player's AI Padawans, two columns of eight rows, each its name and
 //  what it is doing (the engine's client/cl_ai_padawan_train.cpp sets ui_ai_padawanRowName<n> and
 //  ui_ai_padawanRun<n>; ui_ai_padawanRowBusy<n> 1 shows that in gold) and its picture (ownerdraw 319, ui_ai_padawans.c), a
-//  click opening its page (ai_padawan_page.menu); ADD asks who a new one copies and its looks (ai_padawan_add.menu). TRAINING (ai_padawan_training, here): the recording
+//  click opening its page (ai_padawan_page.menu); CREATE NEW AI PADAWAN opens Create New AI Padawan (ai_padawans.txt,
+//  ai_padawan_create), where a new one's looks are chosen and nothing is made until CREATE. BACK closes the tab (in
+//  JK2's look at the bottom right, as its Setup has it; the theme's at the bottom left, as its pages). TRAINING (ai_padawan_training, here): the recording
 //  and training settings, rows of the engine's settings list (page aipadawans), and the base network new padawans start
 //  from: what is kept, TRAIN, PRACTICE, NETWORKS (ai_padawan_players.menu's second menu), STOP and the trainer's download
 //  question (src/client/cl_ai_padawan_train.cpp; the console command ai_padawan_tab training opens it). PLAYERS SEEN
@@ -16,16 +18,16 @@
 screen ai_padawan_tab {
 	role panel
 	context both
-	onOpen { setFocus closeText }
+	onOpen { uiScript ai_padawan overview ; setFocus backText }
 	onEsc { close ai_padawan_tab }
-	text screenTitle { role title label "AI Padawans" }
+	text screenTitle { role title label "AI Padawans Overview" }
 	// the tab strip: the three parts of the AI Padawans' tab (ai_padawan_tab.menu, ai_padawan_players.menu)
 	image tab_tab_well {  }
 	text tab_tab { label "CUSTOM PADAWANS" }
 	image tab_tab_line {  }
 	button tab_training { label "TRAINING" help "What your AI Padawans learn from: the recordings, and when they train." do { open ai_padawan_training ; close ai_padawan_tab } }
 	button tab_players { label "PLAYERS SEEN" help "Who is who among the players your AI Padawans learn from." do { open ai_padawan_players ; close ai_padawan_tab } }
-	text none { label "No AI Padawans yet: ADD makes one. It copies how you play, from what is recorded of you." cvarTest "ui_ai_padawanRow0" showCvar { "0" } }
+	text none { label "No AI Padawans yet: CREATE NEW AI PADAWAN makes one. It copies how you play, from what is recorded of you." cvarTest "ui_ai_padawanRow0" showCvar { "0" } }
 	button pad0 { label "" help "Its page: what it is doing, its looks, training and practice." cvarTest "ui_ai_padawanRow0" showCvar { "1" } do { uiScript ai_padawan page 0 } }
 	custom pad0Picture { ownerdraw 319 special 0 decoration cvarTest "ui_ai_padawanRow0" showCvar { "1" } }
 	text pad0Name { cvar "ui_ai_padawanRowName0" cvarTest "ui_ai_padawanRow0" showCvar { "1" } }
@@ -106,14 +108,15 @@ screen ai_padawan_tab {
 	text pad15Name { cvar "ui_ai_padawanRowName15" cvarTest "ui_ai_padawanRow15" showCvar { "1" } }
 	text pad15Status { cvar "ui_ai_padawanRun15" cvarTest "ui_ai_padawanRowBusy15" showCvar { "0" } }
 	text pad15Busy { cvar "ui_ai_padawanRun15" cvarTest "ui_ai_padawanRowBusy15" showCvar { "1" } }
-	button addText { label "ADD" help "A new AI Padawan: who it copies, and its looks." do { uiScript ai_padawan addOpen } }
-	button closeText { label "CLOSE" do { close ai_padawan_tab } }
+	button createText { label "CREATE NEW AI PADAWAN" help "A new AI Padawan that copies you: choose its looks, then CREATE." cvarTest "ui_ai_padawanCount" hideCvar { "16" } do { uiScript ai_padawan draft } }
+	text full { label "All 16 AI Padawans are made." cvarTest "ui_ai_padawanCount" showCvar { "16" } }
+	button backText { role back label "BACK" do { close ai_padawan_tab } }
 }
 
 screen ai_padawan_training {
 	role panel
 	context both
-	onOpen { exec "ai_padawan_players show" setFocus closeText }
+	onOpen { exec "ai_padawan_players show" setFocus backText }
 	onEsc { close ai_padawan_training }
 	text screenTitle { role title label "AI Padawans" }
 	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies a player and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_training } }
@@ -136,5 +139,5 @@ screen ai_padawan_training {
 	button cancelText { label "CANCEL" cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" ; "asknv" } do { exec "ai_padawan_train cancel" } }
 	// a row a setting of the engine's settings list, page aipadawans (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
 	row trainingrows { engineRows "aipadawans" 5 24 }
-	button closeText { label "CLOSE" do { close ai_padawan_training } }
+	button backText { role back label "BACK" do { close ai_padawan_training } }
 }

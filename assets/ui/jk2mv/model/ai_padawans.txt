@@ -1,32 +1,32 @@
 // ai_padawans.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
 // everything is and how it looks: the default look, ui/themes/default/panels.style
 //
-//  The player's AI Padawans (ui_ai_padawans.c): characters of the player's own that join a game as bots. The list
-//  is opened by the JK2BONSAI settings' AI Padawans (ui/jk2mv/settings.txt) or the console command ai_padawans.
-//  An AI Padawan's looks are set with the player page's own controls: the name editor (a click on the name),
-//  the lightsaber's colour (sabercolor), the character grid (ownerdraw 303) with the chosen one
-//  standing beside it (304), and the custom character. They work on the player's settings, which are
-//  the chosen AI Padawan's while this is open (uiScript ai_padawan begin, end). The second menu asks before an AI Padawan
-//  is deleted.
+//  Customize AI Padawan (ui_ai_padawans.c): the looks of one of the player's AI Padawans, the one whose page
+//  (ai_padawan_page.txt) opened it with CUSTOMIZE (ui_ai_padawan); the console command ai_padawans opens it too.
+//  Its title "Customize AI Padawan <name>" (ui_ai_padawanEditTitle). An AI Padawan's looks are set with the player
+//  page's own controls: the name editor (a click on the name), the lightsaber's colour (sabercolor), the character
+//  grid (ownerdraw 303) with the chosen one standing beside it (304), and the custom character. They work on the
+//  player's settings, which are the AI Padawan's while this is open (uiScript ai_padawan begin, end). BACK goes back
+//  to its page.
+//
+//  The second screen, Create New AI Padawan (ai_padawan_create), is the Overview's CREATE NEW AI PADAWAN: the same
+//  controls on a new one that is not made yet (uiScript ai_padawan draft: it copies the player, with their looks to
+//  start from). CREATE makes it (its line, and its own network: the base one's copy); CANCEL, BACK or Escape make
+//  nothing and give the player's own looks back. In JK2's look CANCEL is at the bottom right and CREATE at the left
+//  (as JK2's Setup has its way back); the theme's the other way round, as its pages.
 
 screen ai_padawans {
 	role panel
 	context both
-	onOpen { uiScript ai_padawan begin ; setFocus closeText }
+	onOpen { uiScript ai_padawan begin ; setFocus backText }
 	onClose { uiScript ai_padawan end ; }
 	onEsc { close ai_padawans }
-	text screenTitle { role title label "AI Padawans" }
-	// which one, and another or one less
-	choice ai_padawan_field { label "Padawan:" cvar "ui_ai_padawan" dropCvars "ui_ai_padawan" 16 "n" cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
-	button newText { label "NEW" do { uiScript ai_padawan new } }
-	button deleteText { label "DELETE" cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { uiScript ai_padawan askDelete } }
-	// none yet
+	text screenTitle { role title cvar "ui_ai_padawanEditTitle" }
+	// none yet (the console command opened it)
 	text none1 { label "You have no AI Padawans yet." cvarTest "ui_ai_padawanCount" showCvar { "0" } }
-	text none2 { label "NEW makes one. It starts with your own name, character and lightsaber, for you to change." cvarTest "ui_ai_padawanCount" showCvar { "0" } }
-	text none3 { label "In a game you host, SPAWN has it join as a bot that looks as you made it." cvarTest "ui_ai_padawanCount" showCvar { "0" } }
-	// its name (a click opens the name editor), how well it fights, its lightsaber
+	text none2 { label "CREATE NEW AI PADAWAN in the AI Padawans' Overview makes one." cvarTest "ui_ai_padawanCount" showCvar { "0" } }
+	// its name (a click opens the name editor), its lightsaber
 	edit namefield { label @MENUS0_NAME cvar "ui_Name" maxChars 26 maxPaintChars 30 cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
-	choice skillfield { label "Skill:" cvar "ui_ai_padawanSkill" cvarFloatList { @INGAMETEXT_SKILL1 1 @INGAMETEXT_SKILL2 2 @INGAMETEXT_SKILL3 3 @INGAMETEXT_SKILL4 4 @INGAMETEXT_SKILL5 5 } cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	button saberText { label @MENUS2_LIGHTSABER_COLOR cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { open sabercolor } }
 	image swatchBack { cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	custom swatch { ownerdraw 305 decoration cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
@@ -38,22 +38,31 @@ screen ai_padawans {
 	image standBack { cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	custom stand { ownerdraw 304 decoration cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
-	// what was asked of the server last
-	text status { cvar "ui_ai_padawanStatus" }
-	button spawnText { label "SPAWN" cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { uiScript ai_padawan spawn } }
-	button removeText { label "REMOVE" cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { uiScript ai_padawan remove } }
-	button closeText { label "CLOSE" do { close ai_padawans } }
+	button backText { role back label "BACK" do { close ai_padawans } }
 }
 
-screen ai_padawan_delete {
+screen ai_padawan_create {
 	role panel
 	context both
-	onOpen { setFocus noText }
-	onEsc { close ai_padawan_delete }
-	text screenTitle { role title label "Delete AI Padawan" }
-	text ask { label "Delete this AI Padawan?" }
-	text which { cvar "ui_ai_padawanName" }
-	text ask2 { label "This cannot be undone." }
-	button yesText { label @MENUS0_YES do { uiScript ai_padawan delete close ai_padawan_delete } }
-	button noText { label @MENUS0_NO do { close ai_padawan_delete } }
+	onOpen { uiScript ai_padawan draft begin ; setFocus createText }
+	onClose { uiScript ai_padawan draft end ; }
+	onEsc { close ai_padawan_create }
+	text screenTitle { role title label "Create New AI Padawan" }
+	// its name (a click opens the name editor), its lightsaber
+	edit namefield { label @MENUS0_NAME cvar "ui_Name" maxChars 26 maxPaintChars 30 }
+	button saberText { label @MENUS2_LIGHTSABER_COLOR do { open sabercolor } }
+	image swatchBack { }
+	custom swatch { ownerdraw 305 decoration }
+	// its character: the grid (the first tile the custom character), and the one chosen, standing
+	custom headlist { ownerdraw 303 decoration }
+	// whose style it plays in (its blend: client/cl_ai_padawan_players.cpp), and another drawn at random
+	text blendLine { cvar "ui_ai_padawanBlendText" }
+	button styleText { label "NEW STYLE" do { uiScript ai_padawan style } }
+	image standBack { }
+	custom stand { ownerdraw 304 decoration }
+	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
+	// why it was not made
+	text status { cvar "ui_ai_padawanStatus" }
+	button createText { label "CREATE" help "Makes this AI Padawan, with its own network." do { uiScript ai_padawan create } }
+	button cancelText { role back label "CANCEL" help "Nothing is made." do { close ai_padawan_create } }
 }

@@ -32,7 +32,6 @@ screen videodriverMenu {
 screen error_popmenu {
 	role dialog
 	context main
-	alone 1
 	title @MENUS1_ERROR
 	onClose { uiScript clearError ; }
 	onEsc { close error_popmenu ; open main ; }

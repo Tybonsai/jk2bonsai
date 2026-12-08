@@ -7334,11 +7334,16 @@ menuDef_t *Menu_GetFocused() {
   return NULL;
 }
 
+// a list of that feeder: other items use special too (an owner draw's number, e.g. which row's picture)
+static qboolean Item_IsFeederList(itemDef_t *item, int feeder) {
+	return item->special == feeder && item->type == ITEM_TYPE_LISTBOX && item->typeData;
+}
+
 void Menu_ScrollFeeder(menuDef_t *menu, int feeder, qboolean down) {
 	if (menu) {
 		int i;
     for (i = 0; i < menu->itemCount; i++) {
-			if (menu->items[i]->special == feeder) {
+			if (Item_IsFeederList(menu->items[i], feeder)) {
 				Item_ListBox_HandleKey(menu->items[i], (down) ? A_CURSOR_DOWN : A_CURSOR_UP, qtrue, qtrue);
 				return;
 			}
@@ -7360,7 +7365,7 @@ void Menu_SetFeederSelection(menuDef_t *menu, int feeder, int index, const char 
 	if (menu) {
 		int i;
     for (i = 0; i < menu->itemCount; i++) {
-			if (menu->items[i]->special == feeder) {
+			if (Item_IsFeederList(menu->items[i], feeder)) {
 				if (index == 0) {
 					listBoxDef_t *listPtr = (listBoxDef_t*)menu->items[i]->typeData;
 					listPtr->cursorPos = 0;

@@ -25,8 +25,8 @@ computer.
   ai_padawan_players blend [new]       the chosen AI Padawan's blend (ui_ai_padawanBlend) in words
                                        (ui_ai_padawanBlendText); new: another, drawn at random
   ai_padawan_players people [<page>|next|prev]
-                                       the people a new AI Padawan can copy (ADD in the AI Padawans tab,
-                                       ui/jk2mv/model/ai_padawan_add.txt), a page of 8: this computer's player
+                                       the people an AI Padawan can copy (for the console: the menus'
+                                       Create New AI Padawan copies this computer's player), a page of 8: it
                                        first, then the others, the longest played first.
                                        ui_ai_padawanPerson<i> says who (name, where, how long),
                                        ui_ai_padawanPersonRow<i> 1 where there is one (0: none),

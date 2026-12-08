@@ -377,7 +377,6 @@ set(AssetsFiles
 
 	"ui/jk2mpingame.txt"
 	"ui/jk2mv/settings.txt"
-	"ui/jk2mv/model/ai_padawan_add.txt"
 	"ui/jk2mv/model/ai_padawan_options.txt"
 	"ui/jk2mv/model/ai_padawan_page.txt"
 	"ui/jk2mv/model/ai_padawan_players.txt"

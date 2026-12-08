@@ -4,6 +4,21 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.7.2
+
+- **The AI Padawans tab is an overview of your padawans.** **CREATE NEW AI PADAWAN** opens a page
+  of its own, with the same choices as Customize, where **CREATE** makes the padawan and **CANCEL**
+  goes back. Click a padawan to open its own page, titled with its name: **SPAWN** and **REMOVE** are
+  there now, with **BACK** and **DELETE**. **Customize** shows the padawan's name in its title and
+  keeps only that padawan's own settings.
+- **BACK in place of CLOSE** on the overview, Training and Players Seen. BACK is where each look's
+  Setup has it: bottom right in Jedi Knight II's look, and where the theme puts it in a theme.
+- **Error messages show again.** After a real error, such as a lost connection, the main menu drew
+  over the error box in both looks, so it couldn't be seen. Now it shows over the main menu, as it
+  does in Jedi Knight II, and OK or Escape closes it.
+- **Creating a padawan no longer crashes the menus.** After CREATE the menu could scroll a picture
+  instead of the character list and crash. Only lists scroll now.
+
 ## 0.7.1
 
 - **An installed menu theme is used again.** 0.7.0 took one of Jedi Knight II's own look's parts for a

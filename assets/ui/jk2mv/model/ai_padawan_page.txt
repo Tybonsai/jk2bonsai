@@ -6,23 +6,29 @@
 //  what it is doing (ui_ai_padawanPageState; ui_ai_padawanPageRun idle, wait or run says which buttons show), who it
 //  copies, its network; while it runs its progress (ui_ai_padawanPageProg<i>), else its networks, the newest first, with
 //  USE for those not in use (ui_ai_padawanHist<i>, ...HistRow<i>, ...HistUse<i>). Its picture is ownerdraw 319, special
-//  200. CUSTOMIZE opens the AI Padawan list on it; TRAIN, PRACTICE, STOP, TAKE OUT and DELETE (asked first:
-//  ai_padawan_pagedelete) are uiScript ai_padawan run <what>.
+//  200; its title "<name> - AI Padawan" (ui_ai_padawanPageTitle, ui_ai_padawans.c). CUSTOMIZE opens Customize AI
+//  Padawan on it (ai_padawans.txt); SPAWN and REMOVE ask the server of the game the player is in to let it join or
+//  take it out, the answer in the status line; TRAIN, PRACTICE, STOP, TAKE OUT and DELETE (asked first:
+//  ai_padawan_pagedelete) are uiScript ai_padawan run <what>. BACK goes back to the Overview (in JK2's look at the
+//  bottom right, DELETE at the left; the theme's the other way round, as its pages).
 
 screen ai_padawan_page {
 	role panel
 	context both
-	onOpen { setFocus closeText }
+	onOpen { setFocus backText }
 	onClose { uiScript ai_padawan pageClosed }
 	onEsc { close ai_padawan_page }
-	text screenTitle { role title label "AI Padawan" }
+	text screenTitle { role title cvar "ui_ai_padawanPageTitle" }
 	custom picture { ownerdraw 319 special 200 decoration }
 	text name { cvar "ui_ai_padawanPageName" }
 	text state { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "wait" , "ask" } }
 	text stateBusy { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" showCvar { "run" , "wait" , "ask" } }
 	text who { cvar "ui_ai_padawanPageWho" }
 	text net { cvar "ui_ai_padawanPageNet" }
-	button customizeText { label "CUSTOMIZE" help "Its looks, name and skill: the AI Padawan list." do { open ai_padawans } }
+	// into the game the player is in, and out of it again
+	button spawnText { label "SPAWN" help "Asks the server of the game you are in to let it join." do { uiScript ai_padawan spawn } }
+	button removeText { label "REMOVE" help "Asks the server to take it out of the game again." do { uiScript ai_padawan remove } }
+	button customizeText { label "CUSTOMIZE" help "Its name, character, lightsaber and style." do { open ai_padawans } }
 	button trainText { label "TRAIN" help "Carries on from its own network with what was recorded of its person: its options first." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options train } }
 	button practiceText { label "PRACTICE" help "Carries on from its own network in games of its own: its options first." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options practice } }
 	button stopText { label "STOP" help "Stops its run: it keeps the network it had." cvarTest "ui_ai_padawanPageRun" showCvar { "run" } do { uiScript ai_padawan run stop } }
@@ -51,8 +57,10 @@ screen ai_padawan_page {
 	button nvidiaText { label "NVIDIA CARD" help "Downloads the trainer for the graphics card." cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { uiScript ai_padawan run cuda } }
 	button askcancelText { label "CANCEL" help "Nothing is downloaded; the runs asked for are taken out." cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" , "asknv" } do { uiScript ai_padawan run cancel } }
 	text histMore { cvar "ui_ai_padawanHistMore" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" } }
+	// what was asked of the server last
+	text status { cvar "ui_ai_padawanStatus" }
 	button deleteText { label "DELETE" help "Deletes it; its networks go to the Recycle Bin (asked first)." cvarTest "ui_ai_padawanPageRun" hideCvar { "run" } do { open ai_padawan_pagedelete } }
-	button closeText { label "CLOSE" do { close ai_padawan_page } }
+	button backText { role back label "BACK" do { close ai_padawan_page } }
 }
 
 screen ai_padawan_pagedelete {

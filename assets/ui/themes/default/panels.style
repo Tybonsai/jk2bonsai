@@ -8,84 +8,6 @@ screen.panel		{ reset 1 }
 screen.panel *		{ reset 1 }
 screen.panel body	{ rect 0 0 0 0 ; fit 1 ; padding 0 ; gap 0 }
 
-// ai_padawan_add.menu: the panels' places and look (tools/menu-model/convert_panels.py)
-screen[ai_padawan_add]	{ fullscreen 0 ; rect 60 20 520 416 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; descX 260 ; descY 368 ; descScale 0.55 ; descColor .235 .882 .847 1 ; descAlignment ITEM_ALIGN_CENTER ; decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
-screen[ai_padawan_add] text[screenTitle]	{ rect 10 5 500 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 250 ; textaligny 1 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[whoHead]	{ rect 20 34 480 18 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 0.8 ; autowrapped }
-screen[ai_padawan_add] image[person0On]	{ rect 20 54 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person0]	{ rect 20 54 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person0]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person0Text]	{ rect 28 56 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person1On]	{ rect 20 74 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person1]	{ rect 20 74 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person1]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person1Text]	{ rect 28 76 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person2On]	{ rect 20 94 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person2]	{ rect 20 94 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person2]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person2Text]	{ rect 28 96 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person3On]	{ rect 20 114 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person3]	{ rect 20 114 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person3]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person3Text]	{ rect 28 116 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person4On]	{ rect 20 134 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person4]	{ rect 20 134 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person4]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person4Text]	{ rect 28 136 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person5On]	{ rect 20 154 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person5]	{ rect 20 154 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person5]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person5Text]	{ rect 28 156 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person6On]	{ rect 20 174 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person6]	{ rect 20 174 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person6]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person6Text]	{ rect 28 176 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] image[person7On]	{ rect 20 194 480 18 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[person7]	{ rect 20 194 480 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[person7]:focus	{ decor { rect 0 0 480 18 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[person7Text]	{ rect 28 196 464 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[page]	{ rect 160 216 200 16 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_CENTER ; textalignx 100 ; textaligny 0 ; forecolor 1 1 1 0.7 ; autowrapped }
-screen[ai_padawan_add] button[prevText]	{ rect 20 214 60 20 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 30 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[prevText]:focus	{ decor { rect 0 0 60 20 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] button[nextText]	{ rect 440 214 60 20 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 30 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[nextText]:focus	{ decor { rect 0 0 60 20 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] text[lookHead]	{ rect 20 240 480 18 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 0.8 ; autowrapped }
-screen[ai_padawan_add] image[look0On]	{ rect 20 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] custom[look0Picture]	{ rect 26 262 40 40 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[look0Name]	{ rect 20 301 52 12 ; dialogPart text ; font 2 ; textscale 0.4 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] button[look0]	{ rect 20 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] image[look1On]	{ rect 76 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] custom[look1Picture]	{ rect 82 262 40 40 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[look1Name]	{ rect 76 301 52 12 ; dialogPart text ; font 2 ; textscale 0.4 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] button[look1]	{ rect 76 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] image[look2On]	{ rect 132 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] custom[look2Picture]	{ rect 138 262 40 40 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[look2Name]	{ rect 132 301 52 12 ; dialogPart text ; font 2 ; textscale 0.4 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] button[look2]	{ rect 132 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] image[look3On]	{ rect 188 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] custom[look3Picture]	{ rect 194 262 40 40 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[look3Name]	{ rect 188 301 52 12 ; dialogPart text ; font 2 ; textscale 0.4 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] button[look3]	{ rect 188 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] image[look4On]	{ rect 244 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] custom[look4Picture]	{ rect 250 262 40 40 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[look4Name]	{ rect 244 301 52 12 ; dialogPart text ; font 2 ; textscale 0.4 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] button[look4]	{ rect 244 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] image[look5On]	{ rect 300 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] custom[look5Picture]	{ rect 306 262 40 40 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] text[look5Name]	{ rect 300 301 52 12 ; dialogPart text ; font 2 ; textscale 0.4 ; textalign ITEM_ALIGN_CENTER ; textalignx 26 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_add] button[look5]	{ rect 300 260 52 52 ; style WINDOW_STYLE_FILLED ; backcolor 0 0 0 0 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] image[listOn]	{ rect 350 260 150 24 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[listText]	{ rect 350 260 150 24 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[listText]:focus	{ decor { rect 0 0 150 24 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] image[makeOn]	{ rect 350 288 150 24 ; style WINDOW_STYLE_FILLED ; backcolor 1 .85 .45 .22 ; border 1 ; bordersize 1 ; bordercolor 1 .85 .45 .9 }
-screen[ai_padawan_add] button[makeText]	{ rect 350 288 150 24 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[makeText]:focus	{ decor { rect 0 0 150 24 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] choice[startFrom]	{ rect 20 322 480 18 ; dialogPart text ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 1 ; font 2 ; textscale 0.55 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[addnewText]	{ rect 20 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[addnewText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_add] button[cancelText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_add] button[cancelText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-
 // ai_padawan_options.menu: the panels' places and look (tools/menu-model/convert_panels.py)
 screen[ai_padawan_practice]	{ fullscreen 0 ; rect 60 20 520 416 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; descX 260 ; descY 348 ; descScale 0.5 ; descColor .235 .882 .847 1 ; descAlignment ITEM_ALIGN_CENTER ; decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
 screen[ai_padawan_practice] text[screenTitle]	{ rect 10 5 500 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 250 ; textaligny 1 ; forecolor 1 1 1 1 }
@@ -113,11 +35,15 @@ screen[ai_padawan_trainopts] button[cancelText]:focus	{ decor { rect 0 0 140 28 
 screen[ai_padawan_page]	{ fullscreen 0 ; rect 60 20 520 416 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; descX 260 ; descY 348 ; descScale 0.55 ; descColor .235 .882 .847 1 ; descAlignment ITEM_ALIGN_CENTER ; decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
 screen[ai_padawan_page] text[screenTitle]	{ rect 10 5 500 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 250 ; textaligny 1 ; forecolor 1 1 1 1 }
 screen[ai_padawan_page] custom[picture]	{ rect 20 34 72 72 ; forecolor 1 1 1 1 }
-screen[ai_padawan_page] text[name]	{ rect 104 34 396 22 ; dialogPart text ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_page] text[state]	{ rect 104 56 396 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor .55 .85 1 1 }
-screen[ai_padawan_page] text[stateBusy]	{ rect 104 56 396 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 .85 .45 1 }
-screen[ai_padawan_page] text[who]	{ rect 104 74 396 16 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_page] text[net]	{ rect 104 90 396 16 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
+screen[ai_padawan_page] text[name]	{ rect 104 34 270 22 ; dialogPart text ; font 2 ; textscale 0.8 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
+screen[ai_padawan_page] text[state]	{ rect 104 56 270 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor .55 .85 1 1 }
+screen[ai_padawan_page] text[stateBusy]	{ rect 104 56 270 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 .85 .45 1 }
+screen[ai_padawan_page] text[who]	{ rect 104 74 270 16 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
+screen[ai_padawan_page] text[net]	{ rect 104 90 270 16 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
+screen[ai_padawan_page] button[spawnText]	{ rect 380 34 120 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 60 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_page] button[spawnText]:focus	{ decor { rect 0 0 120 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_page] button[removeText]	{ rect 380 68 120 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 60 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_page] button[removeText]:focus	{ decor { rect 0 0 120 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 screen[ai_padawan_page] button[customizeText]	{ rect 20 116 150 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawan_page] button[customizeText]:focus	{ decor { rect 0 0 150 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 screen[ai_padawan_page] button[trainText]	{ rect 185 116 150 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
@@ -162,10 +88,11 @@ screen[ai_padawan_page] button[nvidiaText]:focus	{ decor { rect 0 0 160 28 dialo
 screen[ai_padawan_page] button[askcancelText]	{ rect 360 194 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawan_page] button[askcancelText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 screen[ai_padawan_page] text[histMore]	{ rect 28 320 360 16 ; dialogPart text ; font 2 ; textscale 0.45 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 .7 }
+screen[ai_padawan_page] text[status]	{ rect 166 370 188 28 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_CENTER ; textalignx 94 ; textaligny 0 ; forecolor 1 1 1 0.8 ; autowrapped }
 screen[ai_padawan_page] button[deleteText]	{ rect 20 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawan_page] button[deleteText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_page] button[closeText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_page] button[closeText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_page] button[backText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_page] button[backText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 
 screen[ai_padawan_pagedelete]	{ fullscreen 0 ; rect 160 170 320 138 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; decor { rect 0 0 320 138 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 320 138 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
 screen[ai_padawan_pagedelete] text[screenTitle]	{ rect 10 5 300 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 150 ; textaligny 1 ; forecolor 1 1 1 1 }
@@ -200,10 +127,10 @@ screen[ai_padawan_players] button[alwaysText]	{ rect 394 306 106 28 ; dialogPart
 screen[ai_padawan_players] button[alwaysText]:focus	{ decor { rect 0 0 106 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 screen[ai_padawan_players] text[alwaysHelp]	{ rect 20 338 480 16 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_CENTER ; textalignx 240 ; textaligny 0 ; forecolor 1 1 1 0.6 }
 screen[ai_padawan_players] text[undoLine]	{ rect 20 358 480 16 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_CENTER ; textalignx 240 ; textaligny 0 ; forecolor 1 1 1 0.8 }
-screen[ai_padawan_players] button[undoText]	{ rect 90 378 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_players] button[undoText]	{ rect 20 378 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawan_players] button[undoText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_players] button[closeText]	{ rect 290 378 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_players] button[closeText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_players] button[backText]	{ rect 360 378 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_players] button[backText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 
 screen[ai_padawan_networks]	{ fullscreen 0 ; rect 60 20 520 416 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
 screen[ai_padawan_networks] text[screenTitle]	{ rect 10 5 500 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 250 ; textaligny 1 ; forecolor 1 1 1 1 }
@@ -390,10 +317,11 @@ screen[ai_padawan_tab] custom[pad15Picture]	{ rect 268 301 30 30 ; forecolor 1 1
 screen[ai_padawan_tab] text[pad15Name]	{ rect 306 302 190 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 1 }
 screen[ai_padawan_tab] text[pad15Status]	{ rect 306 318 190 14 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor .55 .85 1 1 }
 screen[ai_padawan_tab] text[pad15Busy]	{ rect 306 318 190 14 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 .85 .45 1 }
-screen[ai_padawan_tab] button[addText]	{ rect 20 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_tab] button[addText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_tab] button[closeText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_tab] button[closeText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_tab] button[createText]	{ rect 20 370 220 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 110 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_tab] button[createText]:focus	{ decor { rect 0 0 220 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_tab] text[full]	{ rect 20 370 220 28 ; dialogPart text ; font 2 ; textscale 0.55 ; textalign ITEM_ALIGN_CENTER ; textalignx 110 ; textaligny 6 ; forecolor 1 .85 .45 1 }
+screen[ai_padawan_tab] button[backText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_tab] button[backText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 
 screen[ai_padawan_training]	{ fullscreen 0 ; rect 60 20 520 416 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; descX 260 ; descY 348 ; descScale 0.55 ; descColor .235 .882 .847 1 ; descAlignment ITEM_ALIGN_CENTER ; decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 520 416 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
 screen[ai_padawan_training] text[screenTitle]	{ rect 10 5 500 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 250 ; textaligny 1 ; forecolor 1 1 1 1 }
@@ -424,51 +352,51 @@ screen[ai_padawan_training] button[nvidiaText]:focus	{ decor { rect 0 0 160 28 d
 screen[ai_padawan_training] button[cancelText]	{ rect 360 164 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawan_training] button[cancelText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 screen[ai_padawan_training] row[trainingrows]	{ rect 20 202 480 20 ; dialogPart text ; textalign ITEM_ALIGN_RIGHT ; textalignx 250 ; textaligny 1 ; font 2 ; textscale 0.65 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_training] button[closeText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_training] button[closeText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_training] button[backText]	{ rect 360 370 140 28 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 70 ; textaligny 4 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_training] button[backText]:focus	{ decor { rect 0 0 140 28 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 
 // ai_padawans.menu: the panels' places and look (tools/menu-model/convert_panels.py)
 screen[ai_padawans]	{ fullscreen 0 ; rect 40 30 560 420 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; decor { rect 0 0 560 420 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 560 420 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
 screen[ai_padawans] text[screenTitle]	{ rect 10 5 540 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 1 ; forecolor 1 1 1 1 }
-screen[ai_padawans] choice[ai_padawan_field]	{ rect 20 36 260 18 ; dialogPart text ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 1 ; font 2 ; textscale .6 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[newText]	{ rect 300 32 80 24 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 40 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[newText]:focus	{ decor { rect 0 0 80 24 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawans] button[deleteText]	{ rect 390 32 80 24 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 40 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[deleteText]:focus	{ decor { rect 0 0 80 24 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 screen[ai_padawans] text[none1]	{ rect 10 150 540 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 0 ; forecolor 1 1 1 1 }
 screen[ai_padawans] text[none2]	{ rect 10 170 540 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 0 ; forecolor 1 1 1 0.7 }
-screen[ai_padawans] text[none3]	{ rect 10 190 540 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 0 ; forecolor 1 1 1 0.7 }
-screen[ai_padawans] edit[namefield]	{ rect 20 62 320 18 ; dialogPart text ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 1 ; font 2 ; textscale .6 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] choice[skillfield]	{ rect 20 84 320 18 ; dialogPart text ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 1 ; font 2 ; textscale .6 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[saberText]	{ rect 20 107 150 22 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawans] edit[namefield]	{ rect 20 36 320 18 ; dialogPart text ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 1 ; font 2 ; textscale .6 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawans] button[saberText]	{ rect 20 62 150 22 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawans] button[saberText]:focus	{ decor { rect 0 0 150 22 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawans] image[swatchBack]	{ rect 180 109 160 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; border 1 ; bordersize 1 ; bordercolor .5 .5 .5 .5 ; backcolor 0 0 0 .5 }
-screen[ai_padawans] custom[swatch]	{ rect 182 111 156 14 ; forecolor 1 1 1 1 }
-screen[ai_padawans] custom[headlist]	{ rect 20 138 330 168 ; forecolor 1 1 1 1 }
+screen[ai_padawans] image[swatchBack]	{ rect 180 64 160 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; border 1 ; bordersize 1 ; bordercolor .5 .5 .5 .5 ; backcolor 0 0 0 .5 }
+screen[ai_padawans] custom[swatch]	{ rect 182 66 156 14 ; forecolor 1 1 1 1 }
+screen[ai_padawans] custom[headlist]	{ rect 20 94 330 212 ; forecolor 1 1 1 1 }
 screen[ai_padawans] text[blendLine]	{ rect 20 311 244 28 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 0.85 ; autowrapped }
 screen[ai_padawans] button[styleText]	{ rect 268 312 82 20 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.5 ; textalignx 41 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawans] button[styleText]:focus	{ decor { rect 0 0 82 20 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawans] image[standBack]	{ rect 362 62 178 272 ; dialogPart well ; style WINDOW_STYLE_FILLED ; border 1 ; bordersize 1 ; bordercolor .5 .5 .5 .5 ; backcolor 0 0 0 .5 }
-screen[ai_padawans] custom[stand]	{ rect 364 64 174 246 ; forecolor 1 1 1 1 }
+screen[ai_padawans] image[standBack]	{ rect 362 36 178 298 ; dialogPart well ; style WINDOW_STYLE_FILLED ; border 1 ; bordersize 1 ; bordercolor .5 .5 .5 .5 ; backcolor 0 0 0 .5 }
+screen[ai_padawans] custom[stand]	{ rect 364 38 174 270 ; forecolor 1 1 1 1 }
 screen[ai_padawans] button[customizeText]	{ rect 391 311 120 20 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 60 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
 screen[ai_padawans] button[customizeText]:focus	{ decor { rect 0 0 120 20 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawans] text[status]	{ rect 10 344 540 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 0 ; forecolor 1 1 1 0.8 }
-screen[ai_padawans] button[spawnText]	{ rect 40 376 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 70 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[spawnText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawans] button[removeText]	{ rect 210 376 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 70 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[removeText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawans] button[closeText]	{ rect 380 376 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 70 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawans] button[closeText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawans] button[backText]	{ rect 380 376 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 70 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawans] button[backText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
 
-screen[ai_padawan_delete]	{ fullscreen 0 ; rect 160 170 320 138 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; decor { rect 0 0 320 138 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 320 138 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
-screen[ai_padawan_delete] text[screenTitle]	{ rect 10 5 300 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 150 ; textaligny 1 ; forecolor 1 1 1 1 }
-screen[ai_padawan_delete] text[ask]	{ rect 10 36 300 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 150 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_delete] text[which]	{ rect 10 54 300 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 150 ; textaligny 0 ; forecolor 1 1 1 1 }
-screen[ai_padawan_delete] text[ask2]	{ rect 10 72 300 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 150 ; textaligny 0 ; forecolor 1 1 1 0.7 }
-screen[ai_padawan_delete] button[yesText]	{ rect 25 96 110 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 55 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_delete] button[yesText]:focus	{ decor { rect 0 0 110 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
-screen[ai_padawan_delete] button[noText]	{ rect 185 96 110 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 55 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
-screen[ai_padawan_delete] button[noText]:focus	{ decor { rect 0 0 110 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_create]	{ fullscreen 0 ; rect 40 30 560 420 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; decor { rect 0 0 560 420 dialogPart frame style WINDOW_STYLE_FILLED backcolor .02 .03 .10 .97 decoration } decor { rect 0 0 560 420 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }
+screen[ai_padawan_create] text[screenTitle]	{ rect 10 5 540 20 ; dialogPart title ; style WINDOW_STYLE_SHADER ; background "gfx/menus/menu_blendbox" ; font 3 ; textscale 0.7 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 1 ; forecolor 1 1 1 1 }
+screen[ai_padawan_create] edit[namefield]	{ rect 20 36 320 18 ; dialogPart text ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 1 ; font 2 ; textscale .6 ; forecolor 1 1 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_create] button[saberText]	{ rect 20 62 150 22 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 75 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_create] button[saberText]:focus	{ decor { rect 0 0 150 22 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_create] image[swatchBack]	{ rect 180 64 160 18 ; dialogPart well ; style WINDOW_STYLE_FILLED ; border 1 ; bordersize 1 ; bordercolor .5 .5 .5 .5 ; backcolor 0 0 0 .5 }
+screen[ai_padawan_create] custom[swatch]	{ rect 182 66 156 14 ; forecolor 1 1 1 1 }
+screen[ai_padawan_create] custom[headlist]	{ rect 20 94 330 212 ; forecolor 1 1 1 1 }
+screen[ai_padawan_create] text[blendLine]	{ rect 20 311 244 28 ; dialogPart text ; font 2 ; textscale 0.5 ; textalign ITEM_ALIGN_LEFT ; textalignx 0 ; textaligny 0 ; forecolor 1 1 1 0.85 ; autowrapped }
+screen[ai_padawan_create] button[styleText]	{ rect 268 312 82 20 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.5 ; textalignx 41 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_create] button[styleText]:focus	{ decor { rect 0 0 82 20 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_create] image[standBack]	{ rect 362 36 178 298 ; dialogPart well ; style WINDOW_STYLE_FILLED ; border 1 ; bordersize 1 ; bordercolor .5 .5 .5 .5 ; backcolor 0 0 0 .5 }
+screen[ai_padawan_create] custom[stand]	{ rect 364 38 174 270 ; forecolor 1 1 1 1 }
+screen[ai_padawan_create] button[customizeText]	{ rect 391 311 120 20 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.6 ; textalignx 60 ; textaligny 3 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_create] button[customizeText]:focus	{ decor { rect 0 0 120 20 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_create] text[status]	{ rect 10 344 540 16 ; dialogPart text ; font 2 ; textscale 0.6 ; textalign ITEM_ALIGN_CENTER ; textalignx 270 ; textaligny 0 ; forecolor 1 1 1 0.8 }
+screen[ai_padawan_create] button[createText]	{ rect 40 376 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 70 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_create] button[createText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+screen[ai_padawan_create] button[cancelText]	{ rect 380 376 140 30 ; dialogPart button ; style WINDOW_STYLE_FILLED ; font 3 ; textscale 0.7 ; textalignx 70 ; textaligny 6 ; textalign ITEM_ALIGN_CENTER ; forecolor 0.65 0.65 1 1 ; sound "sound/interface/button1.wav" }
+screen[ai_padawan_create] button[cancelText]:focus	{ decor { rect 0 0 140 30 dialogPart buttonback style WINDOW_STYLE_SHADER background "gfx/menus/menu_buttonback" forecolor 1 1 1 1 under } }
+
 
 // bugreport_popup.menu: the panels' places and look (tools/menu-model/convert_panels.py)
 screen[bonsai_bugreport]	{ fullscreen 0 ; rect 120 100 400 260 ; focusColor 1 1 1 1 ; style 1 ; border 1 ; decor { rect 0 0 400 260 dialogPart frame style WINDOW_STYLE_SHADER background "gfx/menus/menu_box_dark" forecolor 1 1 1 1 decoration } }

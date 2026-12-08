@@ -852,12 +852,12 @@ static std::string Pad_Named( std::string text ) {
 	return text;
 }
 
-#define PAD_STARTS		24			// networks ADD offers to start a padawan from
+#define PAD_STARTS		24			// networks ai_padawan_own starts offers to start a padawan from
 
-// ADD's Starts From list (ai_padawan_add.menu; uiScript ai_padawan addOpen runs ai_padawan_own starts): the base network
-// first, then every network the folder has, the newest first (TRAIN's for everyone, practice's, the padawans' own, those
-// of 0.5.x), so none is lost to a new padawan: ui_ai_padawanStart<i>, "\n\<what it is>\net\<name>" (net empty: the base
-// network); ui_ai_padawanAddStart the one chosen (uiScript ai_padawan add passes it: ai_padawan_own <id> new <name>)
+// ai_padawan_own starts: the networks a new padawan can start from (for the console: the menus' Create New AI Padawan
+// starts it from the base network), the base network first, then every network the folder has, the newest first (TRAIN's
+// for everyone, practice's, the padawans' own, those of 0.5.x): ui_ai_padawanStart<i>, "\n\<what it is>\net\<name>"
+// (net empty: the base network); ui_ai_padawanAddStart the one chosen (ai_padawan_own <id> new <name> takes its name)
 static void Pad_ShowStarts( void ) {
 	std::vector<std::string>	all = Pad_Networks( "" );
 	std::string					base = Pad_BaseNetwork(), inUse = Cvar_VariableString( "sv_ai_padawanNet" );
