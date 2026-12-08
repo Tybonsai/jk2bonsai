@@ -3107,6 +3107,12 @@ static int Model_CompareNames( const void *a, const void *b ) {
 	return Q_stricmp( *(const char **)a, *(const char **)b );
 }
 
+// whether a name is a theme's: ui/themes/<name>.style itself, not a part a stylesheet includes from a
+// folder of its own (ui/themes/default/creator.style), which the file list names too
+static qboolean Model_IsThemeName( const char *name ) {
+	return (qboolean)( name[0] && !strchr( name, '/' ) && !strchr( name, '\\' ) );
+}
+
 // with ui_theme empty: the first installed theme other than default (by name), or none
 static void Model_InstalledTheme( char *out, int size ) {
 	static char	list[2048];
@@ -3117,7 +3123,7 @@ static void Model_InstalledTheme( char *out, int size ) {
 	for ( i = 0; i < count; i++, p += strlen( p ) + 1 ) {
 		char name[64];
 		COM_StripExtension( p, name, sizeof( name ) );
-		if ( Q_stricmp( name, "default" ) && ( !out[0] || Q_stricmp( name, out ) < 0 ) ) {
+		if ( Model_IsThemeName( name ) && Q_stricmp( name, "default" ) && ( !out[0] || Q_stricmp( name, out ) < 0 ) ) {
 			Q_strncpyz( out, name, size );
 		}
 	}
@@ -3156,6 +3162,10 @@ void Model_Build( void ) {
 	Style_Load( "ui/themes/default.style", 0 );
 	modelThemed = qfalse;
 	trap_Cvar_VariableStringBuffer( "ui_theme", theme, sizeof( theme ) );
+	if ( theme[0] && !Model_IsThemeName( theme ) ) {
+		theme[0] = 0;							// a part, not a theme (0.7.0 could save one): as if none was chosen
+		trap_Cvar_Set( "ui_theme", "" );
+	}
 	if ( !theme[0] ) {
 		// none chosen: an installed theme, which becomes the choice (Setup's Menu Theme shows it); with
 		// none installed the setting stays empty, so a theme installed later is taken

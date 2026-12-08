@@ -4,6 +4,13 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.7.1
+
+- **An installed menu theme is used again.** 0.7.0 took one of Jedi Knight II's own look's parts for a
+  theme when none had been chosen, so the menus stayed in Jedi Knight II's look and Menu Theme in Setup
+  showed "creator". Now the installed theme is taken, and the wrong choice 0.7.0 saved is put right by
+  itself. A look you chose yourself stays as it is.
+
 ## 0.7.0
 
 - **The menus are the engine's own, and a theme only changes how they look.** Every screen, tab, row,
