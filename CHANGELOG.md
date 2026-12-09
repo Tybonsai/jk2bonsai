@@ -4,6 +4,14 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.4
+
+- **jk2bonsai ffa plays to the fraglimit.** A game there no longer stops after 15 minutes, and
+  force comes back four times as fast: a full bar in 5 seconds.
+- **Recordings of how you play now note who hit whom:** who hurt you and whom you hit, in your own
+  recordings and on jk2bonsai ffa if you agreed to be recorded. Training will use it to tell who
+  started a fight. Nothing changes for your AI Padawans, and your older recordings train as before.
+
 ## 0.8.3
 
 - **jk2bonsai ffa, a free-for-all server for players.** It is in the game's server list (Join):

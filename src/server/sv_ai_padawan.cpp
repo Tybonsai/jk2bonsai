@@ -547,6 +547,8 @@ static struct {
 	int				dealt[MAX_CLIENTS];
 	int				life[MAX_CLIENTS];
 	qboolean		haveLife[MAX_CLIENTS];
+	// the same for each player it hurt, since its last step (an observation's dealtTo, then set to 0)
+	int				dealtTo[MAX_CLIENTS][MAX_CLIENTS];
 	// who the players of the observations file are (written beside it as <name>.clients)
 	std::string		dumpClients[MAX_CLIENTS];
 	// sv_ai_padawanObs 3: each opted-in player's own file, and the recording id it is under
@@ -618,6 +620,15 @@ static void Pad_Observe( int num, padMemory_t &memory, padObs_t &o, int version 
 	v.map = sv_mapname->string;
 	PadObs_Make( v, memory, o, version );
 	o.tally[PT_DEALT] = pad.dealt[num];
+	if ( version == PAD_OBS_VERSION ) {
+		// the damage it did to each player it sees since its last step (what a client cannot know)
+		for ( i = 0; i < PAD_SLOTS; i++ ) {
+			if ( o.there[i] && o.who[i] >= 0 && o.who[i] < MAX_CLIENTS ) {
+				o.dealtTo[i] = pad.dealtTo[num][o.who[i]];
+			}
+		}
+		memset( pad.dealtTo[num], 0, sizeof( pad.dealtTo[num] ) );
+	}
 }
 // ---------------------------------------------------------------------------------------------
 // actions
@@ -1009,6 +1020,7 @@ static void Pad_Damage( void ) {
 		by = ps->persistant[PERS_ATTACKER];
 		if ( pad.haveLife[i] && life < pad.life[i] && by >= 0 && by < MAX_CLIENTS && by != i ) {
 			pad.dealt[by] += pad.life[i] - life;
+			pad.dealtTo[by][i] += pad.life[i] - life;
 		}
 		pad.life[i] = life;
 		pad.haveLife[i] = qtrue;
@@ -1047,6 +1059,7 @@ static void Pad_Steps( void ) {
 		if ( !playing ) {
 			pc.haveAct = qfalse;
 			pc.hidden.clear();
+			memset( pad.dealtTo[i], 0, sizeof( pad.dealtTo[i] ) );
 			continue;
 		}
 		if ( pc.stepOn ) {
@@ -1069,6 +1082,7 @@ static void Pad_Steps( void ) {
 		pc.dumpThis = write;
 		if ( !drive && !write ) {
 			pc.hidden.clear();
+			memset( pad.dealtTo[i], 0, sizeof( pad.dealtTo[i] ) );
 			continue;
 		}
 		pc.stepOn = qtrue;
@@ -1116,6 +1130,7 @@ void SV_AIPadawan_BeforeCall( int callnum, int time ) {
 			pad.replayHas[i] = qfalse;
 			pad.dealt[i] = 0;
 			pad.haveLife[i] = qfalse;
+			memset( pad.dealtTo[i], 0, sizeof( pad.dealtTo[i] ) );
 		}
 		pad.frameTime = time;
 		if ( !SV_Replay_Following() ) {

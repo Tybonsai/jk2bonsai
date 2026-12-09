@@ -28,6 +28,10 @@ import numpy as np
 FLAG_BOT, FLAG_NETWORK, FLAG_OWN = 1, 2, 4
 VERSIONS = (1, 2)                           # of the file
 TALLIES = ("score", "killed", "hits", "dealt")
+# for each slot (since 2026-12-09; not seen by a network): who is there (entity number, -1 none), the damage they did
+# to the player since its last step, the player's hits on them since then (an estimate where its own client recorded
+# it), the damage the player did to them (-1 unknown: a client's own recording). A file from before has them all -1.
+HITS = ("who", "hitby", "hitsto", "dealtto")
 # what version 3 of what a bot sees added to version 2 (its place on the map, which map, hearing): each at the end
 # of its part, so a version 2 observation is the first numbers of each part of a version 3 one
 ADDED_IN_3 = {"table": ["map"], "selffloat": ["placed", "posx", "posy", "posz", "mapyawsin", "mapyawcos"],
@@ -134,6 +138,8 @@ def conform(rows, spec_from, spec_to):
         if field not in rows.dtype.names:
             if field == "tally":
                 out["tally"][:, TALLIES.index("dealt")] = -1
+            elif field in HITS:
+                out[field] = -1
             continue
         if field in ("selffloat", "selfcat", "entfloat", "entcat"):
             old, new = spec_from.names(field), spec_to.names(field)
@@ -252,6 +258,7 @@ class Observations:
             if row["there"][k]:
                 thing = {name: round(float(v), 3) for name, v in zip(spec.ent_floats, ent_f[k]) if v}
                 thing.update({name: int(v) for (name, _table), v in zip(spec.ent_cats, ent_c[k]) if v})
+                thing.update({name: int(row[name][k]) for name in HITS if name in row.dtype.names})
                 out["around"].append(thing)
         out["pressed"] = {name: int(v) for (name, _size, _values), v in zip(spec.choices, row["choice"])}
         out["pressed"].update({name: int(v) for (name, _bit), v in zip(spec.buttons, row["button"]) if v})

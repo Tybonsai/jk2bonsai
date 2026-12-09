@@ -120,7 +120,9 @@ def newest(specs):
     """Of the specs of some files, the one of the latest version of what a bot sees (the first of them)."""
     best = None
     for sp in specs:
-        if best is None or sp.version > best.version:
+        # (of the same version, the one whose records hold the most: a file from before who hit whom was recorded
+        # is read with those numbers unknown, not the newer files without them)
+        if best is None or (sp.version, len(sp.record.split())) > (best.version, len(best.record.split())):
             best = sp
     return best
 

@@ -389,6 +389,10 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 	std::vector<padThing_t>		things, rest;
 
 	memset( &o, 0, sizeof( o ) );
+	for ( i = 0; i < PAD_SLOTS; i++ ) {
+		o.who[i] = -1;
+		o.dealtTo[i] = -1;
+	}
 	VectorCopy( ps->origin, sight.eye );
 	sight.eye[2] += ps->viewheight;
 	sight.pvs = CM_ClusterPVS( CM_LeafCluster( CM_PointLeafnum( sight.eye ) ) );
@@ -569,6 +573,7 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 		float				*e = o.entF[n];
 		int					*c = o.entC[n];
 
+		o.who[n] = t.num;
 		o.there[n++] = 1;
 		e[EF_SEEN] = t.seen;
 		Obs_Place( e, sight.eye, ps->viewangles, forward, right, ps->velocity, t.origin, t.velocity );
@@ -614,6 +619,56 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 			c[EC_WEAPON] = Clampi( ent->weapon, 32 );
 			c[EC_ITEM] = ent->eType == ET_ITEM ? Clampi( ent->modelindex, 128 ) : 0;
 		}
+	}
+
+	/*
+	Who hurt it and whom it hit since its last step, for the trainer (a network is not given these). What
+	its health and shields lost counts for its last attacker (PERS_ATTACKER, a player), as the server's
+	own count of damage does. Its hits on others (PERS_HITS) go to the nearest player in reach that shows
+	a pain or death event now, or failing that the nearest it sees in reach in front of it, or the nearest
+	it aims straight at: a client is not told whom it hit, so this is an estimate (the server also writes
+	the damage done to each, dealtTo).
+	*/
+	{
+		const int	life = MAX( 0, ps->stats[STAT_HEALTH] ) + MAX( 0, ps->stats[STAT_ARMOR] );
+		const int	hits = ps->persistant[PERS_HITS];
+		const int	by = ps->persistant[PERS_ATTACKER];
+		int			k, pass;
+
+		if ( m.haveLast && life < m.lastLife && by >= 0 && by < MAX_CLIENTS && by != self ) {
+			for ( k = 0; k < n; k++ ) {
+				if ( o.who[k] == by ) {
+					o.hitBy[k] = m.lastLife - life;
+					break;
+				}
+			}
+		}
+		if ( m.haveLast && hits > m.lastHits ) {
+			// (0: in reach and in pain, or dying: a hit that killed shows a death event; 1: in reach and in front;
+			// 2: anywhere, straight where it aims: a shot, a thrown lightsaber, a force power)
+			for ( pass = 0; pass < 3; pass++ ) {
+				for ( k = 0; k < n; k++ ) {
+					const padThing_t	&t = things[k];
+					const int			event = t.ent ? t.ent->event & ~EV_EVENT_BITS : 0;
+					const float			ahead = o.entF[k][EF_BEARING_COS];
+
+					if ( !t.player || !t.seen || !t.ent || ( pass < 2 && t.dist > PAD_REACH ) ) {
+						continue;
+					}
+					if ( pass == 0 ? event == EV_PAIN || ( event >= EV_DEATH1 && event <= EV_DEATH3 )
+						: ahead > ( pass == 1 ? 0.3f : 0.95f ) ) {
+						break;
+					}
+				}
+				if ( k < n ) {
+					o.hitsTo[k] = hits - m.lastHits;
+					break;
+				}
+			}
+		}
+		m.lastLife = life;
+		m.lastHits = hits;
+		m.haveLast = qtrue;
 	}
 }
 
@@ -726,8 +781,9 @@ padFile_t *PadFile_Open( fileHandle_t f, const char *name, const char *extraHead
 	header = PadSpec_Text();
 	header += va( "spec %u\n", PadSpec_Hash() );
 	header += va( "record time:i client:i flags:i msec:i selffloat:f%i selfcat:i%i entfloat:f%i entcat:i%i there:i%i "
-		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i tally:i%i\n", SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT,
-		PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS, PAD_TALLIES );
+		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i tally:i%i who:i%i hitby:i%i hitsto:i%i dealtto:i%i\n",
+		SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT, PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS,
+		PAD_TALLIES, PAD_SLOTS, PAD_SLOTS, PAD_SLOTS, PAD_SLOTS );
 	header += "tally score killed hits dealt\n";
 	header += "body zlib\n";
 	if ( extraHeader && extraHeader[0] ) {
@@ -772,6 +828,10 @@ void PadFile_Step( padFile_t *pf, int time, int client, int flags, int msec, con
 	Record_Put( r, &has, sizeof( has ) );
 	Record_Put( r, logits ? logits : none, sizeof( none ) );
 	Record_Put( r, o.tally, sizeof( o.tally ) );
+	Record_Put( r, o.who, sizeof( o.who ) );
+	Record_Put( r, o.hitBy, sizeof( o.hitBy ) );
+	Record_Put( r, o.hitsTo, sizeof( o.hitsTo ) );
+	Record_Put( r, o.dealtTo, sizeof( o.dealtTo ) );
 	pf->steps++;
 	if ( ++pf->sinceFlush >= FILE_FLUSH_EVERY ) {
 		pf->sinceFlush = 0;

@@ -19,6 +19,7 @@ server): both make it from the same things, what a client is sent in a snapshot.
 #define PAD_OBS_VERSION	3			// what it sees (3: its place on the map, the map, what it hears)
 #define PAD_OBS_OLDEST	2			// networks made for this version and later still play (given what they saw then)
 #define PAD_HEAR		1250.0f		// the farthest a player is heard (a shot; quieter sounds are heard nearer)
+#define PAD_REACH		192.0f		// a player it hits is no farther than this from its eyes (a lightsaber's reach and more)
 
 // who a step of a file is
 #define PAD_FLAG_BOT		1		// a bot
@@ -105,6 +106,13 @@ typedef struct {
 	int		there[PAD_SLOTS];
 	// not seen by a network: what the trainer's rewards are worked out from (written in a file's record)
 	int		tally[PAD_TALLIES];
+	// also not seen by a network, for each slot: who is there (its entity number, -1 none), the damage they
+	// did to the player since its last step, the hits the player landed on them since then (an estimate:
+	// a client is not told whom it hit), and the damage the player did to them (-1: unknown, as on a client)
+	int		who[PAD_SLOTS];
+	int		hitBy[PAD_SLOTS];
+	int		hitsTo[PAD_SLOTS];
+	int		dealtTo[PAD_SLOTS];
 } padObs_t;
 
 typedef struct {
@@ -132,9 +140,12 @@ typedef struct {
 	const char				*map;				// the map's name (serverinfo's mapname)
 } padView_t;
 
-// what it remembers between steps: where it last saw each player
+// what it remembers between steps: where it last saw each player; its health and shields and its hits on
+// others at its last step (who hurt it and whom it hit since)
 typedef struct {
 	struct { int time; vec3_t origin; } seen[MAX_CLIENTS];
+	int			lastLife, lastHits;
+	qboolean	haveLast;
 } padMemory_t;
 
 // version: what to make (an older one for a network made for it: nothing heard, its memory its own)
