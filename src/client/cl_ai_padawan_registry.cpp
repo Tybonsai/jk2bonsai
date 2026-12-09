@@ -36,6 +36,17 @@ duels there, its Bonsai Grade is marked retired, and the owner's own copy trains
   ai_padawan_registry email [address | none]    the address for a lost key (the menu: ui_ai_padawanOwnerEmail)
   ai_padawan_registry recover [address] a new key: a link goes to the address; recovered once it was opened
   ai_padawan_registry recovered
+  ai_padawan_registry spawnown "<line>"     on the project's free-for-all server (g_ai_padawans 3): one of the
+                                        player's own public padawans joins, by a pass the registry gives its owner
+  ai_padawan_registry recordme 0 | 1    whether the free-for-all server records the player (cl_ai_padawanRecordServers)
+  ai_padawan_registry recordings [forget]   how many of the player's games that server recorded (the question
+                                        ai_padawan_recordforget then asks whether to delete them); forget: deletes them
+
+The project's free-for-all server records only the players who opted in (its sv_ai_padawanObs 3, in its serverinfo):
+the first time a player is in a game there and has not answered (cl_ai_padawanRecordServers ""), the game asks
+(ai_padawan_recordask). Yes puts a recording id in the userinfo (aprec): the first 32 digits of the SHA-256 of
+"recordings:" and the owner's key, made then if there is none, so the key alone reaches the recordings (the registry
+derives the same id) and the id does not give the key away.
 
 What it keeps (the AI Padawans' folder): owner.key; public/own.txt, what the registry says of this player's
 public padawans, a line each by the padawan's own id; public/got.txt, the public padawans downloaded, a line
@@ -223,7 +234,8 @@ static bool Reg_IsSha( const std::string &sha ) {
 // ---------------------------------------------------------------------------------------------
 // the requests, on their thread
 
-typedef enum { REG_LIST, REG_SYNC, REG_PUBLISH, REG_RETIRE, REG_GET, REG_EMAIL, REG_RECOVER } regKind_t;
+typedef enum { REG_LIST, REG_SYNC, REG_PUBLISH, REG_RETIRE, REG_GET, REG_EMAIL, REG_RECOVER, REG_PASS, REG_RECORDINGS,
+	REG_FORGET_RECORDINGS } regKind_t;
 
 struct regFile_t {
 	std::string tag, pid, path, sha;		// tag: own:<a padawan's id>, got:<the registry's id>
@@ -388,6 +400,15 @@ static void Reg_Do( regJob_t &j ) {
 		break;
 	case REG_RECOVER:
 		Reg_Call( j, "POST", "/v1/game/recover", "{\"email\":" + Reg_Json( j.what ) + ",\"key_hash\":\"" + j.sha + "\"}", true, false, j.answer );
+		break;
+	case REG_PASS:
+		Reg_Call( j, "POST", "/v1/game/spawn/pass", "{\"pid\":" + Reg_Json( j.id ) + "}", true, true, j.answer );
+		break;
+	case REG_RECORDINGS:
+		Reg_Call( j, "GET", "/v1/game/recordings", "", false, true, j.answer );
+		break;
+	case REG_FORGET_RECORDINGS:
+		Reg_Call( j, "POST", "/v1/game/recordings/forget", "{}", true, true, j.answer );
 		break;
 	}
 }
@@ -1421,6 +1442,86 @@ static void Reg_Took( regJob_t &j ) {
 		Reg_Say( !j.error.empty() ? "A new key could not be asked for: " + j.error + "."
 			: "If that address is this owner's, a link is on its way: open it within an hour, then press I OPENED THE LINK." );
 		break;
+	case REG_PASS: {
+		std::string pass = Reg_Get( Reg_Parse( j.answer.substr( 0, j.answer.find_first_of( "\r\n" ) ) ), "pass" );
+
+		if ( !j.error.empty() || pass.size() != 32 ) {
+			Reg_Say( "It cannot join: " + ( j.error.empty() ? std::string( "the registry's answer made no sense" ) : j.error ) + "." );
+		} else if ( cls.state == CA_ACTIVE ) {
+			regLine_t line = Reg_Parse( j.what );
+
+			line["pass"] = pass;
+			// (at once: queued, it would wait behind whatever the command buffer holds, a script's waits)
+			Cbuf_ExecuteText( EXEC_NOW, va( "ai_padawan spawn \"%s\"\n", Reg_Text( line ).c_str() ) );
+		}
+		break;
+	}
+	case REG_RECORDINGS: {
+		regLine_t	said = Reg_Parse( j.answer.substr( 0, j.answer.find_first_of( "\r\n" ) ) );
+		int			files = Reg_Int( said, "files" );
+		double		mb = atof( Reg_Get( said, "bytes" ).c_str() ) / ( 1024.0 * 1024.0 );
+
+		if ( !j.error.empty() ) {
+			Cvar_Set( "ui_ai_padawanRecAsk", ( "The registry could not be asked: " + j.error + "." ).c_str() );
+			Cvar_Set( "ui_ai_padawanRecCan", "0" );
+		} else {
+			Cvar_Set( "ui_ai_padawanRecAsk", files ? va( "%i of your games %s recorded on the jk2bonsai servers (%.*f %s).", files,
+				files == 1 ? "is" : "are", mb < 1.0 ? 0 : 1, mb < 1.0 ? mb * 1024.0 : mb, mb < 1.0 ? "KB" : "MB" )
+				: "Nothing of yours is recorded on the jk2bonsai servers." );
+			Cvar_Set( "ui_ai_padawanRecCan", files ? "1" : "0" );
+		}
+		break;
+	}
+	case REG_FORGET_RECORDINGS: {
+		int removed = Reg_Int( Reg_Parse( j.answer.substr( 0, j.answer.find_first_of( "\r\n" ) ) ), "removed" );
+
+		Cvar_Set( "ui_ai_padawanRecCan", "0" );
+		Cvar_Set( "ui_ai_padawanRecAsk", !j.error.empty() ? ( "They could not be deleted: " + j.error + "." ).c_str()
+			: va( "Deleted: %i of your games recorded on the jk2bonsai servers.", removed ) );
+		Reg_Say( Cvar_VariableString( "ui_ai_padawanRecAsk" ) );
+		break;
+	}
+	}
+}
+
+/*
+The project's free-for-all server records the players who opted in (sv_ai_padawanObs 3 in its serverinfo). The player's
+answer is cl_ai_padawanRecordServers ("": not given; the game asks them, once they are in a game there); yes puts
+their recording id in the userinfo (aprec).
+*/
+static void Reg_RecordFrame( void ) {
+	static std::string	rid;
+	static int			activeAt;
+	static bool			asked;
+	cvar_t				*answer = Cvar_Get( "cl_ai_padawanRecordServers", "", CVAR_ARCHIVE );
+	std::string			want;
+
+	if ( !Q_stricmp( answer->string, "1" ) ) {
+		if ( rid.empty() ) {
+			std::string key = Reg_Key( true );
+
+			rid = key.empty() ? "" : Reg_Sha( "recordings:" + key ).substr( 0, 32 );
+		}
+		want = rid;
+	}
+	if ( strcmp( Cvar_VariableString( "aprec" ), want.c_str() ) ) {
+		Cvar_Set( "aprec", want.c_str() );
+	}
+	if ( cls.state != CA_ACTIVE ) {
+		activeAt = 0;
+		asked = false;
+		return;
+	}
+	if ( !activeAt ) {
+		activeAt = cls.realtime;
+	}
+	const char *info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
+
+	if ( !asked && answer->string[0] == 0 && atoi( Info_ValueForKey( info, "sv_ai_padawanObs" ) ) == 3 && uivm
+		&& cls.realtime - activeAt > 3000 && !( cls.keyCatchers & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
+		asked = true;					// (once a game; unanswered, it is asked again in the next)
+		VM_Call( uivm, UI_SET_ACTIVE_MENU, UIMENU_INGAME );
+		Cbuf_ExecuteText( EXEC_NOW, "bonsaiRecordAskPopup\n" );
 	}
 }
 
@@ -1436,6 +1537,8 @@ void CL_AIPadawanRegistry_Frame( void ) {
 	static int			liveAt;
 	static bool			wasOpen;
 	bool				open = Cvar_VariableIntegerValue( "ui_ai_padawanOverview" ) && ( cls.keyCatchers & KEYCATCH_UI );
+
+	Reg_RecordFrame();
 
 	// when the Overview opens (ui_ai_padawanOverview 1: ui_ai_padawans.c, its opening and closing) and once a minute
 	// while it is open, the player's public padawans are asked after: their grades, and whether one is in a duel now
@@ -1817,6 +1920,47 @@ static void CL_AIPadawanRegistry_f( void ) {
 			Cbuf_AddText( va( "ai_padawan spawn \"%s\"\n", Reg_Text( line ).c_str() ) );
 			Reg_Say( Reg_Clean( Reg_Get( g, "n" ) ) + " was asked into the game." );
 		}
+	} else if ( !Q_stricmp( arg, "spawnown" ) ) {
+		// the project's free-for-all server takes only the player's own public padawans: its spawn carries a pass
+		regLine_t	line = Reg_Parse( Cmd_Argv( 2 ) );
+		int			n = Reg_PadFind( Reg_Get( line, "id" ).c_str() );
+		std::string	pid = n >= 0 ? Reg_PadValue( n, "pub" ) : "";
+
+		if ( !Reg_IsPid( pid ) ) {
+			Reg_Say( "Only your own public AI Padawans can join this server: SHARE it first, on its page." );
+		} else if ( Reg_Ready() ) {
+			regJob_t job;
+
+			job.kind = REG_PASS;
+			job.key = Reg_Key( false );
+			job.id = pid;
+			job.what = Reg_Text( line );
+			if ( job.key.empty() ) {
+				Reg_Say( "This computer has no owner's key: its public AI Padawans are not yours here." );
+			} else {
+				Reg_Queue( job );
+				Reg_Say( Reg_Clean( Reg_Get( line, "n" ) ) + " is asked into the game: the server brings it from the registry." );
+			}
+		}
+	} else if ( !Q_stricmp( arg, "recordme" ) ) {
+		Cvar_Set( "cl_ai_padawanRecordServers", atoi( Cmd_Argv( 2 ) ) ? "1" : "0" );
+		Reg_Say( atoi( Cmd_Argv( 2 ) ) ? "The jk2bonsai servers record your play for training AI Padawans: Setup, JK2BONSAI turns it off."
+			: "The jk2bonsai servers do not record you." );
+	} else if ( !Q_stricmp( arg, "recordings" ) ) {
+		std::string key = Reg_Key( false );
+
+		if ( key.empty() ) {
+			Cvar_Set( "ui_ai_padawanRecAsk", "Nothing of yours is recorded on the jk2bonsai servers." );
+			Cvar_Set( "ui_ai_padawanRecCan", "0" );
+		} else if ( Reg_Ready() ) {
+			regJob_t job;
+
+			job.kind = Q_stricmp( Cmd_Argv( 2 ), "forget" ) ? REG_RECORDINGS : REG_FORGET_RECORDINGS;
+			job.key = key;
+			Cvar_Set( "ui_ai_padawanRecAsk", "Asking the registry..." );
+			Cvar_Set( "ui_ai_padawanRecCan", "0" );
+			Reg_Queue( job );
+		}
 	} else if ( !Q_stricmp( arg, "share" ) ) {
 		rg.shareId = Cmd_Argc() > 2 ? Cmd_Argv( 2 ) : Cvar_VariableString( "ui_ai_padawanPageId" );
 		rg.said.clear();
@@ -1964,6 +2108,10 @@ void CL_AIPadawanRegistry_Init( void ) {
 		Cvar_Get( va( "ui_ai_padawanShare%i", i ), "", CVAR_TEMP );
 	}
 	Cvar_Get( "ui_ai_padawanOwnerKey", "", CVAR_TEMP );
+	Cvar_Get( "cl_ai_padawanRecordServers", "", CVAR_ARCHIVE );
+	Cvar_Get( "aprec", "", CVAR_USERINFO | CVAR_TEMP );		// (the recording id: set from cl_ai_padawanRecordServers)
+	Cvar_Get( "ui_ai_padawanRecAsk", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanRecCan", "0", CVAR_TEMP );
 	Cvar_Get( "ui_ai_padawanOwnerMail", "", CVAR_TEMP );
 	Cvar_Get( "ui_ai_padawanOwnerEmail", "", CVAR_TEMP );		// (typed in the menu; never kept)
 	Cmd_AddCommand( "ai_padawan_registry", CL_AIPadawanRegistry_f );

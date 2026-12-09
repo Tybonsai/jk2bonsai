@@ -450,6 +450,21 @@ qboolean	ConsoleCommand( void ) {
 		return qtrue;
 	}
 
+	if (Q_stricmp (cmd, "ai_padawan_wanted") == 0) {
+		Svcmd_AIPadawanWanted_f();
+		return qtrue;
+	}
+
+	if (Q_stricmp (cmd, "ai_padawan_add_for") == 0) {
+		Svcmd_AIPadawanAddFor_f();
+		return qtrue;
+	}
+
+	if (Q_stricmp (cmd, "ai_padawan_refused") == 0) {
+		Svcmd_AIPadawanRefused_f();
+		return qtrue;
+	}
+
 	if (Q_stricmp (cmd, "botlist") == 0) {
 		Svcmd_BotList_f();
 		return qtrue;

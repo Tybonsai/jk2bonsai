@@ -902,6 +902,9 @@ int G_AddBotFromInfo( const char *botinfo, float skill, const char *team, int de
 //
 void Cmd_AIPadawan_f( gentity_t *ent );
 void Svcmd_AIPadawanAdd_f( void );
+void Svcmd_AIPadawanWanted_f( void );
+void Svcmd_AIPadawanAddFor_f( void );
+void Svcmd_AIPadawanRefused_f( void );
 void G_AIPadawan_OwnerLeft( int clientNum );
 qboolean AIPadawan_NetDriven( int clientNum );
 void BotInterbreedEndMatch( void );
@@ -1056,6 +1059,7 @@ extern	vmCvar_t	g_warmup;
 extern	vmCvar_t	g_doWarmup;
 extern	vmCvar_t	g_blood;
 extern	vmCvar_t	g_allowVote;
+extern	vmCvar_t	g_voteKinds;
 extern	vmCvar_t	g_teamAutoJoin;
 extern	vmCvar_t	g_teamForceBalance;
 extern	vmCvar_t	g_banIPs;

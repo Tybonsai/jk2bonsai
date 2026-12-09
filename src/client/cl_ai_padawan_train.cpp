@@ -1268,19 +1268,38 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 
 // whether the game the player is in takes their AI Padawans: a server of this game whose g_ai_padawans (in its
 // serverinfo since 0.8.2; an older one has the default, 1) lets every player (2) or the one whose computer runs it (1)
-static bool Pad_CanSpawn( void ) {
+// the server's g_ai_padawans where it takes this player's AI Padawans (3: only their own public ones, by a pass from
+// the registry: the project's free-for-all server), 0 where it takes none; perPlayer: how many of one player's at once
+static int Pad_SpawnRule( int *perPlayer ) {
+	*perPlayer = 4;
 	if ( cls.state != CA_ACTIVE ) {
-		return false;
+		return 0;
 	}
 	const char	*info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
 
 	if ( !Info_ValueForKey( info, "jk2bonsai" )[0] ) {
-		return false;
+		return 0;
 	}
 	const char	*rule = Info_ValueForKey( info, "g_ai_padawans" );
+	const char	*most = Info_ValueForKey( info, "g_ai_padawansPerPlayer" );
 	int			r = rule[0] ? atoi( rule ) : 1;
 
-	return r >= 2 || ( r == 1 && com_sv_running->integer && clc.serverAddress.type == NA_LOOPBACK );
+	*perPlayer = most[0] ? atoi( most ) : 4;
+	return r >= 2 || ( r == 1 && com_sv_running->integer && clc.serverAddress.type == NA_LOOPBACK ) ? r : 0;
+}
+
+// how many of the player's AI Padawans are in the game they are in
+static int Pad_InGameCount( void ) {
+	int count = 0;
+
+	for ( int i = 0; cls.state == CA_ACTIVE && i < MAX_CLIENTS; i++ ) {
+		const char	*cs = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + i];
+
+		if ( cs[0] && Info_ValueForKey( cs, "apd" )[0] && atoi( Info_ValueForKey( cs, "apo" ) ) == clc.clientNum ) {
+			count++;
+		}
+	}
+	return count;
 }
 
 // whether one of the player's AI Padawans is in the game they are in (a bot's configstring names its padawan's id and
@@ -1302,7 +1321,9 @@ static bool Pad_InGame( const std::string &id ) {
 static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 	std::vector<std::string>	lines = Train_QueueLines();
 	bool						ended = false;		// (the list ends at the first empty line, as ui_ai_padawans.c reads it)
-	bool						canSpawn = Pad_CanSpawn();
+	int							perPlayer;
+	int							rule = Pad_SpawnRule( &perPlayer );
+	bool						canSpawn = rule != 0 && Pad_InGameCount() < perPlayer;
 
 	for ( int n = 0; n < PAD_MAX; n++ ) {
 		std::string	id, text;
@@ -1353,7 +1374,10 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 		// (lit while it is in)
 		bool	in = Pad_InGame( id );
 
-		Train_Set( va( "ui_ai_padawanRowSpawn%i", n ), canSpawn && !in ? "1" : "0" );
+		// (on the project's free-for-all server, g_ai_padawans 3: only a public one, by a pass from the registry)
+		bool	ok = canSpawn && !in && ( rule != 3 || CL_AIPadawanRegistry_Words( id.c_str(), qtrue )[0] );
+
+		Train_Set( va( "ui_ai_padawanRowSpawn%i", n ), ok ? "1" : "0" );
 		Train_Set( va( "ui_ai_padawanRowRemove%i", n ), in ? "1" : "0" );
 	}
 }

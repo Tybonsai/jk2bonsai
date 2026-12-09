@@ -18,7 +18,15 @@ line of keys and values, and the bot is made from it as one of bots.txt is.
   g_ai_padawans 0                    nobody may
   g_ai_padawans 1                    the player whose computer runs the game (the default)
   g_ai_padawans 2                    every player
-  g_ai_padawansPerPlayer             how many of one player's can be in the game at once (4)
+  g_ai_padawans 3                    every player, their own public ones only (the project's free-for-all
+                                     server): the line carries a pass from the registry ("pass", which the
+                                     game asks for its owner's key), and the server's helper (registry/
+                                     ffaserver.py) redeems it, downloads the padawan's network and lets it join:
+  ai_padawan_wanted                  (console) the spawns waiting: "want <client> <pass> <id>" a line
+  ai_padawan_add_for <client> <pass> "<line>"   (console) a waiting spawn joins, as that player's
+  ai_padawan_refused <client> <pass> <why>      (console) ... or is refused, and the player told why
+  g_ai_padawansPerPlayer             how many of one player's can be in the game at once (4); in the
+                                     serverinfo, so the menus grey SPAWN when a player has as many in
 
 A character is a bot to the server and to every client: it fights as the bots do, and takes a
 player's place. It is told from the others by two keys of its userinfo, ai_padawan (its id) and
@@ -32,6 +40,18 @@ the map. When its owner leaves, it leaves too.
 #define AI_PADAWAN_ID			16
 #define AI_PADAWAN_PERSONALITY	"botfiles/default.jkb"
 #define AI_PADAWAN_NET			64
+#define AI_PADAWAN_PASS			33
+
+char *ConcatArgs( int start );		// (g_cmds.c)
+
+// g_ai_padawans 3: a spawn a player asked for, until the server's helper lets it join or refuses it
+#define AI_PADAWAN_WAIT_MSEC	60000		// a spawn the helper has not answered for this long is given up
+static struct {
+	char	pass[AI_PADAWAN_PASS];
+	char	id[AI_PADAWAN_ID];
+	char	name[MAX_NETNAME];
+	int		since;						// (level.time it was asked for)
+} aipWanted[MAX_CLIENTS];
 
 // one of the line's values, at most that long
 static void AIPadawan_Value( const char *line, const char *key, char *out, int size ) {
@@ -195,6 +215,67 @@ static int AIPadawan_Remove( int ownerNum, const char *id ) {
 	return count;
 }
 
+// a pass from the registry: 32 hexadecimal digits
+static qboolean AIPadawan_IsPass( const char *pass ) {
+	int i;
+
+	for ( i = 0; i < 32; i++ ) {
+		if ( !( ( pass[i] >= '0' && pass[i] <= '9' ) || ( pass[i] >= 'a' && pass[i] <= 'f' ) ) ) {
+			return qfalse;
+		}
+	}
+	return (qboolean)( pass[32] == 0 );
+}
+
+// how many of a player's characters are in the game
+static int AIPadawan_Count( int ownerNum ) {
+	int i, who, count = 0;
+
+	for ( i = 0; i < level.maxclients; i++ ) {
+		if ( AIPadawan_Is( i, &who, NULL, 0 ) && who == ownerNum ) {
+			count++;
+		}
+	}
+	return count;
+}
+
+/*
+g_ai_padawans 3: a player's spawn waits for the server's helper, which asks the registry whose the pass's padawan
+is (only its owner gets a pass) and brings its newest network. The character joins with the registry's name and
+looks, and the line's id (the owner's own list knows it by that).
+*/
+static void AIPadawan_Want( gentity_t *ent, const char *line ) {
+	int		num = ent - g_entities;
+	char	pass[64], id[AI_PADAWAN_ID], name[MAX_NETNAME];
+
+	if ( strlen( line ) >= AI_PADAWAN_LINE || line[0] != '\\' || !Info_Validate( line ) ) {
+		AIPadawan_Say( ent, "That is not an AI Padawan." );
+		return;
+	}
+	AIPadawan_Value( line, "pass", pass, sizeof( pass ) );
+	AIPadawan_Value( line, "id", id, sizeof( id ) );
+	AIPadawan_CleanId( id );
+	AIPadawan_Value( line, "n", name, sizeof( name ) );
+	if ( !AIPadawan_IsPass( pass ) || !id[0] ) {
+		AIPadawan_Say( ent, "Only your own public AI Padawans can join this server: share it first (SHARE, on its page)." );
+		return;
+	}
+	// (one on its way counts: a second wish would take its place while the helper brings the first)
+	if ( aipWanted[num].pass[0] && level.time - aipWanted[num].since >= 0 && level.time - aipWanted[num].since < AI_PADAWAN_WAIT_MSEC ) {
+		AIPadawan_Say( ent, va( "%s" S_COLOR_WHITE " is still on its way: wait for it.", aipWanted[num].name[0] ? aipWanted[num].name : "Your AI Padawan" ) );
+		return;
+	}
+	if ( AIPadawan_Count( num ) >= g_ai_padawansPerPlayer.integer ) {
+		AIPadawan_Say( ent, va( "No more than %i of your AI Padawans can be in this game at once.", g_ai_padawansPerPlayer.integer ) );
+		return;
+	}
+	aipWanted[num].since = level.time;
+	Q_strncpyz( aipWanted[num].pass, pass, sizeof( aipWanted[num].pass ) );
+	Q_strncpyz( aipWanted[num].id, id, sizeof( aipWanted[num].id ) );
+	Q_strncpyz( aipWanted[num].name, name, sizeof( aipWanted[num].name ) );
+	AIPadawan_Say( ent, va( "%s" S_COLOR_WHITE " is on its way: the server is bringing its network from the registry.", name[0] ? name : "Your AI Padawan" ) );
+}
+
 // may this player bring characters?
 static qboolean AIPadawan_Allowed( gentity_t *ent ) {
 	if ( g_ai_padawans.integer >= 2 ) {
@@ -222,7 +303,11 @@ void Cmd_AIPadawan_f( gentity_t *ent ) {
 		}
 		trap_Argv( 2, line, sizeof( line ) );
 		trap_Argv( 3, team, sizeof( team ) );
-		AIPadawan_Spawn( ent, line, team );
+		if ( g_ai_padawans.integer == 3 ) {
+			AIPadawan_Want( ent, line );
+		} else {
+			AIPadawan_Spawn( ent, line, team );
+		}
 	} else if ( !Q_stricmp( what, "remove" ) ) {
 		trap_Argv( 2, id, sizeof( id ) );
 		AIPadawan_CleanId( id );
@@ -264,5 +349,72 @@ void G_AIPadawan_OwnerLeft( int clientNum ) {
 	if ( g_entities[clientNum].r.svFlags & SVF_BOT ) {
 		return;
 	}
+	if ( clientNum >= 0 && clientNum < MAX_CLIENTS ) {
+		aipWanted[clientNum].pass[0] = 0;
+	}
 	AIPadawan_Remove( clientNum, NULL );
+}
+
+/*
+===============
+Svcmd_AIPadawanWanted_f, Svcmd_AIPadawanAddFor_f, Svcmd_AIPadawanRefused_f
+
+The server's helper (g_ai_padawans 3): the spawns waiting; one of them joins as its player's; or is refused.
+===============
+*/
+void Svcmd_AIPadawanWanted_f( void ) {
+	int i;
+
+	for ( i = 0; i < level.maxclients && i < MAX_CLIENTS; i++ ) {
+		if ( aipWanted[i].pass[0] && level.clients[i].pers.connected == CON_CONNECTED ) {
+			G_Printf( "want %i %s %s\n", i, aipWanted[i].pass, aipWanted[i].id );
+		} else {
+			aipWanted[i].pass[0] = 0;
+		}
+	}
+}
+
+// the waiting spawn of a client, if the pass is its own (the client may have left and another come)
+static gentity_t *AIPadawan_Waiting( int *num, char *pass, int passSize ) {
+	char arg[16];
+
+	trap_Argv( 1, arg, sizeof( arg ) );
+	trap_Argv( 2, pass, passSize );
+	*num = atoi( arg );
+	if ( *num < 0 || *num >= level.maxclients || *num >= MAX_CLIENTS || !aipWanted[*num].pass[0]
+		|| strcmp( aipWanted[*num].pass, pass ) || level.clients[*num].pers.connected != CON_CONNECTED ) {
+		G_Printf( "no such spawn waits\n" );
+		return NULL;
+	}
+	return &g_entities[*num];
+}
+
+void Svcmd_AIPadawanAddFor_f( void ) {
+	char		pass[64], line[AI_PADAWAN_LINE];
+	int			num;
+	gentity_t	*ent = AIPadawan_Waiting( &num, pass, sizeof( pass ) );
+
+	if ( !ent ) {
+		return;
+	}
+	trap_Argv( 3, line, sizeof( line ) );
+	if ( strlen( line ) < AI_PADAWAN_LINE - 32 && Info_Validate( line ) ) {
+		Info_SetValueForKey( line, "id", aipWanted[num].id );		// (its owner's list knows it by that)
+	}
+	aipWanted[num].pass[0] = 0;
+	AIPadawan_Spawn( ent, line, "" );
+	G_Printf( "added for %i\n", num );
+}
+
+void Svcmd_AIPadawanRefused_f( void ) {
+	char		pass[64];
+	int			num;
+	gentity_t	*ent = AIPadawan_Waiting( &num, pass, sizeof( pass ) );
+
+	if ( !ent ) {
+		return;
+	}
+	AIPadawan_Say( ent, va( "%s" S_COLOR_WHITE " cannot join: %s", aipWanted[num].name[0] ? aipWanted[num].name : "Your AI Padawan",
+		ConcatArgs( 3 ) ) );
+	aipWanted[num].pass[0] = 0;
 }

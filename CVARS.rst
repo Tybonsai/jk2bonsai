@@ -1184,6 +1184,21 @@ Client-Side
 
 ..
 
+:Name: cl_ai_padawanRecordServers
+:Values: "", "0", "1"
+:Default: "" (not asked yet)
+:Description:
+   1: You are recorded on the jk2bonsai servers that record players who
+   opted in (``sv_ai_padawanObs`` 3), for the AI Padawans everyone uses:
+   your userinfo carries ``aprec``, a recording id made from your owner
+   key (``owner.key``), and the registry deletes what was recorded under
+   it at your asking (AI Padawans, Training, Delete My Recordings,
+   ``ai_padawan_registry recordings forget``). Empty: the first such
+   server you play on asks you (``ai_padawan_registry recordme 0|1``).
+   AI Padawans, Training, Record Me on jk2bonsai Servers. Saved.
+
+..
+
 :Name: cl_ai_padawanRecording
 :Values: "0", "1"
 :Default: "0" (read only)
@@ -1695,7 +1710,7 @@ Server-Side
 ..
 
 :Name: sv_ai_padawanObs
-:Values: "0", "1"
+:Values: "0", "1", "2", "3"
 :Default: "0"
 :Description:
    1: While a game is recorded (``sv_gameRecord``), what each player
@@ -1704,7 +1719,12 @@ Server-Side
    observe`` makes the same file from a recording later. 2: only the
    AI Padawans ``sv_ai_padawanNet`` plays (the trainer's practice). With
    ``sv_ai_padawanObsFile`` set, each level's goes to that file instead,
-   recorded or not. Not saved.
+   recorded or not. 3: only the players who opted in (their userinfo's
+   ``aprec``, their recording id), each to a file of their own:
+   ``recordings/<recording id>/<date>_<time>_<map>_<client>.obs`` (less
+   than 10 seconds is not kept). The free-for-all server jk2bonsai ffa
+   sets it. In the server's info (the game asks a player who has not
+   answered whether to be recorded). Not saved.
 
 ..
 
@@ -1869,7 +1889,7 @@ Server-Side
 ..
 
 :Name: g_ai_padawans
-:Values: "0", "1", "2"
+:Values: "0", "1", "2", "3"
 :Default: "1"
 :Description:
    Who may bring AI Padawans of their own into the game
@@ -1878,6 +1898,13 @@ Server-Side
    | 0: Nobody
    | 1: The player whose computer runs the game
    | 2: Every player
+   | 3: Every player, but only their own public AI Padawans, by a pass
+     from the registry: the game asks for one with the owner's key, the
+     server keeps the spawn waiting (``ai_padawan_wanted``) and its helper
+     (``registry/ffaserver.py``) redeems it, downloads the padawan's newest
+     network and lets it join (``ai_padawan_add_for <client> <pass>
+     <line>``) or tells the player why not (``ai_padawan_refused``). The
+     free-for-all server jk2bonsai ffa sets it.
 
    An AI Padawan is a bot with the name, character and lightsaber
    colour its owner gave it. It takes a player's place and leaves when
@@ -1901,7 +1928,19 @@ Server-Side
 :Values: Number >= 0
 :Default: "4"
 :Description:
-   How many AI Padawans of one player can be in the game at once.
+   How many AI Padawans of one player can be in the game at once. In the
+   server's info, so the menus grey the spawn icons when a player has as
+   many in as it allows.
+
+..
+
+:Name: g_voteKinds
+:Values: The votes allowed, separated by spaces (``map nextmap``)
+:Default: ""
+:Description:
+   With ``g_allowVote`` 1: the only votes players may call; any other is
+   refused with the list. Empty: every vote. The free-for-all server
+   jk2bonsai ffa allows ``map nextmap``.
 
 ..
 
@@ -1995,9 +2034,10 @@ New Commands
 * ``clothphys_reload``: reads the settings files again
 * ``clothphys_defaults``: puts the piece's own settings back into the cvars
 * ``emojilist``: the emoji codes (``:name:``) that names and chat may use (``cl_emoji``)
-* ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text>``:
+* ``input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text> | cmd <commands>``:
   queues mouse and key input and typed characters as if they came from the devices,
-  for test scripts
+  for test scripts; ``cmd``: console commands, run after what the input queued before them
+  (a menu click's ``exec`` goes to the end of the command buffer, behind a script's steps)
 * ``gamereplay <name> [states] [observe] [quit]``: on a dedicated server, the recorded game
   ``hosted/<name>.svrec`` of the AI Padawans' folder (``sv_gameRecord``) again, frame for frame, as fast as the computer
   allows with ``sv_turbo``. It says how many frames came out other than recorded (none, when the

@@ -1395,8 +1395,16 @@ static void CL_InputInject_f( void ) {
 		for ( ; *text; text++ ) {
 			Sys_QueEvent( 0, SE_CHAR, (unsigned char)*text, 0, 0, NULL );
 		}
+	} else if ( !Q_stricmp( Cmd_Argv( 1 ), "cmd" ) && Cmd_Argc() == 3 ) {
+		// console commands queued as input, as a console typed them: they run after what the events before them
+		// queued (a menu click's exec goes to the end of the command buffer: a script's steps would come first)
+		int		len = (int)strlen( Cmd_Argv( 2 ) ) + 1;
+		char	*copy = (char *)Z_Malloc( len, TAG_EVENT, qfalse );
+
+		Q_strncpyz( copy, Cmd_Argv( 2 ), len );
+		Sys_QueEvent( 0, SE_CONSOLE, 0, 0, len, copy );
 	} else {
-		Com_Printf( "usage: input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text>\n" );
+		Com_Printf( "usage: input_inject mouse <dx> <dy> | button <0|1> | wheel <1|-1> | key <name> | text <text> | cmd <commands>\n" );
 	}
 }
 

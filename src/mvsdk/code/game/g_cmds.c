@@ -1594,6 +1594,23 @@ void Cmd_CallVote_f( gentity_t *ent ) {
 		return;
 	}
 
+	// g_voteKinds: the server allows only the votes it names (the project's free-for-all server: "map nextmap")
+	if ( g_voteKinds.string[0] ) {
+		char		kinds[MAX_CVAR_VALUE_STRING];
+		const char	*p = kinds;
+		const char	*word;
+		qboolean	allowed = qfalse;
+
+		Q_strncpyz( kinds, g_voteKinds.string, sizeof( kinds ) );
+		while ( !allowed && ( word = COM_ParseExt( &p, qfalse ) ) != NULL && word[0] ) {
+			allowed = (qboolean)( !Q_stricmp( word, arg1 ) );
+		}
+		if ( !allowed ) {
+			trap_SendServerCommand( ent-g_entities, va( "print \"This server allows only these votes: %s.\n\"", g_voteKinds.string ) );
+			return;
+		}
+	}
+
 	// if there is still a vote to be executed
 	if ( level.voteExecuteTime ) {
 		level.voteExecuteTime = 0;

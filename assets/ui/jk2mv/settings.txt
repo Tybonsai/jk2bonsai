@@ -243,6 +243,23 @@ row aipadawans {	// how this computer's player plays, on any server (src/client/
 	cvar			"cl_ai_padawanRecord"
 }
 
+row aipadawans {	// the project's free-for-all server records the players who opted in (src/client/cl_ai_padawan_registry.cpp)
+	name			recordservers
+	type			ITEM_TYPE_YESNO
+	text			"Record Me on jk2bonsai Servers:"
+	descText		"Let the jk2bonsai servers record how you play there, to train the AI Padawans everyone uses."
+	descTextLong	"Lets the jk2bonsai free-for-all server record how you play there: what you saw and pressed, not your chat or name. It is kept on the jk2bonsai servers to train the AI Padawans everyone uses. The server asks you the first time you play there; Delete My Recordings removes what it has."
+	cvar			"cl_ai_padawanRecordServers"
+}
+
+row aipadawans {
+	name			recordforget
+	type			ITEM_TYPE_BUTTON
+	text			"Delete My Recordings..."
+	descText		"What the jk2bonsai servers recorded of your play: how much there is, and deleting it."
+	action			{ exec "ai_padawan_registry recordings" ; open ai_padawan_recordforget }
+}
+
 row aipadawans {	// a run of the trainer when a recorded game ends (src/client/cl_ai_padawan_train.cpp)
 	name			trainaftergame
 	type			ITEM_TYPE_YESNO

@@ -99,6 +99,7 @@ vmCvar_t	g_blood;
 vmCvar_t	g_podiumDist;
 vmCvar_t	g_podiumDrop;
 vmCvar_t	g_allowVote;
+vmCvar_t	g_voteKinds;
 vmCvar_t	g_teamAutoJoin;
 vmCvar_t	g_teamForceBalance;
 vmCvar_t	g_banIPs;
@@ -265,6 +266,7 @@ static cvarTable_t		gameCvarTable[] = {
 	{ &g_podiumDrop, "g_podiumDrop", "70", 0, 0, qfalse },
 
 	{ &g_allowVote, "g_allowVote", "1", CVAR_ARCHIVE, 0, qfalse },
+	{ &g_voteKinds, "g_voteKinds", "", CVAR_ARCHIVE, 0, qfalse },		// the votes allowed, by name ("map nextmap"); "": all
 	{ &g_listEntity, "g_listEntity", "0", 0, 0, qfalse },
 
 #if 0
@@ -307,7 +309,7 @@ static cvarTable_t		gameCvarTable[] = {
 
 	// characters players bring (g_ai_padawan.c): 0 nobody, 1 the player who hosts the game, 2 every player
 	{ &g_ai_padawans, "g_ai_padawans", "1", CVAR_ARCHIVE | CVAR_SERVERINFO, 0, qfalse },	// (in the serverinfo: the menus grey SPAWN where it is refused)
-	{ &g_ai_padawansPerPlayer, "g_ai_padawansPerPlayer", "4", CVAR_ARCHIVE, 0, qfalse },
+	{ &g_ai_padawansPerPlayer, "g_ai_padawansPerPlayer", "4", CVAR_ARCHIVE | CVAR_SERVERINFO, 0, qfalse },	// (the menus: how many a player may bring)
 	// 1: this server's games are the AI Padawans' own (a duel server): players can join and watch, never play
 	{ &g_ai_padawanDuels, "g_ai_padawanDuels", "0", CVAR_SERVERINFO, 0, qfalse },
 	{ &g_connectionlimit, "g_connectionlimit", "0", CVAR_ARCHIVE, 0, qfalse },

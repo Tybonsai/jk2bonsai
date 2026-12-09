@@ -36,6 +36,11 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
   sv_ai_padawanObs 2          the same, only of the AI Padawans sv_ai_padawanNet's network plays
   sv_ai_padawanObsFile <f>    (with sv_ai_padawanObs) each level's go to this file of the AI Padawans'
                               folder instead, recorded or not; who is who is in <f without .obs>.clients
+  sv_ai_padawanObs 3          only the players who opted in (the project's free-for-all server), each to a
+                              file of their own: recordings/<their recording id>/<date>_<time>_<map>.obs (a
+                              stretch of less than 10 s is not kept). A game that opts in puts its recording
+                              id in its userinfo (aprec: client/cl_ai_padawan_registry.cpp); nothing else of
+                              the game is recorded. In the serverinfo, so a game knows to ask its player.
   an AI Padawan's ai_padawan_net (its line's "net"): a network of its own, from networks/
   ai_padawan_net              what is loaded
   ai_padawan_net random <name> [seed] [H E heads G]
@@ -544,6 +549,9 @@ static struct {
 	qboolean		haveLife[MAX_CLIENTS];
 	// who the players of the observations file are (written beside it as <name>.clients)
 	std::string		dumpClients[MAX_CLIENTS];
+	// sv_ai_padawanObs 3: each opted-in player's own file, and the recording id it is under
+	padFile_t		*own[MAX_CLIENTS];
+	std::string		ownRid[MAX_CLIENTS];
 } pad;
 
 // a bot, as the game code has it (in a replay nobody is at the other end of any client)
@@ -670,7 +678,68 @@ Beside an observations file, <name>.clients: a line for each player that has ste
 when their first step was written: client "<name>" bot <0/1> padawan <its id, - if none> net <the
 network that played it, - if none>. The trainer tells the AI Padawans it is learning from the others by it.
 */
+#define OWN_MIN_STEPS	200		// 10 s of steps: a shorter stretch is not kept
+
+// a player's opted-in recording id (aprec: 32 lowercase hexadecimal digits), "" if they did not opt in
+static std::string Own_Rid( int num ) {
+	const char *rid = Info_ValueForKey( svs.clients[num].userinfo, "aprec" );
+	int			i;
+
+	for ( i = 0; i < 32; i++ ) {
+		if ( !( ( rid[i] >= '0' && rid[i] <= '9' ) || ( rid[i] >= 'a' && rid[i] <= 'f' ) ) ) {
+			return "";
+		}
+	}
+	return rid[32] ? "" : std::string( rid );
+}
+
+static void Own_Close( int num ) {
+	if ( pad.own[num] ) {
+		char	name[MAX_OSPATH];
+		int		steps;
+
+		Q_strncpyz( name, PadFile_Name( pad.own[num] ), sizeof( name ) );
+		steps = PadFile_Close( pad.own[num] );
+		if ( steps < OWN_MIN_STEPS ) {
+			FS_AIPadawanRemove( name );
+		} else {
+			Com_Printf( "AI Padawans: %i steps of an opted-in player are in %s\n", steps, name );
+		}
+	}
+	pad.own[num] = NULL;
+	pad.ownRid[num].clear();
+}
+
+// a step of an opted-in player, to their own file (opened at their first step of a level)
+static void Own_Step( int num, const padClient_t &pc, int stepMsec, const padAct_t &a ) {
+	std::string rid = Own_Rid( num );
+
+	if ( pad.own[num] && pad.ownRid[num] != rid ) {
+		Own_Close( num );
+	}
+	if ( rid.empty() ) {
+		return;
+	}
+	if ( !pad.own[num] ) {
+		char		when[32], name[MAX_OSPATH];
+		time_t		now = time( NULL );
+		struct tm	*t = gmtime( &now );
+
+		strftime( when, sizeof( when ), "%Y%m%d_%H%M%S", t ? t : gmtime( &now ) );
+		Com_sprintf( name, sizeof( name ), "recordings/%s/%s_%s_%i.obs", rid.c_str(), when, sv_mapname->string, num );
+		pad.own[num] = PadFile_Open( FS_AIPadawanOpenWrite( name ), name, va( "source server\nmap %s\nopted in\n", sv_mapname->string ) );
+		if ( !pad.own[num] ) {
+			return;
+		}
+		pad.ownRid[num] = rid;
+	}
+	PadFile_Step( pad.own[num], pc.stepStart, num, 0, stepMsec, pc.obs, a, NULL );
+}
+
 static void Dump_Close( void ) {
+	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+		Own_Close( i );
+	}
 	if ( pad.dump ) {
 		char			name[MAX_OSPATH];
 		int				steps, i;
@@ -730,6 +799,13 @@ static void Dump_Step( int num, const padClient_t &pc, int stepMsec ) {
 	if ( pc.driven && pc.haveAct ) {
 		memcpy( a.choice, pc.act.choice, sizeof( a.choice ) );
 		memcpy( a.button, pc.act.button, sizeof( a.button ) );
+	}
+	if ( sv_ai_padawanObs->integer == 3 ) {
+		Own_Step( num, pc, stepMsec, a );
+		return;
+	}
+	if ( !pad.dump ) {
+		return;
 	}
 	if ( pad.dumpClients[num].empty() ) {
 		const char *ui = svs.clients[num].userinfo;
@@ -959,8 +1035,11 @@ static void Pad_Steps( void ) {
 		qboolean		playing = Pad_Playing( i ), drive, write;
 		const padNet_t	*n;
 
+		if ( pad.own[i] && ( svs.clients[i].state < CS_CONNECTED || pad.ownRid[i] != Own_Rid( i ) ) ) {
+			Own_Close( i );					// (they left, or opted out: what they played so far is kept)
+		}
 		if ( pc.stepOn && ( !playing || now - pc.stepStart >= PAD_STEP_MSEC || now < pc.stepStart ) ) {
-			if ( pad.dump && pc.dumpThis && pc.input.cmds > 0 && now > pc.stepStart ) {
+			if ( pc.dumpThis && pc.input.cmds > 0 && now > pc.stepStart ) {
 				Dump_Step( i, pc, now - pc.stepStart );
 			}
 			pc.stepOn = qfalse;
@@ -982,7 +1061,11 @@ static void Pad_Steps( void ) {
 		pc.netName = n ? n->name : "";
 		pc.haveLogits = qfalse;
 		pc.haveAct = qfalse;
-		write = (qboolean)( pad.dump && ( sv_ai_padawanObs->integer != 2 || n == &net ) );
+		if ( sv_ai_padawanObs->integer == 3 ) {
+			write = (qboolean)( !replay && !pc.bot && !Own_Rid( i ).empty() );
+		} else {
+			write = (qboolean)( pad.dump && ( sv_ai_padawanObs->integer != 2 || n == &net ) );
+		}
 		pc.dumpThis = write;
 		if ( !drive && !write ) {
 			pc.hidden.clear();
@@ -1055,7 +1138,7 @@ void SV_AIPadawan_AfterCall( int callnum, int time ) {
 		Seen_Frame( time );
 	} else if ( callnum == GAME_SHUTDOWN ) {
 		Dump_Close();
-	} else if ( callnum == GAME_INIT && !SV_Replay_Active() && sv_ai_padawanObs->integer ) {
+	} else if ( callnum == GAME_INIT && !SV_Replay_Active() && sv_ai_padawanObs->integer && sv_ai_padawanObs->integer != 3 ) {
 		// a level that is recorded: its observations beside the recording; or to the file named
 		char name[MAX_OSPATH];
 
@@ -1261,7 +1344,7 @@ void SV_AIPadawan_Init( void ) {
 	sv_ai_padawanNet = Cvar_Get( "sv_ai_padawanNet", "", CVAR_ARCHIVE );
 	sv_ai_padawanNetLoaded = Cvar_Get( "sv_ai_padawanNetLoaded", "0", CVAR_ROM );
 	sv_ai_padawanTemp = Cvar_Get( "sv_ai_padawanTemp", "1", CVAR_ARCHIVE );
-	sv_ai_padawanObs = Cvar_Get( "sv_ai_padawanObs", "0", CVAR_TEMP );
+	sv_ai_padawanObs = Cvar_Get( "sv_ai_padawanObs", "0", CVAR_TEMP | CVAR_SERVERINFO );	// (3: games ask their player)
 	sv_ai_padawanObsFile = Cvar_Get( "sv_ai_padawanObsFile", "", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_net", SV_AIPadawanNet_f );
 }

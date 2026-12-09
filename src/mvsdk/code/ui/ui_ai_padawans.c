@@ -792,7 +792,16 @@ void UI_AIPadawans_Script( const char **args ) {
 			return;
 		}
 		if ( !Q_stricmp( what, "spawn" ) ) {
-			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan spawn \"%s\"\n", line ) );
+			char info[MAX_INFO_STRING];
+
+			trap_GetConfigString( CS_SERVERINFO, info, sizeof( info ) );
+			if ( atoi( Info_ValueForKey( info, "g_ai_padawans" ) ) == 3 ) {
+				// (the project's free-for-all server: only the player's own public ones, by a pass the engine asks the
+				// registry for: cl_ai_padawan_registry.cpp)
+				trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_registry spawnown \"%s\"\n", line ) );
+			} else {
+				trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan spawn \"%s\"\n", line ) );
+			}
 			AIPadawan_Status( va( "%s" S_COLOR_WHITE " was asked into the game.", name ) );
 		} else {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan remove %s\n", id ) );

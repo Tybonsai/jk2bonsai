@@ -4,6 +4,20 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.3
+
+- **jk2bonsai ffa, a free-for-all server for players.** It is in the game's server list (Join):
+  Bespin's streets to start with, lightsabers only, Force Jump, Saber Attack and Saber Defend at
+  their highest and the other powers off, and votes for maps only.
+- **Bring your own AI Padawan there.** Its spawn icon in the overview brings one of your public
+  padawans into the game, at its newest version: one at a time, only your own, and it leaves
+  when you do. A private padawan is greyed there; share it first.
+- **Help train the AI Padawans everyone uses.** The first time you play on jk2bonsai ffa, it asks
+  whether it may record how you play: what you see and press, not your chat or your name. Say yes
+  and your games there are kept on the jk2bonsai servers for training. Training has the switch,
+  **Record Me on jk2bonsai Servers**, and **Delete My Recordings**, which says how much there is
+  and deletes it for good.
+
 ## 0.8.2
 
 - **PRACTICE no longer goes straight back to Idle.** With more stock bots than the trainer had

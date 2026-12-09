@@ -346,6 +346,17 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiRecordAskPopup" ) == 0 )
+	{ // the project's free-for-all server asks whether it may record the player (src/client/cl_ai_padawan_registry.cpp);
+	  // the engine opened the in-game menus first
+		if ( Menus_FindByName( "ai_padawan_recordask" ) )
+		{
+			trap_Key_SetCatcher( trap_Key_GetCatcher() | KEYCATCH_UI );
+			Menus_ActivateByName( "ai_padawan_recordask" );
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "bonsaiAIPadawansPopup" ) == 0 )
 	{ // the console command ai_padawans (src/client/cl_main.cpp); in game the engine opened the menus first
 		if ( Menus_FindByName( "ai_padawans" ) )

@@ -224,3 +224,35 @@ screen ai_padawan_owner {
 	text said { cvar "ui_ai_padawanRegSaid" }
 	button backText { role back label "BACK" do { close ai_padawan_owner } }
 }
+
+// the project's free-for-all server records only the players who opted in: asked the first time a player is in a
+// game there (src/client/cl_ai_padawan_registry.cpp opens it with the UI command bonsaiRecordAskPopup). Escape
+// leaves it unanswered: it is asked again in the next game there. The Training part's rows change it later.
+screen ai_padawan_recordask {
+	role panel
+	context both
+	onOpen { setFocus yesText }
+	// (asked only in game, over the game's menu the engine opened for it: an answer goes back to the game, unpaused)
+	onEsc { uiScript closeingame }
+	text screenTitle { role title label "Record Your Play?" }
+	text ask { label "This server can record how you play, to train the AI Padawans everyone uses." }
+	text ask2 { label "Only what you see and press is recorded: your moves, aim and attacks, and where others near you are. Not your chat or your name. It is kept on the jk2bonsai servers. AI Padawans, Training turns it off again or deletes what was recorded." }
+	text ask3 { label "Record your play on jk2bonsai servers?" }
+	button yesText { label "YES" do { exec "ai_padawan_registry recordme 1" ; uiScript closeingame } }
+	button noText { label "NO" do { exec "ai_padawan_registry recordme 0" ; uiScript closeingame } }
+}
+
+// what the jk2bonsai servers recorded of the player (the Training part's Delete My Recordings: the engine asks the
+// registry, ui_ai_padawanRecAsk says how much; ui_ai_padawanRecCan 1 while there is something to delete)
+screen ai_padawan_recordforget {
+	role panel
+	context both
+	onOpen { setFocus noText }
+	onEsc { close ai_padawan_recordforget }
+	text screenTitle { role title label "Delete My Recordings" }
+	text ask { cvar "ui_ai_padawanRecAsk" }
+	text ask2 { label "Deleted, they are gone from the jk2bonsai servers for good. What is recorded from now on is up to Record Me on jk2bonsai Servers." }
+	text ask3 { label "Delete them?" cvarTest "ui_ai_padawanRecCan" showCvar { "1" } }
+	button yesText { label "YES" cvarTest "ui_ai_padawanRecCan" showCvar { "1" } do { exec "ai_padawan_registry recordings forget" } }
+	button noText { label "CLOSE" do { close ai_padawan_recordforget } }
+}
