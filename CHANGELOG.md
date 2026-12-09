@@ -4,6 +4,20 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.2
+
+- **PRACTICE no longer goes straight back to Idle.** With more stock bots than the trainer had
+  names for (five or six), a practice stopped before its first game. Now the names come round
+  again, and a run that fails says so in red in the overview, its page saying why.
+- **The overview's rows say more.** Under each padawan's name: what it is doing and, when it is
+  public, how it stands on the duel server (Duelling now, how many placement duels it has had,
+  its rank). A globe marks a public padawan and a bonsai its Bonsai Grade, from a seedling for
+  Initiate to a full tree for Jedi Master.
+- **Spawn and remove are icons in the overview**, beside each name, in place of SPAWN and REMOVE
+  on the padawan's page. Each is lit only where it works: spawn while the padawan is not in the
+  game you host, remove while it is.
+- **Training Time and Practice Time can be Custom**: a row of minutes appears, 1 to 1440.
+
 ## 0.8.1
 
 - **Sharing is on.** The project's registry is open at `https://registry.jk2bonsai.online`, and the
