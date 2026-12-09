@@ -1219,11 +1219,20 @@ Client-Side
 ..
 
 :Name: cl_ai_padawanTrainMinutes
-:Values: a number of minutes
+:Values: a number of minutes, or -1 (Custom: ``cl_ai_padawanTrainCustom``)
 :Default: "10"
 :Description:
    How long a run of the trainer trains at most. It ends sooner when the
-   network stops getting better.
+   network stops getting better. A padawan's page, TRAIN, Training Time.
+
+..
+
+:Name: cl_ai_padawanTrainCustom
+:Values: 1 to 1440 minutes
+:Default: "45"
+:Description:
+   How long TRAIN trains at most when Training Time is Custom
+   (``cl_ai_padawanTrainMinutes`` -1): Training Minutes, below it.
 
 ..
 
@@ -1235,6 +1244,16 @@ Client-Side
    network in use plays games of its own against the stock bots, older
    versions of itself and other networks, on servers nobody sees, and
    learns from how they went. A padawan's page, PRACTICE, Practice Time.
+   -1: Custom, ``cl_ai_padawanPracticeCustom``'s minutes.
+
+..
+
+:Name: cl_ai_padawanPracticeCustom
+:Values: 1 to 1440 minutes
+:Default: "90"
+:Description:
+   How long PRACTICE plays at most when Practice Time is Custom
+   (``cl_ai_padawanPracticeMinutes`` -1): Practice Minutes, below it.
 
 ..
 

@@ -53,8 +53,12 @@ or the screen closes without (nothing made, the player's own back).
   uiScript ai_padawan run <what>  the page's buttons, for the AI Padawan it shows: train, practice, stop, takeout, delete
                                   (it and its networks), use <row> (a network of its history back in use); cpu, cuda,
                                   cancel: the answer to the trainer's download question
-  uiScript ai_padawan spawn       the page's SPAWN: asks the server of the game the player is in to let it join
-  uiScript ai_padawan remove      the page's REMOVE: asks it to take it out again
+  uiScript ai_padawan spawn <row> the spawn icon of a row of the Overview: asks the server of the game the player is
+                                  in to let that padawan join (the engine lights the icon where it would: its server's
+                                  g_ai_padawans, ui_ai_padawanRowSpawn<row>)
+  uiScript ai_padawan remove <row> its remove icon: asks it to take it out again (lit while it is in)
+  uiScript ai_padawan overviewClosed  the Overview closed (ui_ai_padawanOverview 0: the engine stops asking the
+                                  registry each minute whether a public one duels now)
 ===========================================================================
 */
 #include "ui_local.h"
@@ -101,6 +105,53 @@ static void AIPadawan_Register( void ) {
 	for ( n = 0; n < AI_PADAWAN_MAPS; n++ ) {
 		trap_Cvar_Register( NULL, va( "ui_ai_padawanMap%i", n ), "", 0 );
 	}
+}
+
+/*
+A row of the Overview, after its name (which: the row): a globe when the AI Padawan is public, a bonsai for its
+Bonsai Grade (a stage a grade, green to gold), and its spawn and remove icons greyed where they would not work (the
+lit ones are the row's buttons, over them). The engine sets what each row shows: ui_ai_padawanRowPublic<n>,
+...RowBonsai<n> (1 to 5, 0 none), ...RowSpawn<n> and ...RowRemove<n> (1 lit, 0 greyed, "" no row;
+client/cl_ai_padawan_train.cpp). The places in the item (76 by 16): the globe 0-12, the bonsai 15-30, spawn 38-54,
+remove 58-74, as the item's height is 16. One item draws them all: the Overview's sixteen rows of separate items
+filled the menus' memory (MAX_MENUITEMS, MEM_POOL_SIZE).
+*/
+void UI_AIPadawans_DrawBadges( int which, float x, float y, float w, float h ) {
+	static const vec4_t	globe = { 0.55f, 0.85f, 1.0f, 1.0f }, grey = { 1.0f, 1.0f, 1.0f, 0.25f };
+	static const vec4_t	tree[5] = { { 0.55f, 0.84f, 0.45f, 1.0f }, { 0.63f, 0.86f, 0.39f, 1.0f }, { 0.74f, 0.84f, 0.31f, 1.0f },
+									{ 0.87f, 0.82f, 0.31f, 1.0f }, { 1.0f, 0.84f, 0.35f, 1.0f } };
+	static qhandle_t	pics[8];
+	float				u = h / 16.0f;			// (a unit of the item's own 76 by 16)
+	int					bonsai, i;
+	char				value[8];
+
+	(void)w;
+	if ( !pics[0] ) {
+		static const char *names[8] = { "public", "bonsai1", "bonsai2", "bonsai3", "bonsai4", "bonsai5", "spawn", "remove" };
+
+		for ( i = 0; i < 8; i++ ) {
+			pics[i] = trap_R_RegisterShaderNoMip( va( "gfx/ai_padawan/%s", names[i] ) );
+		}
+	}
+	if ( trap_Cvar_VariableValue( va( "ui_ai_padawanRowPublic%i", which ) ) ) {
+		trap_R_SetColor( globe );
+		UI_DrawHandlePic( x, y + 2 * u, 12 * u, 12 * u, pics[0] );
+	}
+	bonsai = (int)trap_Cvar_VariableValue( va( "ui_ai_padawanRowBonsai%i", which ) );
+	if ( bonsai >= 1 && bonsai <= 5 ) {
+		trap_R_SetColor( tree[bonsai - 1] );
+		UI_DrawHandlePic( x + 15 * u, y, 15 * u, 15 * u, pics[bonsai] );
+	}
+	trap_R_SetColor( grey );
+	trap_Cvar_VariableStringBuffer( va( "ui_ai_padawanRowSpawn%i", which ), value, sizeof( value ) );
+	if ( !strcmp( value, "0" ) ) {
+		UI_DrawHandlePic( x + 38 * u, y, 16 * u, 16 * u, pics[6] );
+	}
+	trap_Cvar_VariableStringBuffer( va( "ui_ai_padawanRowRemove%i", which ), value, sizeof( value ) );
+	if ( !strcmp( value, "0" ) ) {
+		UI_DrawHandlePic( x + 58 * u, y, 16 * u, 16 * u, pics[7] );
+	}
+	trap_R_SetColor( NULL );
 }
 
 /*
@@ -614,7 +665,9 @@ void UI_AIPadawans_Script( const char **args ) {
 		}
 	} else if ( !Q_stricmp( what, "overview" ) ) {
 		AIPadawan_Count();						// (room for another, or all are made)
-		trap_Cmd_ExecuteText( EXEC_APPEND, "ai_padawan_registry auto\n" );	// (the public ones: their grades, now and then)
+		trap_Cvar_Set( "ui_ai_padawanOverview", "1" );		// (the engine asks the registry about the public ones: their grades)
+	} else if ( !Q_stricmp( what, "overviewClosed" ) ) {
+		trap_Cvar_Set( "ui_ai_padawanOverview", "0" );
 	} else if ( !Q_stricmp( what, "draft" ) ) {
 		const char *step = "";
 
@@ -728,11 +781,13 @@ void UI_AIPadawans_Script( const char **args ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s page\n", pid ) );	// (the page at once)
 		}
 	} else if ( !Q_stricmp( what, "spawn" ) || !Q_stricmp( what, "remove" ) ) {
-		char pid[AI_PADAWAN_ID];
+		const char	*row = "";
 
-		// the page's padawan
-		trap_Cvar_VariableStringBuffer( "ui_ai_padawanPageId", pid, sizeof( pid ) );
-		if ( !AIPadawan_ForServer( AIPadawan_Find( pid ), line, sizeof( line ), name, sizeof( name ), id, sizeof( id ) )
+		// the padawan of that row of the Overview
+		if ( !String_Parse( args, &row ) || atoi( row ) < 0 || atoi( row ) >= count ) {
+			return;
+		}
+		if ( !AIPadawan_ForServer( atoi( row ), line, sizeof( line ), name, sizeof( name ), id, sizeof( id ) )
 			|| strchr( id, ';' ) || strchr( id, '"' ) || !AIPadawan_InGame() ) {
 			return;
 		}

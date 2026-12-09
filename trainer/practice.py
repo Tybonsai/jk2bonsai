@@ -174,7 +174,9 @@ class Servers:
                                if league[k].startswith("public_") else "Other Padawan", "m", "kyle/default",
                                "c1", "1", "c2", "1", "s", "4", "id", "league", "net", league[k]])
                 lines.append(f'ai_padawan_add "{line}"')
-            for name in self.rng.choice(STOCK_BOTS, size=stock, replace=False):
+            # each of the game's own bots once, in a random order; more than there are: round again
+            names = [n for _ in range(-(-stock // len(STOCK_BOTS))) for n in self.rng.permutation(STOCK_BOTS)][:stock]
+            for name in names:
                 lines.append(f"addbot {name} {skill}")
             lines += [f"wait {frames}", "quit"]
             game = self.game(k, lines, f"rounds/r{rnd}_s{k}.obs")

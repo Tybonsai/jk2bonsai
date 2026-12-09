@@ -497,6 +497,7 @@ void CL_AIPadawanRegistry_Frame( void );
 void CL_AIPadawanRegistry_Shutdown( void );
 void CL_AIPadawanRegistry_NewNetwork( const char *id );
 const char *CL_AIPadawanRegistry_Words( const char *id, qboolean shortly );
+const char *CL_AIPadawanRegistry_Duel( const char *id, int *bonsai );
 int CL_AIPadawanRegistry_GotCount( void );
 qboolean CL_AIPadawanRegistry_Got( int i, char *who, int whoSize, char *name, int nameSize, char *net, int netSize, int *grade, qboolean *bonsai );
 int CL_AIPadawanTrain_NetGrade( const char *net );		// a network's Self-Reported Grade, -1: not tested

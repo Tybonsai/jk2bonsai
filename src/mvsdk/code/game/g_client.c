@@ -1300,6 +1300,13 @@ void ClientUserinfoChanged( int clientNum ) {
 			client->pers.netname, team, model,  c1, c2, 
 			client->pers.maxHealth, client->sess.wins, client->sess.losses,
 			Info_ValueForKey( userinfo, "skill" ), teamTask, teamLeader, jk2gameplay );
+		if ( Info_ValueForKey( userinfo, "ai_padawan" )[0] ) {	// an AI Padawan: its id and its owner's client number, for the owner's menus
+			char	id[32], owner[16];
+
+			Q_strncpyz( id, Info_ValueForKey( userinfo, "ai_padawan" ), sizeof( id ) );
+			Q_strncpyz( owner, Info_ValueForKey( userinfo, "ai_padawan_owner" ), sizeof( owner ) );
+			s = va( "%s\\apd\\%s\\apo\\%s", s, id, owner );		// (va's buffers take turns: s is the other one)
+		}
 	} else {
 		s = va("n\\%s\\t\\%i\\model\\%s\\g_redteam\\%s\\g_blueteam\\%s\\c1\\%s\\c2\\%s\\hc\\%i\\w\\%i\\l\\%i\\tt\\%d\\tl\\%d\\mvgp\\%i",
 			client->pers.netname, client->sess.sessionTeam, model, redTeam, blueTeam, c1, c2, 

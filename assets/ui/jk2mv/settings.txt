@@ -270,7 +270,20 @@ row aipractice {	// how long PRACTICE plays (the Training part's PRACTICE too)
 	descText		"How long it plays games of its own, at most. It keeps the best it reached."
 	descTextLong	"PRACTICE has an AI Padawan play games of its own on servers nobody sees and learn from how they went. This is how long it plays, at most; STOP ends it sooner, keeping the network it had. At the end it keeps the network of the round that did best against the strongest stock bots it reached."
 	cvar			"cl_ai_padawanPracticeMinutes"
-	cvarFloatList	{ "15 Minutes" 15 "30 Minutes" 30 "1 Hour" 60 "2 Hours" 120 "4 Hours" 240 }
+	cvarFloatList	{ "15 Minutes" 15 "30 Minutes" 30 "1 Hour" 60 "2 Hours" 120 "4 Hours" 240 "Custom" -1 }
+}
+
+row aipractice {	// Custom: its own number of minutes
+	name			practicecustom
+	group			practicecustomdetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"Practice Minutes:"
+	descText		"How many minutes it practises at most: 1 to 1440 (a day)."
+	cvar			"cl_ai_padawanPracticeCustom"
+	maxChars		4
+	maxPaintChars	6
+	cvarTest		"cl_ai_padawanPracticeMinutes"
+	showCvar		{ "-1" }
 }
 
 row aipractice {	// where it practises
@@ -379,7 +392,20 @@ row aitrain {
 	text			"Training Time:"
 	descText		"How long it trains at most. It stops sooner when it has learned all it can."
 	cvar			"cl_ai_padawanTrainMinutes"
-	cvarFloatList	{ "5 Minutes" 5 "10 Minutes" 10 "20 Minutes" 20 "30 Minutes" 30 "1 Hour" 60 }
+	cvarFloatList	{ "5 Minutes" 5 "10 Minutes" 10 "20 Minutes" 20 "30 Minutes" 30 "1 Hour" 60 "Custom" -1 }
+}
+
+row aitrain {	// Custom: its own number of minutes
+	name			traincustom
+	group			traincustomdetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"Training Minutes:"
+	descText		"How many minutes it trains at most: 1 to 1440 (a day)."
+	cvar			"cl_ai_padawanTrainCustom"
+	maxChars		4
+	maxPaintChars	6
+	cvarTest		"cl_ai_padawanTrainMinutes"
+	showCvar		{ "-1" }
 }
 
 row aitrain {

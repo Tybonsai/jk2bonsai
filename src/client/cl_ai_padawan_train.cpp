@@ -50,8 +50,8 @@ there), for the AI Padawans tab's list.
                                 it, or closing the game), if the trainer is there
   cl_ai_padawanTrainPause       1: training waits while you are in a game (training/pause,
                                 renewed every 10 s: train.py ignores one older than 30 s)
-  cl_ai_padawanTrainMinutes     how long a run trains at most
-  cl_ai_padawanPracticeMinutes  how long a practice run plays at most (60)
+  cl_ai_padawanTrainMinutes     how long a run trains at most (-1: cl_ai_padawanTrainCustom's minutes, 1 to 1440)
+  cl_ai_padawanPracticeMinutes  how long a practice run plays at most (60; -1: cl_ai_padawanPracticeCustom's)
   cl_ai_padawanTrainGpu         cpu or cuda: what the trainer was downloaded for (the answer)
   cl_ai_padawanTrainPython      (development) a python.exe with torch to run train.py with: no download
 ===========================================================================
@@ -248,10 +248,14 @@ static void Train_RemovePause( void ) {
 }
 
 static float Train_Minutes( qboolean practice ) {
-	if ( practice ) {
-		return cl_ai_padawanPracticeMinutes->value > 0 ? cl_ai_padawanPracticeMinutes->value : 60.0f;
+	cvar_t	*minutes = practice ? cl_ai_padawanPracticeMinutes : cl_ai_padawanTrainMinutes;
+
+	if ( minutes->value < 0 ) {			// Custom: its own number of minutes, 1 to a day
+		float custom = Cvar_VariableValue( practice ? "cl_ai_padawanPracticeCustom" : "cl_ai_padawanTrainCustom" );
+
+		return custom < 1 ? 1.0f : custom > 1440 ? 1440.0f : custom;
 	}
-	return cl_ai_padawanTrainMinutes->value > 0 ? cl_ai_padawanTrainMinutes->value : 10.0f;
+	return minutes->value > 0 ? minutes->value : practice ? 60.0f : 10.0f;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -964,7 +968,7 @@ std::string	CL_AIPadawanPlay_Person( void );		// (cl_ai_padawan_play.cpp)
 bool		CL_AIPadawanNets_Remove( const std::string &name );	// (cl_ai_padawan_nets.cpp)
 
 // what a padawan is doing: Idle, Waiting (2nd in line), Training 40%, Practising: round 12, skill 3; run says which
-// (0 idle, 1 waiting, 2 running)
+// (0 idle, 1 waiting, 2 running, 3 idle after a run that failed: the text says why)
 static std::string Pad_State( const std::string &id, std::map<std::string, std::string> &v, const std::vector<std::string> &lines, int *run ) {
 	*run = 0;
 	if ( tr.running && !Q_stricmp( v["padawan"].c_str(), id.c_str() ) ) {
@@ -986,6 +990,12 @@ static std::string Pad_State( const std::string &id, std::map<std::string, std::
 			*run = 1;
 			return i == 0 && !tr.running ? "Waiting" : va( "Waiting (%i%s in line)", place, place == 2 ? "nd" : place == 3 ? "rd" : "th" );
 		}
+	}
+	// its last run went wrong (training/status.txt keeps that until the next run starts): said, with why, not Idle
+	if ( !tr.running && v["state"] == "failed" && !Q_stricmp( v["padawan"].c_str(), id.c_str() ) ) {
+		*run = 3;
+		return va( "Its last %s failed: %s", v["kind"] == "practice" ? "practice" : "training",
+			v["message"].empty() ? "see ai_padawan/training/train.log" : v["message"].c_str() );
 	}
 	return "Idle";
 }
@@ -1169,7 +1179,7 @@ static void Pad_ShowStarts( void ) {
 // question is asked: which buttons and parts show),
 // ...Prog<i> (while it runs), ...Hist<i> with ...HistRow<i> and ...HistUse<i> (1: USE shows), ...HistNet<i> (the name)
 static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full ) {
-	static const char	*runs[3] = { "idle", "wait", "run" };
+	static const char	*runs[4] = { "idle", "wait", "run", "idle" };	// (3: its last run failed: idle again)
 	std::string			id = Cvar_VariableString( "ui_ai_padawanPageId" ), net;
 	int					n = id.empty() ? -1 : Pad_Find( id.c_str() ), run, i;
 	std::string			prog[PAGE_PROGRESS];
@@ -1182,7 +1192,7 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	Train_Set( "ui_ai_padawanPageName", Pad_Value( n, "n" ).c_str() );
 	Train_Set( "ui_ai_padawanPageState", Pad_State( id, v, Train_QueueLines(), &run ).c_str() );
 	// (ask: the download question shows there; retired: it is retired from the registry, and neither trains nor practises)
-	Train_Set( "ui_ai_padawanPageRun", tr.asking ? "ask" : !run && Pad_Value( n, "pst" ) == "r" ? "retired" : runs[run] );
+	Train_Set( "ui_ai_padawanPageRun", tr.asking ? "ask" : ( run == 0 || run == 3 ) && Pad_Value( n, "pst" ) == "r" ? "retired" : runs[run] );
 	if ( run == 2 ) {
 		int el = atoi( v["elapsed"].c_str() ) / 60, mins = (int)atof( v["minutes"].c_str() );
 
@@ -1256,9 +1266,43 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	Train_Set( "ui_ai_padawanHistMore", run != 2 && (int)history.size() > PAGE_HISTORY ? va( "and %i older", (int)history.size() - PAGE_HISTORY ) : "" );
 }
 
+// whether the game the player is in takes their AI Padawans: a server of this game whose g_ai_padawans (in its
+// serverinfo since 0.8.2; an older one has the default, 1) lets every player (2) or the one whose computer runs it (1)
+static bool Pad_CanSpawn( void ) {
+	if ( cls.state != CA_ACTIVE ) {
+		return false;
+	}
+	const char	*info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
+
+	if ( !Info_ValueForKey( info, "jk2bonsai" )[0] ) {
+		return false;
+	}
+	const char	*rule = Info_ValueForKey( info, "g_ai_padawans" );
+	int			r = rule[0] ? atoi( rule ) : 1;
+
+	return r >= 2 || ( r == 1 && com_sv_running->integer && clc.serverAddress.type == NA_LOOPBACK );
+}
+
+// whether one of the player's AI Padawans is in the game they are in (a bot's configstring names its padawan's id and
+// its owner's client number, apd and apo: game/g_client.c)
+static bool Pad_InGame( const std::string &id ) {
+	if ( cls.state != CA_ACTIVE ) {
+		return false;
+	}
+	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+		const char	*cs = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + i];
+
+		if ( cs[0] && !Q_stricmp( Info_ValueForKey( cs, "apd" ), id.c_str() ) && atoi( Info_ValueForKey( cs, "apo" ) ) == clc.clientNum ) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 	std::vector<std::string>	lines = Train_QueueLines();
 	bool						ended = false;		// (the list ends at the first empty line, as ui_ai_padawans.c reads it)
+	bool						canSpawn = Pad_CanSpawn();
 
 	for ( int n = 0; n < PAD_MAX; n++ ) {
 		std::string	id, text;
@@ -1270,6 +1314,10 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 			Train_Set( va( "ui_ai_padawanRowName%i", n ), "" );
 			Train_Set( va( "ui_ai_padawanRow%i", n ), "0" );
 			Train_Set( va( "ui_ai_padawanRowBusy%i", n ), "0" );
+			Train_Set( va( "ui_ai_padawanRowPublic%i", n ), "0" );
+			Train_Set( va( "ui_ai_padawanRowBonsai%i", n ), "0" );
+			Train_Set( va( "ui_ai_padawanRowSpawn%i", n ), "" );		// (no row: neither icon, lit or greyed)
+			Train_Set( va( "ui_ai_padawanRowRemove%i", n ), "" );
 			continue;
 		}
 		Train_Set( va( "ui_ai_padawanRow%i", n ), "1" );
@@ -1277,24 +1325,36 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 
 		Train_Set( va( "ui_ai_padawanRowName%i", n ), Pad_Value( n, "n" ).c_str() );
 		text = Pad_State( id, v, lines, &run );
-		if ( !run ) {		// (idle: its Self-Reported Grade beside it, once its network was tested)
+		if ( run == 3 ) {		// (its page says why)
+			text = va( "Its last %s failed: see its page", v["kind"] == "practice" ? "practice" : "training" );
+		}
+		// its training, then its duelling once it is public (its Bonsai Grade is the icon beside its name); a padawan
+		// that is not public: its Self-Reported Grade, once its network was tested
+		int			bonsai = 0;
+		std::string	duel = CL_AIPadawanRegistry_Duel( id.c_str(), &bonsai );
+
+		if ( !duel.empty() ) {
+			text += " - " + duel;
+		} else if ( run == 0 ) {
 			std::string	net = Pad_Value( n, "net" );
 			int			grade = Pad_NetThere( net ) ? Pad_NetGrade( net ) : -1;
 
-			const char	*shared = CL_AIPadawanRegistry_Words( id.c_str(), qtrue );
-
-			if ( !Q_stricmpn( shared, "Bonsai", 6 ) ) {			// (the grade the duel server gave it says more)
-				text += va( ". %s", shared );
-			} else if ( grade > 0 ) {
-				text += va( ". Grade: %s%s", Pad_GradeName( grade ), shared[0] ? va( " (%s)", shared ) : "" );
+			if ( grade > 0 ) {
+				text += va( " - Grade: %s", Pad_GradeName( grade ) );
 			} else if ( grade == 0 ) {
-				text += ". Grade: none yet";
-			} else if ( shared[0] ) {
-				text += va( ". %s", shared );
+				text += " - Grade: none yet";
 			}
 		}
 		Train_Set( va( "ui_ai_padawanRun%i", n ), text.c_str() );
-		Train_Set( va( "ui_ai_padawanRowBusy%i", n ), run ? "1" : "0" );
+		Train_Set( va( "ui_ai_padawanRowBusy%i", n ), run == 1 || run == 2 ? "1" : run == 3 ? "2" : "0" );
+		Train_Set( va( "ui_ai_padawanRowPublic%i", n ), CL_AIPadawanRegistry_Words( id.c_str(), qtrue )[0] ? "1" : "0" );
+		Train_Set( va( "ui_ai_padawanRowBonsai%i", n ), va( "%i", bonsai ) );
+		// the icons: into the game the player is in (lit where its server takes it and it is not in yet), out of it
+		// (lit while it is in)
+		bool	in = Pad_InGame( id );
+
+		Train_Set( va( "ui_ai_padawanRowSpawn%i", n ), canSpawn && !in ? "1" : "0" );
+		Train_Set( va( "ui_ai_padawanRowRemove%i", n ), in ? "1" : "0" );
 	}
 }
 
@@ -1734,6 +1794,8 @@ void CL_AIPadawanTrain_Init( void ) {
 	cl_ai_padawanTrainPause = Cvar_Get( "cl_ai_padawanTrainPause", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainMinutes = Cvar_Get( "cl_ai_padawanTrainMinutes", "10", CVAR_ARCHIVE );
 	cl_ai_padawanPracticeMinutes = Cvar_Get( "cl_ai_padawanPracticeMinutes", "60", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanTrainCustom", "45", CVAR_ARCHIVE );		// (Custom: ...Minutes -1)
+	Cvar_Get( "cl_ai_padawanPracticeCustom", "90", CVAR_ARCHIVE );
 	// a padawan's practice and training options (Pad_PracticeArgs, Pad_TrainArgs)
 	Cvar_Get( "cl_ai_padawanPracticeMaps", "played", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeMap", "ffa_bespin", CVAR_ARCHIVE );
@@ -1758,7 +1820,11 @@ void CL_AIPadawanTrain_Init( void ) {
 		Cvar_Get( va( "ui_ai_padawanRun%i", n ), "", CVAR_TEMP );
 		Cvar_Get( va( "ui_ai_padawanRowName%i", n ), "", CVAR_TEMP );
 		Cvar_Get( va( "ui_ai_padawanRow%i", n ), "0", CVAR_TEMP );
-		Cvar_Get( va( "ui_ai_padawanRowBusy%i", n ), "0", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanRowBusy%i", n ), "0", CVAR_TEMP );		// 1 its run goes or waits, 2 its last one failed
+		Cvar_Get( va( "ui_ai_padawanRowPublic%i", n ), "0", CVAR_TEMP );	// 1 public: the globe beside its name
+		Cvar_Get( va( "ui_ai_padawanRowBonsai%i", n ), "0", CVAR_TEMP );	// its Bonsai Grade, 1 to 5 (0 none yet): the bonsai
+		Cvar_Get( va( "ui_ai_padawanRowSpawn%i", n ), "", CVAR_TEMP );	// 1 the spawn icon is lit, 0 greyed, "" no row
+		Cvar_Get( va( "ui_ai_padawanRowRemove%i", n ), "", CVAR_TEMP );	// 1 the remove icon is lit
 	}
 	Cvar_Get( "ui_ai_padawanAddStart", "0", CVAR_TEMP );	// ADD's Starts From (Pad_ShowStarts)
 	for ( int i = 0; i < PAD_STARTS; i++ ) {

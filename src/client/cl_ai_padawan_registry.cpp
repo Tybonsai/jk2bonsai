@@ -90,6 +90,7 @@ Windows builds only (WinHTTP).
 #define REG_MAX_BYTES	( 16 * 1024 * 1024 )
 #define REG_UPLOAD_MS	120000
 #define REG_SYNC_MSEC	( 10 * 60 * 1000 )	// show and share ask again after this long
+#define REG_LIVE_MSEC	( 60 * 1000 )		// ... and while the Overview is open (whether one duels now)
 
 typedef std::map<std::string, std::string> regLine_t;		// a line of the registry's: its keys and values
 
@@ -548,6 +549,7 @@ static void Reg_Load( void ) {
 	for ( const regLine_t &l : Reg_Lines( Reg_ReadFile( REG_OWN ) ) ) {
 		if ( !Reg_Get( l, "id" ).empty() ) {
 			rg.own[Reg_Get( l, "id" )] = l;
+			rg.own[Reg_Get( l, "id" )].erase( "dl" );		// (in a duel: true only as the registry said it lately)
 		}
 	}
 	for ( const regLine_t &l : Reg_Lines( Reg_ReadFile( REG_GOT ) ) ) {
@@ -1217,7 +1219,7 @@ static void Reg_TookSync( regJob_t &j ) {
 			o["st"] = Reg_Get( p, "st" );
 			o["nv"] = Reg_Get( p, "v" );
 			o["nsha"] = Reg_Get( p, "sha" );
-			Reg_CopyKeys( o, p, { "bg", "br", "bn", "need", "rk", "of", "pv", "pg", "pr", "hid" } );
+			Reg_CopyKeys( o, p, { "bg", "br", "bn", "need", "rk", "of", "pv", "pg", "pr", "hid", "dl" } );
 			Reg_PadSet( n, "pst", Reg_Get( p, "st" ) == "retired" ? "r" : "" );
 			seen.insert( id );
 		}
@@ -1431,7 +1433,26 @@ What the requests brought is taken in.
 */
 void CL_AIPadawanRegistry_Frame( void ) {
 	std::deque<regJob_t> done;
+	static int			liveAt;
+	static bool			wasOpen;
+	bool				open = Cvar_VariableIntegerValue( "ui_ai_padawanOverview" ) && ( cls.keyCatchers & KEYCATCH_UI );
 
+	// when the Overview opens (ui_ai_padawanOverview 1: ui_ai_padawans.c, its opening and closing) and once a minute
+	// while it is open, the player's public padawans are asked after: their grades, and whether one is in a duel now
+	// (not again just after a sync; done here, not by a command the menu queues: a script's commands come first)
+	if ( open && Reg_On() && ( !wasOpen || cls.realtime - liveAt > REG_LIVE_MSEC || cls.realtime < liveAt )
+		&& ( !rg.syncedAt || cls.realtime - rg.syncedAt > REG_LIVE_MSEC || cls.realtime < rg.syncedAt ) ) {
+		bool any = false;
+
+		liveAt = cls.realtime;
+		for ( int n = 0; !any && n < REG_PADS && Reg_PadLine( n )[0]; n++ ) {
+			any = Reg_IsPid( Reg_PadValue( n, "pub" ) );
+		}
+		if ( any && !Reg_Busy() ) {
+			Reg_AskSync();
+		}
+	}
+	wasOpen = open;
 	if ( !regShared ) {
 		return;
 	}
@@ -1497,6 +1518,44 @@ const char *CL_AIPadawanRegistry_Words( const char *id, qboolean shortly ) {
 	} else {
 		Q_strncpyz( out, ( std::string( retired ? "Retired. " : "Public. " ) + Reg_Bonsai( it->second, retired, true ) ).c_str(), 256 );
 	}
+	return out;
+}
+
+// A public padawan's duelling, for its row in the Overview: "" when it is not public; *bonsai its Bonsai Grade, 1 to 5
+// (0: none yet, or below the weakest stock bot). Duelling now while the duel server has it in a duel (the registry's
+// dl), else its placement duels, else its grade and rank.
+const char *CL_AIPadawanRegistry_Duel( const char *id, int *bonsai ) {
+	static char	out[128];
+	int			n = Reg_PadFind( id );
+
+	*bonsai = 0;
+	out[0] = 0;
+	Reg_Load();
+	if ( n < 0 || !Reg_IsPid( Reg_PadValue( n, "pub" ) ) ) {
+		return out;
+	}
+	bool		retired = Reg_PadValue( n, "pst" ) == "r";
+	auto		it = rg.own.find( id );
+	std::string	text;
+
+	if ( it == rg.own.end() || Reg_Get( it->second, "bg" ).empty() ) {
+		text = "Public";				// (the registry not asked yet)
+	} else {
+		const regLine_t	&r = it->second;
+		int				bg = Reg_Int( r, "bg", -1 ), bn = Reg_Int( r, "bn" ), need = Reg_Int( r, "need" ), rk = Reg_Int( r, "rk" );
+
+		*bonsai = bg > 0 ? bg : 0;
+		if ( Reg_Int( r, "dl" ) ) {
+			text = "Duelling now";
+		} else if ( bg < 0 ) {
+			text = va( "%i of %i duels", bn, bn + need );
+		} else if ( bg == 0 ) {
+			text = "Below the stock bots";
+		} else {
+			text = Reg_GradeName( bg ) + ( rk > 0 && !retired ? va( ", rank %i", rk ) : "" );
+		}
+	}
+	Q_strncpyz( out, ( retired ? "Retired, " + text : text ).c_str(), sizeof( out ) );
 	return out;
 }
 
@@ -1594,8 +1653,11 @@ static void CL_AIPadawanRegistry_f( void ) {
 			any = Reg_IsPid( Reg_PadValue( n, "pub" ) );
 		}
 		if ( !any || !Reg_On() || ( rg.syncedAt && cls.realtime >= rg.syncedAt && cls.realtime - rg.syncedAt < REG_SYNC_MSEC ) ) {
+			Com_DPrintf( "AI Padawans: the registry is not asked (public ones %i, on %i, asked %i ms ago)\n", any, Reg_On(),
+				rg.syncedAt ? cls.realtime - rg.syncedAt : -1 );
 			return;
 		}
+		Com_DPrintf( "AI Padawans: the registry is asked how the public ones stand\n" );
 		Reg_AskSync();
 	} else if ( !Q_stricmp( arg, "select" ) ) {
 		int i = atoi( Cmd_Argv( 2 ) );

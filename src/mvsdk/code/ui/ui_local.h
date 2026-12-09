@@ -134,7 +134,7 @@ extern vmCvar_t	ui_sensitivity;
 #define	MAX_EDIT_LINE			256
 
 #define MAX_MENUDEPTH			8
-#define MAX_MENUITEMS			256
+#define MAX_MENUITEMS			512		// (as ui_shared.h)
 
 #define MAX_FORCE_CONFIGS		128
 
@@ -1270,6 +1270,7 @@ void trap_R_AddRefEntityToScene2( const refEntity_t *re );           // Level: 3
 										// 200 the AI Padawan whose page shows (ui_ai_padawanPageId),
 										// 300-307 the public AI Padawan in a row of the Public part's list
 										// (ui_ai_padawanPub<row>Model)
+#define UI_AIP_BADGES			320		// a row of the AI Padawans Overview: its globe, bonsai and greyed icons (special: the row)
 int			trap_CC_G2_InitModel( void **ghoul2Ptr, const char *fileName, int modelIndex, qhandle_t customSkin,
 				qhandle_t customShader, int modelFlags, int lodBias );
 void		trap_CC_G2_CleanModels( void **ghoul2Ptr );
@@ -1280,6 +1281,7 @@ void		UI_CC_Script( const char **args );
 // ui_charselect.c, and what it and the creator share
 void		UI_CC_DrawHeadGrid( rectDef_t *rect, int themeRows );
 void		UI_AIPadawans_DrawPortrait( int which, float x, float y, float w, float h );
+void		UI_AIPadawans_DrawBadges( int which, float x, float y, float w, float h );
 void		UI_CC_DrawSelected( rectDef_t *rect );
 void		UI_CC_DrawRing( rectDef_t *rect );
 void		UI_CC_FreeSelected( void );

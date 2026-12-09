@@ -16,7 +16,7 @@
 #define MAX_MENUDEFFILE				4096
 #define MAX_MENUFILE				32768
 #define MAX_MENUS					160		// was 64, then 96: JK2's lists and the menu model's screens take about 80, a mod's own menus the rest
-#define MAX_MENUITEMS				256
+#define MAX_MENUITEMS				512		// was 256: the AI Padawans Overview has 16 rows of 16 items (its icons and badges)
 #define MAX_COLOR_RANGES			10
 #define MAX_OPEN_MENUS				16
 #define	MAX_TEXTSCROLL_LINES		256
