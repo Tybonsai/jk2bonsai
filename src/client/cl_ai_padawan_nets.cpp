@@ -146,7 +146,7 @@ static void Net_Report( net_t &n ) {
 	if ( steps >= 0 ) {
 		n.minutes = (int)( steps * 0.05 / 60.0 + 0.5 );
 	}
-	if ( text.find( "\"kind\": \"practice\"" ) != std::string::npos ) {
+	if ( text.find( "\"kind\": \"practice\"" ) != std::string::npos || text.find( "\"kind\": \"combat\"" ) != std::string::npos ) {
 		n.practised = MAX( 0, (int)Net_Number( text, 0, text.size(), "kept_skill" ) );
 		return;
 	}
@@ -308,7 +308,7 @@ static void Net_Show( void ) {
 
 		Cvar_Set( va( "ui_ai_padawanNet%iNote", r ), !n ? "" : !Q_stricmp( n->name.c_str(), inUse ) ? "IN USE"
 			: !padawan.empty() ? va( "plays %s", padawan.c_str() ) : !Q_stricmpn( n->name.c_str(), "pub_", 4 ) ? "public, downloaded"
-			: n->practised >= 0 ? "practised" : Net_Poor( *n ) ? "no better than guessing" : "" );
+			: n->practised >= 0 ? "combat trained" : Net_Poor( *n ) ? "no better than guessing" : "" );
 		Cvar_Set( va( "ui_ai_padawanNet%iThere", r ), n ? "1" : "0" );
 	}
 	Cvar_Set( "ui_ai_padawanNetPick", va( "%i", nl.picked >= nl.top && nl.picked < nl.top + NET_ROWS ? nl.picked - nl.top : -1 ) );
@@ -381,7 +381,7 @@ static void CL_AIPadawanNets_f( void ) {
 		nl.said = "DELETE moves a network to the Recycle Bin; the one in use stays.";
 		for ( const net_t &each : nl.nets ) {
 			if ( each.practised >= 0 ) {
-				Com_Printf( "%s  %s  practised, kept at skill %i of the stock bots, %s of play, %s%s\n", each.name.c_str(),
+				Com_Printf( "%s  %s  combat trained, kept at skill %i of the stock bots, %s of play, %s%s\n", each.name.c_str(),
 					Net_When( each ).c_str(), each.practised, each.minutes >= 0 ? va( "%i min", each.minutes ) : "-",
 					Net_Bytes( each.bytes ).c_str(), !Q_stricmp( each.name.c_str(), Net_InUse() ) ? "  IN USE" : "" );
 				continue;

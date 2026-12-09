@@ -29,7 +29,7 @@ stock bots instead: they are not to be learned from for real (a bot's play is no
 game between them is a recording anyone can make in seconds, so it proves the tools before there
 are recordings of people. A bot a network played is never learned from.
 
-Run by the game (jk2bonsaitrainer.exe, the AI Padawans' tab's TRAIN): --out-dir names the file by the time
+Run by the game (jk2bonsaitrainer.exe, the AI Padawans' tab's REFLECTION): --out-dir names the file by the time
 (padawan_<date>_<time>.jkpn); --status writes what it is doing, every 10 s, as "key value" lines
 (state: starting, training, paused, writing, done, nothing, stopped, failed; elapsed, the seconds
 trained; minutes, the most; batches; right, how often its likeliest choice was the player's on play
@@ -139,11 +139,14 @@ class A1(nn.Module):
         return self.head1(torch.relu(self.head0(z))), hidden
 
     @classmethod
-    def from_network(cls, path, spec):
-        """A network file as a model for this spec. A file made for an older version of what a bot sees (version 2,
-        before its place and hearing) gets the numbers that version lacked with weights of zero: it answers as it
-        did, whatever they are, until it learns to use them."""
-        net = network.Network(path)
+    def from_network(cls, path, spec, part="copy"):
+        """A network file (or a network.Network) as a model for this spec: its copy, or another part of a padawan's
+        file ("combat"). A file made for an older version of what a bot sees (version 2, before its place and
+        hearing) gets the numbers that version lacked with weights of zero: it answers as it did, whatever they
+        are, until it learns to use them."""
+        net = path if isinstance(path, network.Network) else network.Network(path)
+        net = net.part(part)
+        path = getattr(path, "name", None) or str(path)
         made_for = int(net.header["spec"])
         old = spec if made_for == spec.hash else spec.older(2)
         if old.hash != made_for:
@@ -673,6 +676,7 @@ def train(args, status):
               + (f", another player's style {sum(other_loss.values()):.3f}" if other_loss else ""))
 
     net = model.to_file(spec.hash)
+    net, parts = reflect(args, net, start, status)
     net.save(args.out)
     # the file, worked out again by network.py, gives the trainer's answers (on the processor, in full precision:
     # the graphics card's own arithmetic rounds more)
@@ -696,6 +700,7 @@ def train(args, status):
               "teachers": {Path(name).stem: round(share, 3) for name, (share, _p) in taught.items()},
               "padawan": args.padawan, "person": args.person,
               "person_weight": args.person_weight, "person_only": bool(args.person_only), "patience": args.patience}
+    report.update(parts)
     Path(args.out).with_suffix(".json").write_text(json.dumps(report, indent=1))
     if worst > 1e-3:
         sys.exit("the file does not give the trainer's answers")
@@ -703,6 +708,40 @@ def train(args, status):
     graded = grade.after_run(args, status, args.out)
     status.set(state="done", out=Path(args.out).name, grade="" if graded is None else str(graded["grade"]),
                message=f"{len(who)} players")
+
+
+def reflect(args, copy, start, status):
+    """REFLECTION's other part: the master's intent model (when they fight, intent.py), learned again from their
+    recordings beside the copy; and the combat specialist of the network it carried on from, kept (COMBAT TRAINING
+    held it close to that copy, which this one carries on from). The padawan's file of parts (network.bundle) and
+    what the report says of them."""
+    import intent
+    status.set(state="training", message="when it fights")
+    if args.obs:
+        paths, bots = args.obs, bool(args.from_bots)
+    else:
+        paths, bots = [Path(args.data) / "me"], False
+    said = {}
+    try:
+        model, said["intent"] = intent.learn(paths, bots, args.person or "me")
+    except (intent.TooLittle, FileNotFoundError, ValueError) as e:
+        model, said["intent"] = None, {"none": str(e)}
+        print(f"intent: none ({e})")
+    fighter = None
+    if start:
+        was = network.Network(start)
+        if was.has("combat"):
+            fighter = was.part("combat")
+            if "style" in copy.tensors:                 # (its style table as the copy's now: rows for new players)
+                fighter.tensors["style"], fighter.header["styles"] = copy.tensors["style"], copy.header.get("styles", "")
+            try:
+                network.bundle(copy, fighter)
+            except ValueError as e:
+                print(f"its combat specialist is not kept: {e}")
+                fighter = None
+    said["parts"] = ["copy"] + (["combat"] if fighter is not None else []) + (["intent"] if model is not None else [])
+    print(f"its parts: {', '.join(said['parts'])}")
+    return network.bundle(copy, fighter, model), said
 
 
 if __name__ == "__main__":

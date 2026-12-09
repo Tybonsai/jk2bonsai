@@ -252,11 +252,11 @@ static void Play_Sizes( void ) {
 	hostedFiles = Play_Files( "hosted", ".svrec", hosted );
 	Play_Files( "hosted", ".obs", hosted );				// (what an older version made from a recording)
 	netFiles = Play_Files( "networks", ".jkpn", nets );
-	text = va( "Kept for training: your play, %s in %i game%s (%s).", played ? Play_Duration( played ).c_str() : "none yet",
+	text = va( "Kept for reflection: your play, %s in %i game%s (%s).", played ? Play_Duration( played ).c_str() : "none yet",
 		ownFiles, ownFiles == 1 ? "" : "s", Play_Bytes( own ).c_str() );
 	if ( hostedFiles ) {
 		// (sv_gameRecord's, and what an older version's Record Games left: played back, not learned from)
-		text += va( " Recordings of hosted games, not used for training: %i (%s).", hostedFiles, Play_Bytes( hosted ).c_str() );
+		text += va( " Recordings of hosted games, not reflected on: %i (%s).", hostedFiles, Play_Bytes( hosted ).c_str() );
 	}
 	Q_strncpyz( name, Cvar_VariableString( "sv_ai_padawanNet" ), sizeof( name ) );
 	COM_StripExtension( name, name, sizeof( name ) );

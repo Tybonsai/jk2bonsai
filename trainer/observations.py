@@ -32,6 +32,9 @@ TALLIES = ("score", "killed", "hits", "dealt")
 # to the player since its last step, the player's hits on them since then (an estimate where its own client recorded
 # it), the damage the player did to them (-1 unknown: a client's own recording). A file from before has them all -1.
 HITS = ("who", "hitby", "hitsto", "dealtto")
+# an intent model's score for the player at each step and whether its working setting had it in combat (since
+# 2026-12-09, the server's sv_ai_padawanIntent; trainer/intent.py): -1 when none scored it, as in a file from before
+INTENT = ("intent", "combat")
 # what version 3 of what a bot sees added to version 2 (its place on the map, which map, hearing): each at the end
 # of its part, so a version 2 observation is the first numbers of each part of a version 3 one
 ADDED_IN_3 = {"table": ["map"], "selffloat": ["placed", "posx", "posy", "posz", "mapyawsin", "mapyawcos"],
@@ -138,7 +141,7 @@ def conform(rows, spec_from, spec_to):
         if field not in rows.dtype.names:
             if field == "tally":
                 out["tally"][:, TALLIES.index("dealt")] = -1
-            elif field in HITS:
+            elif field in HITS or field in INTENT:
                 out[field] = -1
             continue
         if field in ("selffloat", "selfcat", "entfloat", "entcat"):

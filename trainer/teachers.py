@@ -6,12 +6,12 @@ A teacher is a network (a name in the folder's networks/, or a file): another pa
 that was downloaded. Its share is how much of what the padawan learns comes from it, in percent; what the shares
 leave is its person's own play ("pad_ab12:40" is 40 % that padawan's network, 60 % its person).
 
-TRAIN (--kind copy): each teacher plays games on servers without a window (as practice's: its network plays two AI
+REFLECTION (--kind copy): each teacher plays games on servers without a window (as practice's: its network plays two AI
 Padawans against two stock bots, on the free-for-all maps), and what its AI Padawans saw and chose there is copied
 like a recording, picked as often as its share says. A teacher's games are kept (<ai_padawan>/teachers/<network>/)
 and played once: --teach-minutes of them, more only when more is asked for.
 
-PRACTICE (--kind practice): the pull that keeps a padawan in its style is toward the copy its practice began from
+COMBAT TRAINING (--kind practice): the pull that keeps a padawan's combat specialist in its style is toward the copy
 and toward each teacher, by their shares (practice.py).
 
 How alike two networks play is alike.py's number.

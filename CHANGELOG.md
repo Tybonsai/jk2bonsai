@@ -4,6 +4,20 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.5
+
+- **TRAIN is now REFLECTION, and PRACTICE is now COMBAT TRAINING.** An AI Padawan is now made of
+  parts: its copy of how its person plays, an intent model of when they fight, and specialists.
+  REFLECTION learns both the copy and the intent model from what was recorded of its person.
+- **Combat training improves only its fighting.** It trains a combat specialist that takes over
+  while the intent model says a fight is on. How it moves outside fights, and when it starts one,
+  stay as its person taught it. Networks practised before keep playing as they did.
+- **NAVIGATION TRAINING** shows on each padawan's page, greyed: it comes later. The page also says
+  which parts its network holds.
+- **The settings follow the new names:** Reflection Time, Combat Training Time, Reflect After Each
+  Game.
+- **Public padawans share their parts.** An older version of the game plays the copy alone.
+
 ## 0.8.4
 
 - **jk2bonsai ffa plays to the fraglimit.** A game there no longer stops after 15 minutes, and

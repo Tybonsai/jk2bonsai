@@ -1,4 +1,16 @@
-"""Practice: an AI Padawan's network learns from rewards, in games it plays on servers without a window.
+"""COMBAT TRAINING: an AI Padawan's combat specialist learns from rewards, in games it plays on servers without a window.
+
+A padawan's file holds its copy of its master (train.py, REFLECTION), its intent model (intent.py: when its
+master would be fighting) and its combat specialist (network.py, "parts"). In a game the specialist chooses
+while the intent model's working setting says combat, the copy otherwise. Combat training changes the
+specialist alone: its AI Padawans play with all three parts, as in a game, and only the steps the specialist
+chose (the record's combat) teach its choices; the expectations (the critic) and its memory run over every
+step. The copy and the intent model are written back as they were (the intent model learns only from its
+master's play, never here). A file without a specialist begins one as its copy; one without an intent model
+has one learned from its person's play first. What follows says "the network" for the specialist; the copy it
+is pulled toward is the file's own (or, for a network whole-network practice made before, the copy that
+practice began from); the players' play it copies alongside is their fights only (the windows of their play
+the intent model has in combat).
 
     <venv> trainer/train.py --kind practice --data <ai_padawan folder> --engine <jk2bonsai.exe> --basepath <game folder>
                             [--from <network>] [--minutes 60] [--out-dir <folder>] [--status/--stop-file/--pause-file]
@@ -67,6 +79,8 @@ from torch import nn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import corpus  # noqa: E402
+import intent  # noqa: E402
+import network  # noqa: E402
 import observations  # noqa: E402
 import train  # noqa: E402
 
@@ -285,18 +299,19 @@ def rewards(rows, spec, shaping):
 # the run
 
 def carry_on(start, nets, args):
-    """Where a run from this network starts. A network practice made carries on where its practice ended: the
-    stock bots at the skill it was kept at, no help toward opponents (it learned that), held to the same copy
-    its practice began from (its players' style, not drifting further each run), its practice so far counted
-    on. A copy starts afresh: skill 2, the help, held to itself. --skill and --shaping given win."""
+    """Where a run from this network starts. A network combat training made carries on where it ended: the
+    stock bots at the skill it was kept at, no help toward opponents (it learned that), its training so far
+    counted on; its copy, which it is held to, is its file's own (combat training never changes it). A network
+    whole-network practice made (before COMBAT TRAINING: kind "practice") is held to the copy that practice began
+    from. A copy starts afresh: skill 2, the help. --skill and --shaping given win."""
     prev = None
     try:
         report = json.loads(start.with_suffix(".json").read_text(encoding="utf-8"))
-        prev = report if report.get("kind") == "practice" else None
+        prev = report if report.get("kind") in ("practice", "combat") else None
     except (OSError, ValueError):
         pass
     teacher = start
-    if prev:
+    if prev and prev.get("kind") == "practice":
         root = prev.get("teacher") or prev.get("from") or ""
         if root and (nets / root).exists():
             teacher = nets / root
@@ -438,7 +453,7 @@ def other_networks(nets, leave_out, most=8, padawan="", pads=True, older=True, o
             report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             report = {}
-        if report.get("kind") != "practice" and no_better_than_guessing(report):
+        if report.get("kind") not in ("practice", "combat") and no_better_than_guessing(report):
             out[path.stem] = "no better than guessing"
         elif len(keep) >= most:
             out[path.stem] = f"past the newest {most}"
@@ -508,9 +523,26 @@ def practice(args, status):
     if start is None or not start.exists():
         have = sorted(nets.glob("*.jkpn"), key=lambda p: p.stat().st_mtime)
         if not have:
-            raise train.NothingToLearn("there is no network to practise yet: TRAIN makes one from your play first")
+            raise train.NothingToLearn("there is no network to train yet: REFLECTION makes one from your play first")
         start = have[-1]
     was = carry_on(start, nets, args)
+    # COMBAT TRAINING learns its combat specialist alone: its copy and its intent model are kept as they are, and
+    # its AI Padawans play with all three (the specialist while the intent model says combat), as in a game
+    whole = network.Network(start)
+    copy_net = whole.part("copy")
+    intent_net, intent_said = (whole.part("intent"), "its own") if whole.has("intent") else (None, "")
+    if intent_net is None:
+        try:
+            intent_net, _said = intent.learn([data / "me"], False, getattr(args, "person", None) or "me", say=log)
+            intent_said = "learned first, from its person's play"
+            log("  it had no intent model: one was learned from its person's play first (REFLECTION learns it too)")
+        except intent.TooLittle as e:
+            raise train.NothingToLearn(f"combat training needs to know when it fights, and {e}")
+    fighter_start = whole.part("combat") if whole.has("combat") else copy_net
+
+    def bundled(fighter):
+        return network.bundle(copy_net, fighter, intent_net)
+
     work = data / "training" / "practice"
     shutil.rmtree(work, ignore_errors=True)
     (work / "networks").mkdir(parents=True)
@@ -529,7 +561,8 @@ def practice(args, status):
         except (OSError, AttributeError):
             return False
 
-    log(f"practice: from {start.name}, {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
+    log(f"combat training: from {start.name} ({'its combat specialist' if whole.has('combat') else 'a combat specialist begun as its copy'}; "
+        f"intent model {intent_said}), {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
         f"learning on {device}")
     if maps_why:
         log(f"  the maps: {maps_why.lstrip('; ')}")
@@ -539,11 +572,11 @@ def practice(args, status):
     if was["prev"]:
         log(f"  carrying on: {was['runs']} practice{'' if was['runs'] == 1 else 's'} before, {was['rounds']} rounds; "
             f"the stock bots at skill {was['skill']}; held to {was['teacher'].name}")
-    status.set(state="training", kind="practice", device=device, message=f"practising {start.stem}")
+    status.set(state="training", kind="practice", device=device, message=f"combat training {start.stem}")
 
-    # round 0 plays the network as it is (a copy made for version 2 plays as it was made); its files give the
-    # version of what a bot sees this engine makes, and the model is made for that
-    shutil.copy2(start, work / "networks" / "current.jkpn")
+    # round 0 plays the network as it is; its files give the version of what a bot sees this engine makes, and the
+    # model is made for that
+    bundled(fighter_start).save(work / "networks" / "current.jkpn")
     servers = Servers(args.engine, args.basepath, work, maps, count, args.game_minutes, rng)
     servers.force = ["+set", "g_forcePowerDisable", str(args.force_disable), "+set", "g_forcePowerFixed", fixed,
                      "+set", "g_weaponDisable", str(SABER_ONLY if args.saber_only else 0)]
@@ -551,8 +584,8 @@ def practice(args, status):
     human, taught = [], []
     skill, perf = was["skill"], None
     league, league_score = [], {}
-    if was["prev"] and args.older:                          # (its practised self: the first older version it plays)
-        shutil.copy2(start, work / "networks" / "league_0.jkpn")
+    if was["prev"] and args.older:                          # (its trained self: the first older version it plays)
+        bundled(fighter_start).save(work / "networks" / "league_0.jkpn")
         league.append("league_0")
     # the player's other networks: opponents too, met more often the more they beat it, as its older versions are
     # (a padawan's own earlier networks are its older selves too: older_<name>)
@@ -581,7 +614,7 @@ def practice(args, status):
             + (f"; left out: {', '.join(f'{n} ({why})' for n, why in left_out.items())}" if left_out else ""))
     best, report_rounds = None, []
     versus, first_score = {}, None                         # (for the padawan's page: how it does against each, at the start)
-    began, paused_for, rnd, steps_total = time.time(), 0.0, 0, 0
+    began, paused_for, rnd, steps_total, combat_steps = time.time(), 0.0, 0, 0, 0
 
     def elapsed():
         return time.time() - began - paused_for
@@ -641,7 +674,10 @@ def practice(args, status):
 
         if model is None:
             spec = seqs[0]["spec"]
-            model = train.A1.from_network(start, spec).to(device)
+            if int(copy_net.header["spec"]) != spec.hash:
+                raise train.NothingToLearn("its copy was made for an older version of what a bot sees: REFLECTION makes it "
+                                           "again first")
+            model = train.A1.from_network(fighter_start, spec).to(device)
             teacher = train.A1.from_network(was["teacher"], spec).to(device).eval()
             for p in teacher.parameters():
                 p.requires_grad_(False)
@@ -657,14 +693,20 @@ def practice(args, status):
             opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad] + list(critic.parameters()),
                                     lr=args.lr, weight_decay=0)
             try:
+                # the players' own fights: the windows of their play its intent model has in combat (half or more)
                 _spec, parts, _who, styles_c = train.from_data(str(data), spec)
-                human = [(p, model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles else -1)
-                         for p, row in parts if len(p) >= args.window]
+                for p, row in parts:
+                    if len(p) < args.window:
+                        continue
+                    fight = np.concatenate([[0], np.cumsum(intent.marks(intent_net, p, spec))])
+                    starts = np.nonzero(fight[args.window:] - fight[:-args.window] >= args.window / 2)[0]
+                    if len(starts):
+                        human.append((p, model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles
+                                      else -1, starts))
             except Exception as e:                       # (no corpus: practice without copying alongside)
                 log(f"  the players' own play is not copied alongside: {e}")
-            log(f"  the network: {sum(p.numel() for p in model.parameters()):,} weights, made for version "
-                f"{'2 (widened to 3)' if teacher is not None and int(train.network.Network(start).header['spec']) != spec.hash else spec.version}; "
-                f"{len(human)} stretches of the players' own play to copy alongside")
+            log(f"  the combat specialist: {sum(p.numel() for p in model.parameters()):,} weights, made for version "
+                f"{spec.version}; {len(human)} stretches of the players' own fights to copy alongside")
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
         shaping = was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
         stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
@@ -672,6 +714,7 @@ def practice(args, status):
         if stats is None:
             raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
         steps_total += stats["steps"]
+        combat_steps += stats["combat_steps"]
         rnd += 1
 
         # how it did: kills less deaths a minute, of the network's AI Padawans
@@ -688,9 +731,11 @@ def practice(args, status):
         row = {"round": rnd, "skill": skill, "score": round(score, 3), "avg": round(perf, 3), "minutes": round(minutes, 1),
                "kills": stats["kills"], "deaths": stats["deaths"], "dealt_per_min": round(stats["dealt"] / max(minutes, 1e-6), 1),
                "kl": round(stats["kl"], 4), "entropy": round(stats["entropy"], 3), "value_loss": round(stats["value_loss"], 4),
-               "games_s": round(took_games, 1), "learn_s": round(stats["seconds"], 1), "shaping": round(shaping, 3)}
+               "games_s": round(took_games, 1), "learn_s": round(stats["seconds"], 1), "shaping": round(shaping, 3),
+               "combat": round(stats["combat_steps"] / max(1, stats["steps"]), 3)}
         report_rounds.append(row)
-        log(f"  round {rnd}: skill {skill}, {minutes:.0f} min of play, kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} "
+        log(f"  round {rnd}: skill {skill}, {minutes:.0f} min of play ({row['combat']:.0%} in combat, learned from), "
+            f"kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} "
             f"(score {score:+.2f}/min, avg {perf:+.2f}), dealt {row['dealt_per_min']}/min, KL {stats['kl']:.3f}, "
             f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
         # the best so far: the highest skill, then the best average at it (after a few rounds there)
@@ -709,13 +754,13 @@ def practice(args, status):
         # its older versions
         if args.older and rnd % args.league_every == 0:
             name = f"league_{rnd}"
-            model.to_file(spec.hash).save(work / "networks" / f"{name}.jkpn")
+            bundled(model.to_file(spec.hash)).save(work / "networks" / f"{name}.jkpn")
             league.append(name)
             if len(league) > 5:
                 old = league.pop(0)
                 (work / "networks" / f"{old}.jkpn").unlink(missing_ok=True)
                 league_score.pop(old, None)
-        model.to_file(spec.hash).save(work / "networks" / "current.jkpn")
+        bundled(model.to_file(spec.hash)).save(work / "networks" / "current.jkpn")
         # for the padawan's page (the game's Pad_ShowPage): the maps of the round, the score at the start, the best so far
         # and how it does against each opponent: the stock bots, its older selves, the player's other networks by name
         if first_score is None:
@@ -739,11 +784,12 @@ def practice(args, status):
         model.load_state_dict(best["state"])
         log(f"kept the network of round {best['round']}: the best at skill {best['skill']} of the stock bots")
     out = Path(args.out)
-    net = model.to_file(spec.hash)
+    net = bundled(model.to_file(spec.hash))
     total_steps = was["steps"] + steps_total
     net.header["practised"] = f"{was['rounds'] + rnd}"
     net.save(out)
-    report = {"kind": "practice", "from": start.name, "teacher": was["teacher"].name, "rounds": report_rounds,
+    report = {"kind": "combat", "from": start.name, "teacher": was["teacher"].name, "rounds": report_rounds,
+              "parts": net.parts(), "intent": intent_said, "combat_share": round(combat_steps / max(1, steps_total), 3),
               "steps": steps_total, "start_skill": was["skill"], "shaping": was["shaping"], "skill": skill,
               "kept_round": best["round"] if best else rnd, "kept_skill": best["skill"] if best else skill,
               "kept_score": round(best["avg"], 3) if best else None, "device": device, "styles": model.styles,
@@ -788,6 +834,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
     mine = own_style(model, device)                      # (every AI Padawan of the network plays in its own style)
     theirs = [own_style(m, device) for _n, _w, m in taught]
     tot = {"kills": 0.0, "deaths": 0.0, "dealt": 0.0, "taken": 0.0, "suicides": 0.0}
+    fights = 0
     for s in seqs:
         rows = s["rows"]
         r, parts = rewards(rows, spec, shaping)
@@ -797,8 +844,11 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
         t = train.tensors(rows, spec, device)
         logits_old = torch.as_tensor(np.ascontiguousarray(rows["logits"]), dtype=torch.float32, device=device)
         dead = torch.as_tensor(rows["selffloat"][:, spec.self_floats.index("dead")] > 0, device=device)
+        # the steps its combat specialist chose (the intent model said combat): the only ones its choices learn from
+        fight = rows["combat"] == 1 if "combat" in rows.dtype.names else np.zeros(len(rows), bool)
+        fights += int(fight.sum())
         data.append({"t": t, "r": torch.as_tensor(r, device=device), "logits_old": logits_old, "dead": dead, "style": mine,
-                     "T": len(rows)})
+                     "fight": torch.as_tensor(fight, device=device), "T": len(rows)})
 
     def run_full(net, d, with_value):
         """The whole sequence, a window at a time: what it remembered at each window's start, its logits, values."""
@@ -867,7 +917,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
                 m = torch.ones(n, device=device)
                 if a + n >= d["T"]:
                     m[-1] = 0                            # (the last step: nothing came of it yet)
-                mask.append(padded(m * (~d["dead"][a:end]).float()))
+                mask.append(padded(m * (~d["dead"][a:end]).float() * d["fight"][a:end].float()))
                 h0.append(d["h"][c])
                 th0.append(d["teacher_h"][c])
                 for q in range(len(taught)):
@@ -918,18 +968,19 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             stats["value_loss"] += v_loss.item()
             stats["n"] += 1
     n = max(1, stats["n"])
-    return {"steps": sum(d["T"] for d in data), "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
+    return {"steps": sum(d["T"] for d in data), "combat_steps": fights, "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
             "value_loss": stats["value_loss"] / n, "seconds": time.time() - t0, "per_seq": per_seq, **tot}
 
 
 def copy_loss(model, human, spec, device, rng, args):
-    """Copying a batch of the players' own play (train.py's loss), with their styles."""
+    """Copying a batch of the players' own fights (train.py's loss), with their styles: windows of their play the
+    intent model has in combat (human: [(stretch, style row, where such windows start)])."""
     picks = rng.integers(0, len(human), size=min(16, len(human)))
     out = [[] for _ in range(7)]
     rows_who = []
     for k in picks:
-        p, who = human[int(k)]
-        a = int(rng.integers(0, len(p) - args.window + 1))
+        p, who, starts = human[int(k)]
+        a = int(starts[int(rng.integers(0, len(starts)))])
         t = train.tensors(p[a:a + args.window], spec, device)
         for j in range(7):
             out[j].append(t[j])

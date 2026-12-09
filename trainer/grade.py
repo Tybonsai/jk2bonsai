@@ -3,7 +3,7 @@
     <venv> trainer/train.py --kind grade --data <ai_padawan folder> --engine <jk2bonsai.exe> --basepath <game folder>
                             --from <network> [--padawan <id>] [--grade-games 4] [--grade-minutes 3]
 
-train.py runs it at the end of every TRAIN and PRACTICE that was given the game's program (after_run), and on its
+train.py runs it at the end of every REFLECTION and COMBAT TRAINING that was given the game's program (after_run), and on its
 own for a network there already is (--kind grade). The result goes into the network's report (networks/<name>.json,
 "grade"): the game shows it on the padawan's page and in the list.
 
@@ -158,7 +158,7 @@ def write(net, report):
 
 
 def after_run(args, status, net):
-    """At the end of a TRAIN or a PRACTICE: the test of the network it wrote, if the run was given the game's program
+    """At the end of a REFLECTION or a COMBAT TRAINING: the test of the network it wrote, if the run was given the game's program
     (--engine, --basepath) and not --no-grade. A test that fails or is stopped leaves the network ungraded, never the
     run failed. Returns the report or None."""
     if getattr(args, "no_grade", False) or not args.engine or not args.basepath or not args.data:

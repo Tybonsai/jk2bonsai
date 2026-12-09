@@ -504,7 +504,7 @@ static void AIPadawan_PracticeFrame( void ) {
 	trap_Cvar_VariableStringBuffer( "cl_ai_padawanPracticeMaps", mode, sizeof( mode ) );
 	none[0] = gone[0] = 0;
 	if ( !Q_stricmp( mode, "one" ) ) {
-		Com_sprintf( shown, sizeof( shown ), !map[0] ? "Choose the map." : AIPadawan_HasRoutes( map ) ? "It practises on %s."
+		Com_sprintf( shown, sizeof( shown ), !map[0] ? "Choose the map." : AIPadawan_HasRoutes( map ) ? "It trains on %s."
 			: "%s has no bot routes: the stock bots stand still there.", map );
 	} else if ( !Q_stricmp( mode, "ffa" ) ) {
 		for ( i = 0; i < aiPadawanMapCount; i++ ) {

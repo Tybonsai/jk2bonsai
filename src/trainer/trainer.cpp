@@ -674,20 +674,20 @@ static void Work( void ) {
 		std::string		line = ( padawan.empty() ? std::string( "-" ) : Utf8( padawan ) ) + " " + st["out"] + "\n";
 
 		WriteText( finished, ReadText( finished ) + line );
-		endTitle = kind == L"practice" ? L"AI Padawans: practice is over, a new network is ready" : L"AI Padawans: a new network is ready";
+		endTitle = kind == L"practice" ? L"AI Padawans: combat training is over, a new network is ready" : L"AI Padawans: a new network is ready";
 		endText = L"Your AI Padawans play with it from the next map (" + Wide( st["out"] ) + L").";
 	} else if ( code == 2 ) {
 		endTitle = L"AI Padawans: nothing to train from yet";
 		endText = Wide( st["message"] );
 	} else if ( code == 3 ) {
-		endTitle = kind == L"practice" ? L"AI Padawans: practice stopped" : L"AI Padawans: training stopped";
+		endTitle = kind == L"practice" ? L"AI Padawans: combat training stopped" : L"AI Padawans: training stopped";
 		endText = L"Your AI Padawans keep the network they had.";
 	} else {
 		if ( st["state"] != "failed" ) {
 			Status( "failed", LastLine( log ) );
 			st = ReadStatus();
 		}
-		endTitle = kind == L"practice" ? L"AI Padawans: practice failed" : L"AI Padawans: training failed";
+		endTitle = kind == L"practice" ? L"AI Padawans: combat training failed" : L"AI Padawans: training failed";
 		endText = Wide( st["message"] ) + L" (ai_padawan\\training\\train.log)";
 	}
 }
@@ -709,10 +709,10 @@ static std::wstring Tooltip( void ) {
 		double	most = atof( v["minutes"].c_str() );
 
 		if ( kind == L"practice" ) {
-			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans practising%s, %d of %g min%s%s", s == "paused" ? L" (paused)" : L"",
+			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans combat training%s, %d of %g min%s%s", s == "paused" ? L" (paused)" : L"",
 				el / 60, most, v["rounds"].empty() ? L"" : L", games: ", v["rounds"].empty() ? L"" : Wide( v["rounds"] ).c_str() );
 		} else {
-			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: training AI Padawans%s, %d of %g min%s%s%s", s == "paused" ? L" (paused)" : L"",
+			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans reflecting%s, %d of %g min%s%s%s", s == "paused" ? L" (paused)" : L"",
 				el / 60, most, v["right"].empty() ? L"" : L", ", v["right"].empty() ? L"" : std::to_wstring( (int)( atof( v["right"].c_str() ) * 100 + 0.5 ) ).c_str(),
 				v["right"].empty() ? L"" : L"% right" );
 		}
@@ -879,7 +879,7 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	}
 	if ( !train ) {
 		MessageBoxW( NULL, L"jk2bonsaitrainer.exe trains AI Padawans for jk2bonsai. Start it from the game: Setup, JK2BONSAI, "
-			L"the AI Padawans' tab, TRAIN.", L"jk2bonsai", MB_OK | MB_ICONINFORMATION );
+			L"the AI Padawans' tab, REFLECTION.", L"jk2bonsai", MB_OK | MB_ICONINFORMATION );
 		return 0;
 	}
 	once = CreateMutexW( NULL, TRUE, L"Local\\jk2bonsaitrainer" );

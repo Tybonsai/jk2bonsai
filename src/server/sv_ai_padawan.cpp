@@ -33,6 +33,10 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
   sv_ai_padawanNet <name>     the network that plays AI Padawans (networks/<name>.jkpn); empty: the bot code
   sv_ai_padawanTemp <t>       how freely it chooses: 1 as it learned, towards 0 always its first choice
   sv_ai_padawanObs 1          a recorded game's observations go to hosted/<name>.live.obs
+  sv_ai_padawanIntent <name>  an intent model (networks/<name>.jkpn, kind I1, trainer/intent.py) scores every
+                              player whose step is observed: its score and whether its working setting has
+                              the player in combat go in the observations file (intent, combat). Nothing
+                              plays by it yet.
   sv_ai_padawanObs 2          the same, only of the AI Padawans sv_ai_padawanNet's network plays
   sv_ai_padawanObsFile <f>    (with sv_ai_padawanObs) each level's go to this file of the AI Padawans'
                               folder instead, recorded or not; who is who is in <f without .obs>.clients
@@ -50,6 +54,7 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
 #include "server.h"
 
 #include <cmath>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -57,6 +62,7 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
 #include <ctime>
 
 #include "../qcommon/ai_padawan_obs.h"
+#include "../qcommon/ai_padawan_intent.h"
 
 #define NET_MAGIC		"JKPN"
 #define NET_VERSION		1
@@ -70,7 +76,13 @@ typedef struct {
 	std::vector<float>	w, b;		// w: out rows of in
 } padLinear_t;
 
-typedef struct {
+/*
+A padawan's file may hold more than its copy of its master (the tensors without a prefix, all an older
+engine reads): its combat specialist (the same network, tensors "combat.<name>", header "combat 1") and
+its intent model ("intent.<name>", header lines "intent.<key>"; ai_padawan_intent.h). With both, the
+intent model's working setting says, step by step, which of the two chooses (trainer/network.py check).
+*/
+typedef struct padNet_s {
 	qboolean			loaded;
 	char				name[MAX_QPATH];
 	int					H, E, heads, G, D;		// D: the numbers of a style (kind A2; 0 for A1)
@@ -84,14 +96,14 @@ typedef struct {
 	padLinear_t			self0, self1, ent0, ent1, query, trunk, head0, head1;
 	std::vector<float>	gruWih, gruWhh, gruBih, gruBhh;
 	int					serial;		// which load this is (a client's style and memory are made again for a new one)
+	std::shared_ptr<struct padNet_s>	combat;	// its combat specialist (NULL: none)
+	padIntent_t			intent;		// its intent model (intent.loaded: it has one)
 } padNet_t;
 
 static padNet_t		net;				// sv_ai_padawanNet's: it plays every AI Padawan that names none of its own
 static int			netSerial;			// counts the networks loaded
 // the networks AI Padawans name (their userinfo's ai_padawan_net), loaded when first wanted in a level
 static std::unordered_map<std::string, padNet_t>	nets;
-
-typedef std::unordered_map<std::string, std::pair<std::vector<int>, std::vector<float>>> padTensors_t;
 
 static void Linear_Run( const padLinear_t &l, const float *x, float *y, qboolean relu ) {
 	int				i, j;
@@ -268,14 +280,18 @@ static qboolean Net_Vector( padTensors_t &all, const char *name, int rows, int c
 	return qtrue;
 }
 
+static qboolean Net_Build( padNet_t &net, padTensors_t &all, const std::string &styles, std::string &why );
+
 // the file: "JKPN", a version, a header of text lines, the number of tensors, then each: its name, its shape, its numbers
 static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string &why ) {
 	padTensors_t	all;
 	const byte		*p = data, *end = data + len;
 	unsigned		version, headerLen, count, i, hash = 0;
-	int				H = 0, E = 0, heads = 0, G = 0, D = 0, t;
+	int				H = 0, E = 0, heads = 0, G = 0, D = 0, combat = 0;
+	qboolean		hasIntent = qfalse;
 	char			arch[32] = "";
 	std::string		header, styles;
+	padTensors_t	fought;
 
 	auto get32 = [&]( unsigned &v ) {
 		if ( end - p < 4 ) {
@@ -308,9 +324,11 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		sscanf( line.c_str(), "heads %i", &heads );
 		sscanf( line.c_str(), "G %i", &G );
 		sscanf( line.c_str(), "D %i", &D );
+		sscanf( line.c_str(), "combat %i", &combat );
 		if ( !line.compare( 0, 7, "styles " ) ) {
 			styles = line.substr( 7 );
 		}
+		hasIntent = (qboolean)( hasIntent || !line.compare( 0, 7, "intent." ) );
 		if ( nl == std::string::npos ) {
 			break;
 		}
@@ -339,7 +357,7 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		why = "its sizes are not sizes";
 		return qfalse;
 	}
-	if ( !get32( count ) || count > 256 ) {
+	if ( !get32( count ) || count > 512 ) {
 		why = "it is cut off";
 		return qfalse;
 	}
@@ -390,6 +408,49 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 	net.heads = heads;
 	net.G = G;
 	net.D = D;
+	net.combat.reset();
+	net.intent.loaded = qfalse;
+	for ( auto it = all.begin(); it != all.end(); ) {
+		if ( !it->first.compare( 0, 7, "combat." ) ) {
+			fought[it->first.substr( 7 )].swap( it->second );
+			it = all.erase( it );
+		} else {
+			++it;
+		}
+	}
+	if ( !Net_Build( net, all, styles, why ) ) {
+		return qfalse;
+	}
+	if ( combat ) {
+		auto c = std::make_shared<padNet_t>();
+
+		c->version = net.version;
+		c->selfFloats = net.selfFloats;
+		c->selfCats = net.selfCats;
+		c->entFloats = net.entFloats;
+		c->H = H;
+		c->E = E;
+		c->heads = heads;
+		c->G = G;
+		c->D = D;
+		if ( !Net_Build( *c, fought, styles, why ) ) {
+			why = "its combat specialist: " + why;
+			return qfalse;
+		}
+		net.combat = c;
+	}
+	if ( hasIntent && !PadIntent_Take( net.intent, header, "intent.", all, why ) ) {
+		why = "its intent model: " + why;
+		return qfalse;
+	}
+	return qtrue;
+}
+
+// a network of a file's tensors (Net_Parse; its sizes and version set): the tables and layers
+static qboolean Net_Build( padNet_t &net, padTensors_t &all, const std::string &styles, std::string &why ) {
+	const int	H = net.H, E = net.E, heads = net.heads, G = net.G, D = net.D;
+	int			t;
+
 	net.styles.clear();
 	for ( size_t at = 0; at < styles.size(); ) {
 		size_t end = styles.find( ' ', at );
@@ -453,6 +514,8 @@ static cvar_t	*sv_ai_padawanNetLoaded;
 static cvar_t	*sv_ai_padawanTemp;
 static cvar_t	*sv_ai_padawanObs;
 static cvar_t	*sv_ai_padawanObsFile;
+static cvar_t	*sv_ai_padawanIntent;
+static padIntent_t	intent;			// sv_ai_padawanIntent's
 
 /*
 sv_ai_padawanNetLoaded tells the game code that the server plays AI Padawans (it leaves them alone):
@@ -491,9 +554,16 @@ static void Net_LoadFile( padNet_t &n, const char *wanted, const char *who ) {
 		n.loaded = qtrue;
 		n.serial = ++netSerial;
 		Q_strncpyz( n.name, name, sizeof( n.name ) );
-		Com_Printf( "AI Padawans: the network %s plays %s (%i KB%s%s)\n", name, who, len / 1024,
+		if ( n.combat ) {
+			n.combat->loaded = qtrue;
+			n.combat->serial = ++netSerial;
+			Q_strncpyz( n.combat->name, name, sizeof( n.combat->name ) );
+		}
+		Com_Printf( "AI Padawans: the network %s plays %s (%i KB%s%s%s%s)\n", name, who, len / 1024,
 			n.D ? va( ", the styles of %i players", (int)n.styles.size() ) : "",
-			n.version < PAD_OBS_VERSION ? va( ", made for version %i of what a bot sees", n.version ) : "" );
+			n.version < PAD_OBS_VERSION ? va( ", made for version %i of what a bot sees", n.version ) : "",
+			n.intent.loaded ? va( ", its intent model (combat at %.3f)", n.intent.on ) : "",
+			n.combat ? ( n.intent.loaded ? ", its combat specialist in combat" : ", a combat specialist it has no intent model for" ) : "" );
 	} else {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: the network %s is not used: %s\n", name, why.c_str() );
 	}
@@ -506,6 +576,34 @@ static void Net_Load( void ) {
 	nets.clear();
 	Net_LoadFile( net, sv_ai_padawanNet->string, "them" );
 	Net_Announce();
+}
+
+// sv_ai_padawanIntent's intent model (read again when the setting changes, and at a level's start)
+static void Intent_Load( void ) {
+	void		*data;
+	int			len;
+	std::string	why;
+	char		name[MAX_QPATH];
+
+	sv_ai_padawanIntent->modified = qfalse;
+	intent.loaded = qfalse;
+	Q_strncpyz( name, sv_ai_padawanIntent->string, sizeof( name ) );
+	COM_StripExtension( name, name, sizeof( name ) );
+	if ( !name[0] || strchr( name, '/' ) || strchr( name, '\\' ) || strstr( name, ".." ) ) {
+		return;
+	}
+	len = FS_AIPadawanReadFile( va( NET_FOLDER "/%s" NET_EXT, name ), &data );
+	if ( len <= 0 || !data ) {
+		Com_Printf( S_COLOR_YELLOW "AI Padawans: there is no intent model " NET_FOLDER "/%s" NET_EXT "\n", name );
+		return;
+	}
+	if ( PadIntent_Parse( intent, (const byte *)data, len, why ) ) {
+		Q_strncpyz( intent.name, name, sizeof( intent.name ) );
+		Com_Printf( "AI Padawans: the intent model %s scores the players (combat at %.3f, %i wide)\n", name, intent.on, intent.width );
+	} else {
+		Com_Printf( S_COLOR_YELLOW "AI Padawans: the intent model %s is not used: %s\n", name, why.c_str() );
+	}
+	FS_FreeFile( data );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -534,6 +632,10 @@ typedef struct {
 	qboolean	dumpThis;			// its step is written to the observations file
 	int			styleNet;			// the network its style is of (kind A2)
 	std::vector<float>	style;
+	std::vector<float>	hiddenCombat;	// what its network's combat specialist remembers (it runs every step, as the copy does)
+	int			styleNetCombat;
+	std::vector<float>	styleCombat;
+	padIntentMemory_t	intentMemory;	// its last steps, for the intent model's inputs and working setting
 } padClient_t;
 
 static struct {
@@ -954,24 +1056,24 @@ void SV_AIPadawan_RecordingEnds( const char *recording ) {
 An AI Padawan's style (kind A2): its network's own, the row "me" (the player whose AI Padawan the
 network is); zeros where the network has no such row (how people play in general).
 */
-static const float *Pad_Style( padClient_t &pc, const padNet_t &net ) {
+static const float *Pad_Style( int &styleNet, std::vector<float> &style, const padNet_t &net ) {
 	if ( !net.D ) {
 		return NULL;
 	}
-	if ( pc.styleNet == net.serial && (int)pc.style.size() == net.D ) {
-		return pc.style.data();
+	if ( styleNet == net.serial && (int)style.size() == net.D ) {
+		return style.data();
 	}
-	pc.styleNet = net.serial;
-	pc.style.assign( net.D, 0.0f );
+	styleNet = net.serial;
+	style.assign( net.D, 0.0f );
 	for ( size_t r = 0; r < net.styles.size(); r++ ) {
 		if ( net.styles[r] == "me" ) {
 			for ( int j = 0; j < net.D; j++ ) {
-				pc.style[j] = net.style[r * net.D + j];
+				style[j] = net.style[r * net.D + j];
 			}
 			break;
 		}
 	}
-	return pc.style.data();
+	return style.data();
 }
 
 /*
@@ -1041,6 +1143,12 @@ static void Pad_Steps( void ) {
 	if ( !replay && sv_ai_padawanNet->modified ) {
 		Net_Load();
 	}
+	if ( sv_ai_padawanIntent->modified ) {
+		Intent_Load();
+		for ( i = 0; i < MAX_CLIENTS; i++ ) {
+			pad.clients[i].intentMemory.have = qfalse;
+		}
+	}
 	Pad_Entities();
 	for ( i = 0; i < sv_maxclients->integer && i < MAX_CLIENTS; i++ ) {
 		padClient_t		&pc = pad.clients[i];
@@ -1089,6 +1197,15 @@ static void Pad_Steps( void ) {
 		pc.stepStart = now;
 		PadInput_Begin( pc.input );
 		Pad_Observe( i, pc.memory, pc.obs, PAD_OBS_VERSION );
+		// whether it is in combat: by its network's own intent model, else by sv_ai_padawanIntent's
+		const padIntent_t *im = n && n->intent.loaded ? &n->intent : intent.loaded ? &intent : NULL;
+		if ( im ) {
+			float		x[PAD_INTENT_INPUTS];
+			qboolean	hit = PadIntent_Inputs( pc.intentMemory, pc.obs, now, x );
+
+			pc.obs.intent = PadIntent_Score( *im, x );
+			pc.obs.combat = PadIntent_Combat( *im, pc.intentMemory, pc.obs.intent, hit ) ? 1 : 0;
+		}
 		if ( drive ) {
 			const padObs_t *seen = &pc.obs;
 
@@ -1099,11 +1216,25 @@ static void Pad_Steps( void ) {
 			}
 			if ( (int)pc.hidden.size() != n->G || pc.hiddenNet != n->serial ) {
 				pc.hidden.assign( n->G, 0.0f );
+				pc.hiddenCombat.assign( n->G, 0.0f );
 				pc.hiddenNet = n->serial;
 				pc.rng = 0x9E3779B9u ^ ( (unsigned)( i + 1 ) * 7919u ) ^ (unsigned)now;
 				pc.rng = pc.rng ? pc.rng : 1;
 			}
-			Net_Forward( *n, *seen, Pad_Style( pc, *n ), pc.hidden.data(), pc.logits );
+			Net_Forward( *n, *seen, Pad_Style( pc.styleNet, pc.style, *n ), pc.hidden.data(), pc.logits );
+			if ( n->combat && n->intent.loaded ) {
+				// its combat specialist remembers every step; it chooses while the intent model says combat
+				float fought[PAD_LOGITS];
+
+				if ( (int)pc.hiddenCombat.size() != n->G ) {
+					pc.hiddenCombat.assign( n->G, 0.0f );
+				}
+				Net_Forward( *n->combat, *seen, Pad_Style( pc.styleNetCombat, pc.styleCombat, *n->combat ),
+					pc.hiddenCombat.data(), fought );
+				if ( pc.obs.combat == 1 ) {
+					memcpy( pc.logits, fought, sizeof( fought ) );
+				}
+			}
 			Pad_Choose( pc, pc.logits, pc.act );
 			pc.haveLogits = qtrue;
 			pc.haveAct = qtrue;
@@ -1127,6 +1258,7 @@ void SV_AIPadawan_BeforeCall( int callnum, int time ) {
 			pc.haveAngles = qfalse;
 			memset( &pc.memory, 0, sizeof( pc.memory ) );
 			memset( &pc.memoryOld, 0, sizeof( pc.memoryOld ) );
+			memset( &pc.intentMemory, 0, sizeof( pc.intentMemory ) );
 			pad.replayHas[i] = qfalse;
 			pad.dealt[i] = 0;
 			pad.haveLife[i] = qfalse;
@@ -1136,6 +1268,7 @@ void SV_AIPadawan_BeforeCall( int callnum, int time ) {
 		if ( !SV_Replay_Following() ) {
 			Net_Load();
 		}
+		Intent_Load();
 	}
 }
 
@@ -1350,7 +1483,8 @@ static void SV_AIPadawanNet_f( void ) {
 	Com_Printf( "It sees %i numbers of itself and %i of each of %i things, and has %i choices (version %i, %u).\n",
 		SF_COUNT + SC_COUNT, EF_COUNT + EC_COUNT, PAD_SLOTS, PAD_LOGITS, PAD_OBS_VERSION, PadSpec_Hash() );
 	for ( const auto &n : nets ) {
-		Com_Printf( "  %s: %s\n", n.first.c_str(), n.second.loaded ? "plays the AI Padawans that name it" : "not usable" );
+		Com_Printf( "  %s: %s%s\n", n.first.c_str(), n.second.loaded ? "plays the AI Padawans that name it" : "not usable",
+			n.second.loaded && n.second.combat && n.second.intent.loaded ? " (its combat specialist in combat)" : "" );
 	}
 }
 
@@ -1361,5 +1495,6 @@ void SV_AIPadawan_Init( void ) {
 	sv_ai_padawanTemp = Cvar_Get( "sv_ai_padawanTemp", "1", CVAR_ARCHIVE );
 	sv_ai_padawanObs = Cvar_Get( "sv_ai_padawanObs", "0", CVAR_TEMP | CVAR_SERVERINFO );	// (3: games ask their player)
 	sv_ai_padawanObsFile = Cvar_Get( "sv_ai_padawanObsFile", "", CVAR_TEMP );
+	sv_ai_padawanIntent = Cvar_Get( "sv_ai_padawanIntent", "", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_net", SV_AIPadawanNet_f );
 }

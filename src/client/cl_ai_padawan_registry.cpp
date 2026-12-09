@@ -871,7 +871,7 @@ static void Reg_Publish( int n, bool quiet ) {
 	}
 	if ( !Reg_NetThere( net ) ) {
 		if ( !quiet ) {
-			Reg_Say( clean + " has no network of its own yet: TRAIN it first." );
+			Reg_Say( clean + " has no network of its own yet: REFLECTION on its page makes one." );
 		}
 		return;
 	}
@@ -1015,7 +1015,7 @@ static void Reg_ShowShare( void ) {
 	} else if ( !Reg_IsPid( pid ) ) {
 		lines[0] = "Not public: only this computer has it.";
 		lines[1] = "Public, others can download it, duel it and learn from it, and it duels on the duel server for its Bonsai Grade.";
-		lines[2] = there ? "Once public it stays in the registry: it can be retired, never taken down." : "It has no network of its own yet: TRAIN it first.";
+		lines[2] = there ? "Once public it stays in the registry: it can be retired, never taken down." : "It has no network of its own yet: REFLECTION on its page makes one.";
 		can = there ? "publish" : "";
 	} else {
 		int	v = Reg_Int( o, "v" ), nv = Reg_Int( o, "nv" );
@@ -1026,7 +1026,7 @@ static void Reg_ShowShare( void ) {
 			: nv ? va( "Public: version %i is its newest in the registry.", nv ) : "Public.";
 		lines[1] = o.empty() || mode == "foreign" ? "" : Reg_Bonsai( o, retired, false ) + ".";
 		if ( retired ) {
-			lines[2] = "Its copy here trains and practises no more.";
+			lines[2] = "Its copy here reflects and trains no more.";
 		} else if ( !there ) {
 			lines[2] = "It has no network of its own here.";
 		} else if ( Reg_Get( o, "lnet" ) != net ) {
@@ -1120,10 +1120,10 @@ static void Reg_Show( void ) {
 			info += ". " + fit + " " + Reg_Bonsai( *picked, retired, true ) + ".";
 		} else {
 			if ( mc > 0 ) {
-				info += va( ", trained %i min", mc );
+				info += va( ", reflected %i min", mc );
 			}
 			if ( mp > 0 ) {
-				info += va( ", practised %i min", mp );
+				info += va( ", combat trained %i min", mp );
 			}
 			if ( !teachers.empty() ) {
 				info += "; taught by " + teachers;
@@ -1137,7 +1137,7 @@ static void Reg_Show( void ) {
 			info += va( " The registry has version %i.", Reg_Int( *picked, "nv" ) );
 		}
 		if ( bad ) {
-			warn = fit.substr( fit.find( ':' ) + 2 ) + " Here it cannot join a game, be practised against or teach; its copy is only kept.";
+			warn = fit.substr( fit.find( ':' ) + 2 ) + " Here it cannot join a game, be fought in combat training or teach; its copy is only kept.";
 			warn[0] = (char)toupper( (unsigned char)warn[0] );		// (the words after "Incompatible: ")
 			if ( copy != rg.got.end() ) {
 				warn += Reg_Fit( copy->second ) == FIT_YES ? " The copy here, which this game plays, goes to the Recycle Bin."
@@ -1393,7 +1393,7 @@ static void Reg_Took( regJob_t &j ) {
 			Reg_PadSet( n, "pst", "r" );
 			rg.own[j.id]["st"] = "retired";
 			Reg_Save();
-			Reg_Say( Reg_Clean( Reg_PadValue( n, "n" ) ) + " is retired: it takes no more versions and trains no more here. It still duels on the duel server." );
+			Reg_Say( Reg_Clean( Reg_PadValue( n, "n" ) ) + " is retired: it takes no more versions and reflects and trains no more here. It still duels on the duel server." );
 		}
 		break;
 	}
@@ -1425,7 +1425,7 @@ static void Reg_Took( regJob_t &j ) {
 		}
 		Reg_Save();
 		Reg_Say( Reg_Fit( j.info ) == FIT_YES
-			? name + va( " is downloaded (version %i): SPAWN lets it join your game; your AI Padawans can practise against it and learn from it.",
+			? name + va( " is downloaded (version %i): SPAWN lets it join your game; your AI Padawans can fight it in their combat training and learn from it.",
 				Reg_Int( j.info, "v" ) )
 			: name + va( " is downloaded (version %i), but this game cannot play it: its copy is only kept.", Reg_Int( j.info, "v" ) ) );
 		break;

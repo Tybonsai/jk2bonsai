@@ -393,6 +393,8 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 		o.who[i] = -1;
 		o.dealtTo[i] = -1;
 	}
+	o.intent = -1;
+	o.combat = -1;
 	VectorCopy( ps->origin, sight.eye );
 	sight.eye[2] += ps->viewheight;
 	sight.pvs = CM_ClusterPVS( CM_LeafCluster( CM_PointLeafnum( sight.eye ) ) );
@@ -781,7 +783,8 @@ padFile_t *PadFile_Open( fileHandle_t f, const char *name, const char *extraHead
 	header = PadSpec_Text();
 	header += va( "spec %u\n", PadSpec_Hash() );
 	header += va( "record time:i client:i flags:i msec:i selffloat:f%i selfcat:i%i entfloat:f%i entcat:i%i there:i%i "
-		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i tally:i%i who:i%i hitby:i%i hitsto:i%i dealtto:i%i\n",
+		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i tally:i%i who:i%i hitby:i%i hitsto:i%i dealtto:i%i "
+		"intent:f combat:i\n",
 		SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT, PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS,
 		PAD_TALLIES, PAD_SLOTS, PAD_SLOTS, PAD_SLOTS, PAD_SLOTS );
 	header += "tally score killed hits dealt\n";
@@ -832,6 +835,8 @@ void PadFile_Step( padFile_t *pf, int time, int client, int flags, int msec, con
 	Record_Put( r, o.hitBy, sizeof( o.hitBy ) );
 	Record_Put( r, o.hitsTo, sizeof( o.hitsTo ) );
 	Record_Put( r, o.dealtTo, sizeof( o.dealtTo ) );
+	Record_Put( r, &o.intent, sizeof( o.intent ) );
+	Record_Put( r, &o.combat, sizeof( o.combat ) );
 	pf->steps++;
 	if ( ++pf->sinceFlush >= FILE_FLUSH_EVERY ) {
 		pf->sinceFlush = 0;

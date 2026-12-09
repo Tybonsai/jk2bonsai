@@ -19,7 +19,7 @@ screen setup_menu {
 		tab game { label "GAME" shows game help "What the game shows while you play." }
 		tab controls { label "CONTROLS" shows controls help "Keys and the mouse." }
 		tab jk2bonsai { label "JK2BONSAI" shows jk2bonsai help "This engine's own settings, and downloads." }
-		tab aipadawans { label "AI PADAWANS" opens ai_padawan_tab help "Your AI Padawans: their networks, training and practice." }
+		tab aipadawans { label "AI PADAWANS" opens ai_padawan_tab help "Your AI Padawans: their networks and their training." }
 		tab mods { label "MODS" shows mods context main help "Mods to run, and the files servers sent you." }
 	}
 

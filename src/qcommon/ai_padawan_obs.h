@@ -113,6 +113,10 @@ typedef struct {
 	int		hitBy[PAD_SLOTS];
 	int		hitsTo[PAD_SLOTS];
 	int		dealtTo[PAD_SLOTS];
+	// also not seen by a network: an intent model's score for the player at this step and whether its working
+	// setting had it in combat (ai_padawan_intent.h; -1 when no intent model scored it)
+	float	intent;
+	int		combat;
 } padObs_t;
 
 typedef struct {

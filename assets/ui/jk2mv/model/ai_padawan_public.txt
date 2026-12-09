@@ -107,7 +107,7 @@ screen ai_padawan_public {
 	button downText { label "DOWN" cvarTest "ui_ai_padawanPubScroll" showCvar { "down" ; "both" } do { exec "ai_padawan_registry down" } }
 	// the picked one, in words
 	text info { cvar "ui_ai_padawanPubInfo" }
-	button getText { label "GET" help "Downloads it: it can join your games, and your AI Padawans can practise against it and learn from it." cvarTest "ui_ai_padawanPubCan" showCvar { "get" } do { exec "ai_padawan_registry get" } }
+	button getText { label "GET" help "Downloads it: it can join your games, and your AI Padawans can fight it in their combat training and learn from it." cvarTest "ui_ai_padawanPubCan" showCvar { "get" } do { exec "ai_padawan_registry get" } }
 	button updateText { label "UPDATE" help "Downloads its newer version; the one here goes to the Recycle Bin." cvarTest "ui_ai_padawanPubCan" showCvar { "update" } do { exec "ai_padawan_registry get" } }
 	// (one this game cannot play: the player is asked first, ai_padawan_getwarn)
 	button getWarnText { label "GET" help "It is incompatible with this game: you are asked before it is downloaded." cvarTest "ui_ai_padawanPubCan" showCvar { "getwarn" } do { open ai_padawan_getwarn } }
@@ -149,7 +149,7 @@ screen ai_padawan_prune {
 	onEsc { close ai_padawan_prune }
 	text screenTitle { role title label "Remove Old Copies" }
 	text ask { cvar "ui_ai_padawanPubOldAsk" }
-	text ask2 { label "They were made for an older version of the game than this one plays: here they cannot join a game, be practised against or teach. Their copies go to the Recycle Bin; they stay in the registry." }
+	text ask2 { label "They were made for an older version of the game than this one plays: here they cannot join a game, be fought in combat training or teach. Their copies go to the Recycle Bin; they stay in the registry." }
 	text ask3 { label "Remove them?" }
 	button yesText { label "YES" do { exec "ai_padawan_registry prune" ; close ai_padawan_prune } }
 	button noText { label "NO" do { close ai_padawan_prune } }
@@ -198,7 +198,7 @@ screen ai_padawan_shareretire {
 	onEsc { close ai_padawan_shareretire }
 	text screenTitle { role title label "Retire AI Padawan" }
 	text ask { cvar "ui_ai_padawanShareName" }
-	text ask2 { label "It takes no more versions and its copy here trains and practises no more. It still duels on the duel server." }
+	text ask2 { label "It takes no more versions and its copy here reflects and trains no more. It still duels on the duel server." }
 	text ask3 { label "This cannot be undone. Retire it?" }
 	button yesText { label "YES" do { exec "ai_padawan_registry retire" ; close ai_padawan_shareretire } }
 	button noText { label "NO" do { close ai_padawan_shareretire } }

@@ -263,9 +263,9 @@ row aipadawans {
 row aipadawans {	// a run of the trainer when a recorded game ends (src/client/cl_ai_padawan_train.cpp)
 	name			trainaftergame
 	type			ITEM_TYPE_YESNO
-	text			"Train After Each Game:"
-	descText		"When a game you played ends, train your AI Padawans on it in the background."
-	descTextLong	"When a game you played was recorded (Record My Play) and you leave it or close the game, your AI Padawans train on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (TRAIN in the AI Padawans tab's Training part). The new network plays them from the next map."
+	text			"Reflect After Each Game:"
+	descText		"When a game you played ends, your AI Padawans reflect on it in the background."
+	descTextLong	"When a game you played was recorded (Record My Play) and you leave it or close the game, your AI Padawans reflect on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (REFLECTION in the AI Padawans tab's Training part). The new network plays them from the next map."
 	cvar			"cl_ai_padawanTrainAfterGame"
 }
 
@@ -278,14 +278,14 @@ row aipadawans {	// training waits while a game is played (src/client/cl_ai_pada
 	cvar			"cl_ai_padawanTrainPause"
 }
 
-// A Custom Padawan's practice options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_practice: PRACTICE on its
+// A Custom Padawan's combat training options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_practice: COMBAT TRAINING on its
 // page). The engine passes them to the trainer (src/client/cl_ai_padawan_train.cpp, Pad_PracticeArgs; trainer/practice.py).
-row aipractice {	// how long PRACTICE plays (the Training part's PRACTICE too)
+row aipractice {	// how long COMBAT TRAINING plays (the Training part's too)
 	name			practiceminutes
 	type			ITEM_TYPE_MULTI
-	text			"Practice Time:"
+	text			"Combat Training Time:"
 	descText		"How long it plays games of its own, at most. It keeps the best it reached."
-	descTextLong	"PRACTICE has an AI Padawan play games of its own on servers nobody sees and learn from how they went. This is how long it plays, at most; STOP ends it sooner, keeping the network it had. At the end it keeps the network of the round that did best against the strongest stock bots it reached."
+	descTextLong	"COMBAT TRAINING has an AI Padawan play games of its own on servers nobody sees, and its fighting learn from how they went. This is how long it plays, at most; STOP ends it sooner, keeping the network it had. At the end it keeps the network of the round that did best against the strongest stock bots it reached."
 	cvar			"cl_ai_padawanPracticeMinutes"
 	cvarFloatList	{ "15 Minutes" 15 "30 Minutes" 30 "1 Hour" 60 "2 Hours" 120 "4 Hours" 240 "Custom" -1 }
 }
@@ -294,8 +294,8 @@ row aipractice {	// Custom: its own number of minutes
 	name			practicecustom
 	group			practicecustomdetail
 	type			ITEM_TYPE_NUMERICFIELD
-	text			"Practice Minutes:"
-	descText		"How many minutes it practises at most: 1 to 1440 (a day)."
+	text			"Combat Training Minutes:"
+	descText		"How many minutes its combat training lasts at most: 1 to 1440 (a day)."
 	cvar			"cl_ai_padawanPracticeCustom"
 	maxChars		4
 	maxPaintChars	6
@@ -303,12 +303,12 @@ row aipractice {	// Custom: its own number of minutes
 	showCvar		{ "-1" }
 }
 
-row aipractice {	// where it practises
+row aipractice {	// where it trains
 	name			practicemaps
 	type			ITEM_TYPE_MULTI
 	text			"Maps:"
-	descText		"Where it practises: its person's maps, one map, every free-for-all map or your own list."
-	descTextLong	"Where it practises. The Maps Its Person Plays: those of the play recorded of the player it copies. One Map: the one chosen below. All Free-For-All Maps: every map the game has for free for all. My Own List: the maps you write below. A map without bot routes is marked: the stock bots stand still there, so the first two leave such maps out."
+	descText		"Where it trains: its person's maps, one map, every free-for-all map or your own list."
+	descTextLong	"Where it trains. The Maps Its Person Plays: those of the play recorded of the player it copies. One Map: the one chosen below. All Free-For-All Maps: every map the game has for free for all. My Own List: the maps you write below. A map without bot routes is marked: the stock bots stand still there, so the first two leave such maps out."
 	cvar			"cl_ai_padawanPracticeMaps"
 	cvarStrList		{ "The Maps Its Person Plays", "played", "One Map", "one", "All Free-For-All Maps", "ffa", "My Own List", "list" }
 }
@@ -318,7 +318,7 @@ row aipractice {	// One Map: the free-for-all maps (ui_ai_padawanMap<n>, ui_ai_p
 	group			practicemapdetail
 	type			ITEM_TYPE_MULTI
 	text			"Map:"
-	descText		"The map it practises on. One marked (no bot routes) has none: the stock bots stand still there."
+	descText		"The map it trains on. One marked (no bot routes) has none: the stock bots stand still there."
 	cvar			"ui_ai_padawanPracMapPick"
 	dropCvars		"ui_ai_padawanMap" 64 "n"
 	cvarTest		"cl_ai_padawanPracticeMaps"
@@ -343,7 +343,7 @@ row aipractice {
 	type			ITEM_TYPE_MULTI
 	text			"Stock Bots:"
 	descText		"How many of the game's own bots play in each of its games."
-	descTextLong	"How many of the game's own bots (Kyle, Desann, Tavion, Lando) play in each of its practice games, beside its own AI Padawans and its partners."
+	descTextLong	"How many of the game's own bots (Kyle, Desann, Tavion, Lando) play in each of its combat training games, beside its own AI Padawans and its partners."
 	cvar			"cl_ai_padawanPracticeStock"
 	cvarFloatList	{ "None" 0 "1" 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 }
 }
@@ -353,7 +353,7 @@ row aipractice {
 	type			ITEM_TYPE_MULTI
 	text			"Their Skill:"
 	descText		"The stock bots' skill: rising as it does better, or one that stays."
-	descTextLong	"Rising: the stock bots start where its last practice left them (2 the first time) and get stronger as it beats them, weaker when it loses badly. A fixed skill stays as it is the whole practice."
+	descTextLong	"Rising: the stock bots start where its last combat training left them (2 the first time) and get stronger as it beats them, weaker when it loses badly. A fixed skill stays as it is the whole run."
 	cvar			"cl_ai_padawanPracticeSkill"
 	cvarFloatList	{ "Rising As It Does Better" 0 "1, Fixed" 1 "2, Fixed" 2 "3, Fixed" 3 "4, Fixed" 4 "5, Fixed" 5 }
 }
@@ -370,7 +370,7 @@ row aipractice {
 	name			practicevsolder
 	type			ITEM_TYPE_YESNO
 	text			"Its Older Selves:"
-	descText		"Its own earlier networks play in its games, and copies of it kept as it practises."
+	descText		"Its own earlier networks play in its games, and copies of it kept as it trains."
 	cvar			"cl_ai_padawanPracticeVsOlder"
 }
 
@@ -395,19 +395,19 @@ row aipractice {	// Force Rules: Host Game's, or its own (SET: the Force Rules p
 	type			ITEM_TYPE_MULTI
 	text			"Force Rules:"
 	descText		"The Force in its games: as Host Game's Force Rules are, or rules of its own. SET changes them."
-	descTextLong	"Which force powers its games have, at which level, and whether only sabers are used: the same as Host Game's Force Rules, or rules of its own for practice. SET opens the rules chosen here."
+	descTextLong	"Which force powers its games have, at which level, and whether only sabers are used: the same as Host Game's Force Rules, or rules of its own for combat training. SET opens the rules chosen here."
 	cvar			"cl_ai_padawanPracticeForce"
 	cvarFloatList	{ "Host Game's" 0 "Its Own" 1 }
-	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules ; ", "Opens the Force Rules chosen: Host Game's, or practice's own."
+	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules ; ", "Opens the Force Rules chosen: Host Game's, or combat training's own."
 }
 
-// A Custom Padawan's training options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_trainopts: TRAIN on its page;
+// A Custom Padawan's reflection options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_trainopts: REFLECTION on its page;
 // Pad_TrainArgs, trainer/train.py).
 row aitrain {
 	name			trainminutes
 	type			ITEM_TYPE_MULTI
-	text			"Training Time:"
-	descText		"How long it trains at most. It stops sooner when it has learned all it can."
+	text			"Reflection Time:"
+	descText		"How long it reflects at most. It stops sooner when it has learned all it can."
 	cvar			"cl_ai_padawanTrainMinutes"
 	cvarFloatList	{ "5 Minutes" 5 "10 Minutes" 10 "20 Minutes" 20 "30 Minutes" 30 "1 Hour" 60 "Custom" -1 }
 }
@@ -416,8 +416,8 @@ row aitrain {	// Custom: its own number of minutes
 	name			traincustom
 	group			traincustomdetail
 	type			ITEM_TYPE_NUMERICFIELD
-	text			"Training Minutes:"
-	descText		"How many minutes it trains at most: 1 to 1440 (a day)."
+	text			"Reflection Minutes:"
+	descText		"How many minutes it reflects at most: 1 to 1440 (a day)."
 	cvar			"cl_ai_padawanTrainCustom"
 	maxChars		4
 	maxPaintChars	6
@@ -430,12 +430,12 @@ row aitrain {
 	type			ITEM_TYPE_MULTI
 	text			"Stop When It Stops Improving:"
 	descText		"It stops when play it has not learned from is copied no better for this long."
-	descTextLong	"Some of the play is kept back and never learned from: how well it copies that says what it learned. When that has not got better for this long, it stops, keeping the best it reached. Never: it trains the whole time."
+	descTextLong	"Some of the play is kept back and never learned from: how well it copies that says what it learned. When that has not got better for this long, it stops, keeping the best it reached. Never: it reflects the whole time."
 	cvar			"cl_ai_padawanTrainPatience"
 	cvarFloatList	{ "After 2 Minutes" 2 "After 3 Minutes" 3 "After 5 Minutes" 5 "After 10 Minutes" 10 "Never" 0 }
 }
 
-// A Custom Padawan's teacher (the last rows of both pop-ups: TRAIN and PRACTICE). The engine fills the list with the
+// A Custom Padawan's teacher (the last rows of both pop-ups: REFLECTION and COMBAT TRAINING). The engine fills the list with the
 // player's other padawans that have a network (ui_ai_padawanTeach<n>; Pad_ShowTeachers) and keeps the choice with the
 // padawan (its line's "t"); the trainer takes it as --teachers (trainer/teachers.py).
 row aiteach {
@@ -443,7 +443,7 @@ row aiteach {
 	type			ITEM_TYPE_MULTI
 	text			"Teacher:"
 	descText		"Another AI Padawan it also learns from. None: it learns from its person's play alone."
-	descTextLong	"A teacher is another AI Padawan whose way of fighting it takes on beside its person's. TRAIN has the teacher play games of its own first (once: they are kept) and copies what it did there as it copies its person; PRACTICE keeps it close to what the teacher would choose. Only an AI Padawan with a network of its own can teach."
+	descTextLong	"A teacher is another AI Padawan whose way of fighting it takes on beside its person's. REFLECTION has the teacher play games of its own first (once: they are kept) and copies what it did there as it copies its person; COMBAT TRAINING keeps its fighting close to what the teacher would choose. Only an AI Padawan with a network of its own can teach."
 	cvar			"ui_ai_padawanTeachPick"
 	dropCvars		"ui_ai_padawanTeach" 48 "n"
 }

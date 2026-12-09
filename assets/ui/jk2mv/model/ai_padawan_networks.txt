@@ -17,7 +17,7 @@ screen ai_padawan_networks {
 	text headMins { label "Learned from" }
 	text headSize { label "Size" }
 	image listWell {  }
-	text listEmpty { label "No network yet: TRAIN in the Training part makes one." cvarTest "ui_ai_padawanNetCount" showCvar { "0" } }
+	text listEmpty { label "No network yet: REFLECTION in the Training part makes one." cvarTest "ui_ai_padawanNetCount" showCvar { "0" } }
 	image row0Picked { cvarTest "ui_ai_padawanNetPick" showCvar { "0" } }
 	text row0When { cvar "ui_ai_padawanNet0When" }
 	text row0Right { cvar "ui_ai_padawanNet0Right" }

@@ -128,21 +128,87 @@ class Network:
         logits = self._linear("head.1", self._linear("head.0", np.concatenate([hidden, x]), True), False)
         return logits.astype(f32), hidden
 
+    # ---- parts: a padawan's file holds its copy (the tensors without a prefix, what an older game plays), and may
+    # hold its combat specialist (PARTS "combat": the same tensors named combat.<name>, header "combat 1") and its
+    # intent model (PARTS "intent": intent.<name>, its header's lines as intent.<key>; intent.py)
+
+    def has(self, part):
+        return any(k.startswith(part + ".") for k in self.tensors)
+
+    def part(self, name):
+        """A part as a network of its own: "copy" (the tensors without a prefix), "combat" (with the copy's header:
+        it is the same shape) or "intent" (kind I1)."""
+        out = Network()
+        if name == "copy":
+            out.header = {k: v for k, v in self.header.items() if "." not in k and k != "combat"}
+            out.tensors = {k: v for k, v in self.tensors.items() if not k.startswith(tuple(p + "." for p in PARTS))}
+            return out
+        if not self.has(name):
+            raise KeyError(f"the file has no {name} part")
+        pre = name + "."
+        out.tensors = {k[len(pre):]: v for k, v in self.tensors.items() if k.startswith(pre)}
+        if name == "intent":
+            out.header = {"arch": "I1", "spec": self.header.get("spec")}
+            out.header.update({k[len(pre):]: v for k, v in self.header.items() if k.startswith(pre)})
+        else:
+            out.header = {k: v for k, v in self.header.items() if "." not in k and k != "combat"}
+        return out
+
+    def parts(self):
+        return ["copy"] + [p for p in PARTS if self.has(p)]
+
     def check(self, obs, limit=400):
         """The steps of an observation file that this network played, worked out again: (steps, the largest
-        difference from the engine's logits). A bot's steps are taken from its first, as its memory is."""
-        steps, worst, style = 0, 0.0, self.own_style()
+        difference from the engine's logits). A bot's steps are taken from its first, as its memory is. With a
+        combat specialist and an intent model, both parts run every step (each keeps its memory) and a step is
+        compared with the one that chose it (the record's combat: 1 the specialist, else the copy)."""
+        copy = self.part("copy")
+        combat = self.part("combat") if self.has("combat") and self.has("intent") else None
+        steps, worst, style = 0, 0.0, copy.own_style()
+        style2 = combat.own_style() if combat is not None else None
         for _client, rows in obs.by_client().items():
             if not len(rows) or not rows["haslogits"][0]:
                 continue
-            hidden = np.zeros(self.sizes["G"], np.float32)
+            hidden = np.zeros(copy.sizes["G"], np.float32)
+            hidden2 = np.zeros(copy.sizes["G"], np.float32)
             for row in rows[:limit]:
                 if not row["haslogits"]:
                     break
-                logits, hidden = self.forward(obs.spec, row, hidden, style)
+                logits, hidden = copy.forward(obs.spec, row, hidden, style)
+                if combat is not None:
+                    fought, hidden2 = combat.forward(obs.spec, row, hidden2, style2)
+                    if "combat" in row.dtype.names and row["combat"] > 0:
+                        logits = fought
                 worst = max(worst, float(np.abs(logits - row["logits"]).max()))
                 steps += 1
         return steps, worst
+
+
+PARTS = ("combat", "intent")
+
+
+def bundle(copy, combat=None, intent=None):
+    """A padawan's file of parts (Network.part): its copy, and its combat specialist and intent model if given (each a
+    Network; a combat specialist must be the copy's shape)."""
+    out = Network()
+    base = copy.part("copy") if copy.parts() != ["copy"] else copy
+    out.header = dict(base.header)
+    out.tensors = dict(base.tensors)
+    if combat is not None:
+        combat = combat.part("copy") if combat.parts() != ["copy"] else combat
+        for k in ("arch", "spec", "H", "E", "heads", "G", "D"):
+            if str(combat.header.get(k)) != str(base.header.get(k)):
+                raise ValueError(f"the combat specialist is not the copy's shape ({k})")
+        if set(combat.tensors) != set(base.tensors) or any(combat.tensors[k].shape != base.tensors[k].shape for k in base.tensors):
+            raise ValueError("the combat specialist's tensors are not the copy's")
+        out.header["combat"] = 1
+        out.tensors.update({"combat." + k: v for k, v in combat.tensors.items()})
+    if intent is not None:
+        if intent.header.get("arch") != "I1":
+            raise ValueError("the intent model is not kind I1")
+        out.header.update({"intent." + k: v for k, v in intent.header.items() if k not in ("arch", "spec")})
+        out.tensors.update({"intent." + k: v for k, v in intent.tensors.items()})
+    return out
 
 
 def random_network(spec, H=256, E=128, heads=4, G=256, seed=1, dims=None):
@@ -182,8 +248,15 @@ if __name__ == "__main__":
     ap.add_argument("--check", help="an observation file a network played: its logits worked out again")
     args = ap.parse_args()
     net = Network(args.file)
+    if net.header.get("arch") == "I1":          # an intent model (intent.py)
+        h = net.header
+        print(f"{Path(args.file).name}: kind I1, an intent model of {h.get('person')} from {h.get('minutes')} minutes, made for "
+              f"version {h.get('spec')}, {len(h.get('inputs', '').split())} inputs, {net.weights():,} weights; combat on at "
+              f"{h.get('on')}, off under {h.get('off')} for {h.get('release')} s, held at least {h.get('hold')} s")
+        sys.exit(0)
     print(f"{Path(args.file).name}: kind {net.header.get('arch')}, made for version {net.header.get('spec')}, sizes {net.sizes}, "
-          f"{net.weights():,} weights in {len(net.tensors)} tensors" + (f", styles of {' '.join(net.styles)}" if net.styles else ""))
+          f"{net.weights():,} weights in {len(net.tensors)} tensors" + (f", styles of {' '.join(net.styles)}" if net.styles else "")
+          + f"; parts: {', '.join(net.parts())}")
     if args.check:
         steps, worst = net.check(observations.Observations(args.check))
         print(f"{steps} steps worked out again: the largest difference from the engine's is {worst:.2g}")
