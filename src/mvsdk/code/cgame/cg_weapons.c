@@ -2129,6 +2129,33 @@ Ghoul2 Insert Start
 
 // create one instance of all the weapons we are going to use so we can just copy this info into each clients gun ghoul2 object in fast way
 void *g2WeaponInstances[MAX_WEAPONS];
+
+// JK2's four lightsaber hilts: a player's is its config string's sh (userinfo saberhilt), the first where it
+// has none (retail players). The first is the saber's own instance; the others made like it.
+#define SABER_HILTS		4
+static const char *saberHiltModels[SABER_HILTS] = {
+	"models/weapons2/saber/saber_w.glm", "models/weapons2/saber_luke/saber_w.glm",
+	"models/weapons2/saber_desann/saber_w.glm", "models/weapons2/saber_reborn/saber_w.glm"
+};
+static void *g2SaberHilts[SABER_HILTS];
+
+static int CG_HiltOf( int clientNum ) {
+	int hilt = clientNum >= 0 && clientNum < MAX_CLIENTS ? cgs.clientinfo[clientNum].saberHilt : 0;
+
+	return hilt > 0 && hilt < SABER_HILTS && g2SaberHilts[hilt] ? hilt : 0;
+}
+
+void *CG_G2Weapon( int clientNum, int weapon ) {
+	if ( weapon == WP_SABER && CG_HiltOf( clientNum ) ) {
+		return g2SaberHilts[CG_HiltOf( clientNum )];
+	}
+	return g2WeaponInstances[weapon];
+}
+
+const char *CG_SaberHiltModel( int clientNum ) {
+	return saberHiltModels[CG_HiltOf( clientNum )];
+}
+
 void CG_InitG2Weapons(void)
 {
 	int i = 0;
@@ -2157,6 +2184,14 @@ void CG_InitG2Weapons(void)
 			
 		}
 	}
+	memset( g2SaberHilts, 0, sizeof( g2SaberHilts ) );
+	for ( i = 1; i < SABER_HILTS; i++ ) {		// (the first is the saber's own instance)
+		trap_G2API_InitGhoul2Model( &g2SaberHilts[i], saberHiltModels[i], 0, 0, 0, 0, 0 );
+		if ( g2SaberHilts[i] ) {
+			trap_G2API_SetBoltInfo( g2SaberHilts[i], 0, 0 );
+			trap_G2API_AddBolt( g2SaberHilts[i], 0, "*flash" );
+		}
+	}
 }
 
 // clean out any g2 models we instanciated for copying purposes
@@ -2167,10 +2202,16 @@ void CG_ShutDownG2Weapons(void)
 	{
 		trap_G2API_CleanGhoul2Models(&g2WeaponInstances[i]);
 	}
+	for ( i = 1; i < SABER_HILTS; i++ ) {
+		if ( g2SaberHilts[i] ) {
+			trap_G2API_CleanGhoul2Models( &g2SaberHilts[i] );
+		}
+		g2SaberHilts[i] = NULL;
+	}
 }
 
 // what ghoul2 model do we want to copy ?
-void CG_CopyG2WeaponInstance(int weaponNum, void *toGhoul2)
+void CG_CopyG2WeaponInstance(int weaponNum, void *toGhoul2, int clientNum)
 {
 	//rww - the -1 is because there is no "weapon" for WP_NONE
 	assert(weaponNum < MAX_WEAPONS);
@@ -2185,7 +2226,7 @@ void CG_CopyG2WeaponInstance(int weaponNum, void *toGhoul2)
 		}
 		else
 		{
-			trap_G2API_CopySpecificGhoul2Model(g2WeaponInstances[weaponNum/*-1*/], 0, toGhoul2, 1); 
+			trap_G2API_CopySpecificGhoul2Model(CG_G2Weapon(clientNum, weaponNum), 0, toGhoul2, 1); 	// (a saber: the player's hilt)
 		}
 	}
 }
@@ -2195,7 +2236,7 @@ void CG_CheckPlayerG2Weapons(playerState_t *ps, centity_t *cent)
 	// should we change the gun model on this player?
 	if (cent->currentState.saberInFlight)
 	{
-		cent->ghoul2weapon = g2WeaponInstances[WP_SABER];
+		cent->ghoul2weapon = CG_G2Weapon(cent->currentState.number, WP_SABER);
 	}
 
 	if (cent->currentState.eFlags & EF_DEAD)
@@ -2221,11 +2262,11 @@ void CG_CheckPlayerG2Weapons(playerState_t *ps, centity_t *cent)
 		return;
 	}
 
-	if (cent->ghoul2 && ps && cent->ghoul2weapon != g2WeaponInstances[ps->weapon] &&
+	if (cent->ghoul2 && ps && cent->ghoul2weapon != CG_G2Weapon(ps->clientNum, ps->weapon) &&
 		ps->clientNum == cent->currentState.number) //don't want spectator mode forcing one client's weapon instance over another's
 	{
-		CG_CopyG2WeaponInstance(ps->weapon, cent->ghoul2);
-		cent->ghoul2weapon = g2WeaponInstances[ps->weapon];
+		CG_CopyG2WeaponInstance(ps->weapon, cent->ghoul2, ps->clientNum);
+		cent->ghoul2weapon = CG_G2Weapon(ps->clientNum, ps->weapon);
 		if (cent->weapon == WP_SABER && cg_entities[cent->currentState.number].weapon != ps->weapon && !ps->saberHolstered)
 		{ //switching away from the saber
 			trap_S_StartSound(cent->lerpOrigin, cent->currentState.number, CHAN_AUTO, trap_S_RegisterSound( "sound/weapons/saber/saberoffquick.wav" ));

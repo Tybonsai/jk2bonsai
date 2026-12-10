@@ -710,7 +710,7 @@ static void CG_BodyQueueCopy(centity_t *cent, int clientNum, int knownWeapon)
 	}
 	else if (trap_G2API_HasGhoul2ModelOnIndex(&(cent->ghoul2), 1))
 	{
-		trap_G2API_CopySpecificGhoul2Model(g2WeaponInstances[knownWeapon], 0, cent->ghoul2, 1);
+		trap_G2API_CopySpecificGhoul2Model(CG_G2Weapon(clientNum, knownWeapon), 0, cent->ghoul2, 1);
 	}
 
 	anim = &bgGlobalAnimations[ cent->currentState.torsoAnim ];

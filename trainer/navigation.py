@@ -13,6 +13,8 @@ Its rewards, each step it chose (the engine records each step's target: goal, go
              show much of the map, and high ground, pay)
   explored   +0.2 for each place of the map it reaches that the walking map does not have yet (drills on a map nobody
              walked are all this)
+  force height  +1 more for an arrival FORCE_RISE or more above where it was when it chose the place: a height only a
+             Force jump reaches (drills send it to such heights: the engine's Nav_ForceHeight)
   a death    -1 (a fall too), damage taken -0.5 per 100
 Kills count for nothing here: that is the combat specialist's.
 
@@ -35,7 +37,9 @@ import train  # noqa: E402
 import walking  # noqa: E402
 
 GOAL = len(walking.GOAL_INPUTS)                 # 12
-REWARD = {"progress": 0.5, "arrival": 1.0, "stuck": -0.5, "found": 0.3, "explored": 0.2, "death": -1.0, "taken": -0.005}
+REWARD = {"progress": 0.5, "arrival": 1.0, "stuck": -0.5, "found": 0.3, "explored": 0.2, "death": -1.0, "taken": -0.005,
+          "force_height": 1.0}
+FORCE_RISE = 100.0                              # (units: the engine's WALK_FORCE_RISE, NAV_LEDGE_MIN)
 FOUND_GAP_S = 2.0
 WAY_EVERY = 10                                  # the engine finds the route again every 10 steps (0.5 s)
 
@@ -135,8 +139,21 @@ def rewards(rows, spec, known=None):
                     explored[t - 1] = 1
                 been.add(c)
 
+    # arrivals at a height only a Force jump reaches: the place FORCE_RISE above where it was when it chose it
+    force_up = np.zeros(T - 1)
+    chose_z = None
+    for t in range(T):
+        if not nav[t]:
+            chose_z = None
+            continue
+        if t and ev[t] & observations.EVENT_ARRIVED and chose_z is not None and placed[t] and pos[t, 2] - chose_z >= FORCE_RISE:
+            force_up[t - 1] = 1
+        if new[t] or chose_z is None:
+            chose_z = pos[t, 2] if placed[t] else None
+
     r = (REWARD["progress"] * progress + REWARD["arrival"] * arrived + REWARD["stuck"] * stuck + REWARD["found"] * found
-         + REWARD["explored"] * explored + REWARD["death"] * deaths + REWARD["taken"] * taken)
+         + REWARD["explored"] * explored + REWARD["death"] * deaths + REWARD["taken"] * taken
+         + REWARD["force_height"] * force_up)
     # how long each target took (from its choosing to its arrival), and each hunt
     took, hunts, since = [], [], None
     for t in range(T):
@@ -155,7 +172,7 @@ def rewards(rows, spec, known=None):
              "dealt": 0.0, "taken": float(taken.sum()), "arrivals": float(arrived.sum()), "stucks": float(stuck.sum()),
              "falls": float(fell.sum()), "found": float(found.sum()), "explored": float(explored.sum()),
              "progress": float(progress.sum()), "nav_steps": float(nav.sum()), "took_s": float(sum(took)), "took_n": len(took),
-             "hunt_s": float(sum(hunts)), "hunt_n": len(hunts)}
+             "hunt_s": float(sum(hunts)), "hunt_n": len(hunts), "force_heights": float(force_up.sum())}
     return r.astype(np.float32), parts
 
 

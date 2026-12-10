@@ -4,6 +4,26 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.9
+
+- **Scores, not only ranks.** A padawan's combat now has a rating, like chess: 1400 beats the
+  stock bots at skill 4 about half the time. A tier name goes with it, from Initiate to Jedi
+  Master. Navigation has points. Pages and the Public list also show where it stands among the
+  public padawans, for example "Bonsai 1412 - Jedi Knight - #7 of 40".
+- **Levels for each map.** After a run, a padawan is tested on every map of that run. Its page
+  has a table of its levels by map, and levels on maps it did not play this time are kept.
+- **Training builds on itself.** Combat and Navigation Training each carry on from that kind's own
+  last run, even when the other kind ran in between.
+- **Map and rotation.** While a padawan trains, its page shows the map now and the maps in rotation.
+- **Force jumps in Navigation Training.** Drills now send padawans to places only a Force jump
+  reaches, ledges no one has walked to yet included, and reward them for getting there.
+- **Choose your hilt.** Click the lightsaber on the player page: the Saber Color screen now has
+  Kyle's, Luke's, Desann's and a Reborn's hilt. Other jk2bonsai players see the hilt you chose.
+- **A real lightsaber in the menus.** The saber picture is now a 3D saber in your colour, and your
+  character stands larger, holding the saber lit, centred in its space.
+- **One Name row.** Your profiles are a dropdown list by name, with icons to add, rename and
+  delete one. The Custom Character screen has lost its halo.
+
 ## 0.8.8
 
 - **Your AI Padawans have their own side and Force powers.** FORCE POWERS on Customize and on

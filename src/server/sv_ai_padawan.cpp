@@ -53,6 +53,7 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
 
 #include "server.h"
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <string>
@@ -1213,7 +1214,8 @@ static void Pad_Damage( void ) {
 // inputs). Targets: hunt, the nearest enemy it knows of (else where one was last known, else the place that
 // shows most of the map); escape, a place away from the enemies it knows of; item, a thing to pick up it has
 // seen (health when hurt, shields when low); roam, a far place people stayed and saw others from; a drill's
-// (sv_ai_padawanDrill), a high place reached by a jump, a place that shows much, or the edge of what it sees.
+// (sv_ai_padawanDrill), a height only a Force jump reaches (one players reached, or a ledge found above where they
+// stood that nobody has), a high place reached by a jump, a place that shows much, or the edge of what it sees.
 
 #define NAV_RECALL		30000		// a player last known this long ago is still looked for there
 #define NAV_WAY_MSEC	500			// the route is found again this often (along it in between)
@@ -1279,6 +1281,127 @@ static void Nav_Explore( padNav_t &nav, const playerState_t *ps, double out[3] )
 	out[2] = ps->origin[2];
 }
 
+// ledges above where players stood that a Force jump reaches and nobody has (the walking map has no cell there): found
+// once a map, the first time a drill wants one. From rows of the walking map (at most NAV_LEDGE_ROWS of them, spread
+// over it), in 8 directions and 3 distances: the floor under a point up to NAV_LEDGE_UP above, a rise of NAV_LEDGE_MIN
+// or more, room for a player to stand, a clear way straight up from the row and across to it, no sky, lava or slime.
+#define NAV_LEDGE_ROWS	600
+#define NAV_LEDGE_MIN	100.0		// (ai_padawan_walk.cpp WALK_FORCE_RISE)
+#define NAV_LEDGE_UP	400.0		// (Jump 3 reaches about 418)
+#define NAV_LEDGE_MAX	256
+
+static std::string					ledgeMap;		// the map they were found for
+static std::vector<std::array<double, 3>>	ledges;			// where a player stands on each (its origin)
+
+static void Nav_FindLedges( void ) {
+	static const vec3_t	mins = { -15, -15, -24 }, maxs = { 15, 15, 40 }, thin = { -15, -15, 0 }, thinMax = { 15, 15, 1 };
+	static const double	dists[3] = { 96, 176, 272 };
+	const int			n = (int)walkMap.steps.size(), stride = n > NAV_LEDGE_ROWS ? n / NAV_LEDGE_ROWS : 1;
+	std::unordered_map<long long, char>	taken;
+	const int			mask = CONTENTS_SOLID | CONTENTS_PLAYERCLIP;
+
+	ledgeMap = walkMap.map;
+	ledges.clear();
+	for ( int r = 0; r < n && (int)ledges.size() < NAV_LEDGE_MAX; r += stride ) {
+		const double	*p = &walkMap.mean[3 * r];
+		vec3_t			from, up;
+		trace_t			tr;
+		double			room;
+
+		VectorSet( from, (float)p[0], (float)p[1], (float)p[2] );
+		VectorSet( up, from[0], from[1], from[2] + (float)NAV_LEDGE_UP );
+		CM_BoxTrace( &tr, from, up, mins, maxs, 0, mask, qfalse );
+		if ( tr.startsolid ) {
+			continue;
+		}
+		room = tr.fraction * NAV_LEDGE_UP;					// (how high it can rise here)
+		if ( room < NAV_LEDGE_MIN + 16 ) {
+			continue;
+		}
+		for ( int d = 0; d < 8; d++ ) {
+			double yaw = d * M_PI / 4;
+
+			for ( int k = 0; k < 3; k++ ) {
+				vec3_t	top, down, stand, high;
+				trace_t	fl, box, across;
+
+				VectorSet( top, (float)( p[0] + cos( yaw ) * dists[k] ), (float)( p[1] + sin( yaw ) * dists[k] ), (float)( p[2] + room - 8 ) );
+				VectorSet( down, top[0], top[1], (float)( p[2] + NAV_LEDGE_MIN - 24 ) );
+				CM_BoxTrace( &fl, top, down, thin, thinMax, 0, mask, qfalse );
+				if ( fl.startsolid || fl.allsolid || fl.fraction >= 1.0f || fl.plane.normal[2] < 0.7f || ( fl.surfaceFlags & SURF_SKY ) ) {
+					continue;
+				}
+				VectorSet( stand, fl.endpos[0], fl.endpos[1], fl.endpos[2] + 25 );		// (a player's origin standing there)
+				double rise = stand[2] - p[2];
+				if ( rise < NAV_LEDGE_MIN || rise > room ) {
+					continue;
+				}
+				CM_BoxTrace( &box, stand, stand, mins, maxs, 0, mask, qfalse );
+				if ( box.startsolid || box.allsolid || ( CM_PointContents( stand, 0 ) & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) ) {
+					continue;
+				}
+				VectorSet( high, from[0], from[1], stand[2] + 8 );				// (across at the top of the jump)
+				VectorSet( top, stand[0], stand[1], stand[2] + 8 );
+				CM_BoxTrace( &across, high, top, mins, maxs, 0, mask, qfalse );
+				if ( across.startsolid || across.fraction < 1.0f ) {
+					continue;
+				}
+				double	sp[3] = { stand[0], stand[1], stand[2] };
+				int		c[3] = { (int)floor( sp[0] / 64.0 ), (int)floor( sp[1] / 64.0 ), (int)floor( sp[2] / 48.0 ) };
+				long long key = ( ( (long long)( c[0] + 1048576 ) * 2097152 ) + ( c[1] + 1048576 ) ) * 2097152 + ( c[2] + 1048576 );
+				int		near = PadWalk_Nearest( walkMap, sp );
+
+				if ( taken.count( key ) || ( near >= 0 && fabs( walkMap.mean[3 * near + 2] - sp[2] ) < 48
+					&& Nav_Dist( &walkMap.mean[3 * near], sp ) < 128 ) ) {
+					continue;								// (players stood there: the walking map has it)
+				}
+				taken[key] = 1;
+				ledges.push_back( { sp[0], sp[1], sp[2] } );
+			}
+		}
+	}
+	Com_DPrintf( "AI Padawans: %i ledges a Force jump reaches on %s, nobody stood on\n", (int)ledges.size(), ledgeMap.c_str() );
+}
+
+// a height for a drill that only a Force jump reaches: a row of the walking map one was made to, or a ledge nobody
+// stood on, between 256 and 2048 units away, the nearer more likely (false: none)
+static bool Nav_ForceHeight( padNav_t &nav, const double origin[3], double out[3] ) {
+	std::vector<const double *>	all;
+
+	if ( ledgeMap != walkMap.map ) {
+		Nav_FindLedges();
+	}
+	for ( int r = 0; r < (int)walkMap.forceHigh.size(); r++ ) {
+		if ( walkMap.forceHigh[r] ) {
+			all.push_back( &walkMap.mean[3 * r] );
+		}
+	}
+	for ( const std::array<double, 3> &l : ledges ) {
+		all.push_back( l.data() );
+	}
+	const double	*best = NULL;
+	double			bestScore = 0;
+
+	for ( int t = 0; t < 24 && !all.empty(); t++ ) {
+		const double	*at = all[(int)( Nav_Uniform( nav.rng ) * all.size() ) % all.size()];
+		double			d = Nav_Dist( at, origin );
+
+		if ( d < 256 || d > 2048 ) {
+			continue;
+		}
+		double score = Nav_Uniform( nav.rng ) - d / 4096.0;
+		if ( !best || score > bestScore ) {
+			best = at;
+			bestScore = score;
+		}
+	}
+	if ( !best ) {
+		return false;
+	}
+	memcpy( out, best, 3 * sizeof( double ) );
+	return true;
+}
+
 // a random row of the walking map at least this far, the best of a few by score (-1: none)
 template<typename F> static int Nav_Row( padNav_t &nav, const double origin[3], double far, int tries, F score ) {
 	const int	n = (int)walkMap.steps.size();
@@ -1328,16 +1451,19 @@ static void Nav_Pick( int self, padNav_t &nav, const playerState_t *ps, const do
 		double r = Nav_Uniform( nav.rng );
 		int row = -1;
 
-		if ( map && r < 0.35 ) {				// a high place, reached by a jump
+		if ( map && r < 0.40 && Nav_ForceHeight( nav, origin, nav.target ) ) {	// a height only a Force jump reaches
+			return;
+		}
+		if ( map && r < 0.60 ) {				// a high place, reached by a jump
 			row = Nav_Row( nav, origin, 384, 64, [&]( int i ) { return walkMap.high[i] + Nav_Uniform( nav.rng ); } );
 			row = row >= 0 && walkMap.high[row] ? row : -1;
-		} else if ( map && r < 0.65 && !walkMap.vantage.empty() ) {	// a place that shows much of the map
+		} else if ( map && r < 0.80 && !walkMap.vantage.empty() ) {	// a place that shows much of the map
 			int top = (int)walkMap.vantage.size() / 10 > 8 ? (int)walkMap.vantage.size() / 10 : 8;
 			for ( int t = 0; t < 8 && row < 0; t++ ) {
 				int v = walkMap.vantage[(int)( Nav_Uniform( nav.rng ) * top ) % ( top < (int)walkMap.vantage.size() ? top : (int)walkMap.vantage.size() )];
 				row = Nav_Dist( &walkMap.mean[3 * v], origin ) >= 384 ? v : -1;
 			}
-		} else if ( map && r < 0.85 ) {			// anywhere far
+		} else if ( map && r < 0.92 ) {			// anywhere far
 			row = Nav_Row( nav, origin, 768, 8, [&]( int ) { return Nav_Uniform( nav.rng ); } );
 		}
 		if ( row >= 0 ) {

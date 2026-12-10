@@ -26,8 +26,7 @@ screen setup_menu {
 	page player {
 		role form
 		context main
-		rows player
-		edit namefield { label @MENUS0_NAME cvar "ui_Name" maxPaintChars 22 help "Your name. Click to edit it: emoji, colours of your own and a font." }
+		rows player			// (its Name row: the profiles by name, new, rename and delete; settings.txt row player)
 		section saber {
 			label @MENUS2_SABER_COLOR
 			custom saber_color { label "" ownerdraw UI_EFFECTS help "The colour of your lightsaber. Click to mix it from red, green and blue." }

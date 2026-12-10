@@ -1029,6 +1029,9 @@ void CG_NewClientInfo( int clientNum, qboolean entitiesInitialized ) {
 	CG_ColorFromString( v, newInfo.color2 );
 	newInfo.saberRGB = CG_SaberStyle_RGB( v );		// a saber colour of the player's own
 
+	v = Info_ValueForKey( configstring, "sh" );		// its hilt (0: JK2's first, as retail servers send none)
+	newInfo.saberHilt = atoi( v ) > 0 && atoi( v ) < 4 ? atoi( v ) : 0;
+
 	// bot skill
 	v = Info_ValueForKey( configstring, "skill" );
 	newInfo.botSkill = atoi( v );
@@ -6006,7 +6009,7 @@ void CG_G2Animated( centity_t *cent )
 		!trap_G2API_HasGhoul2ModelOnIndex(&(cent->ghoul2), 1) &&
 		!(cent->currentState.eFlags & EF_DEAD))
 	{ //if the server says we have a weapon and we haven't copied one onto ourselves yet, then do so.
-		trap_G2API_CopySpecificGhoul2Model(g2WeaponInstances[cent->currentState.weapon], 0, cent->ghoul2, 1);
+		trap_G2API_CopySpecificGhoul2Model(CG_G2Weapon(cent->currentState.number, cent->currentState.weapon), 0, cent->ghoul2, 1);
 	}
 
 	if (cent->torsoBolt && !(cent->currentState.eFlags & EF_DEAD))
@@ -6831,14 +6834,14 @@ static void CG_PlayerDraw( centity_t *cent ) {
 	// weapon bolted on
 	if (cent->currentState.saberInFlight)
 	{
-		cent->ghoul2weapon = g2WeaponInstances[WP_SABER];
+		cent->ghoul2weapon = CG_G2Weapon(cent->currentState.number, WP_SABER);
 	}
 
 	if (cent->ghoul2 && 
-		cent->ghoul2weapon != g2WeaponInstances[cent->currentState.weapon] &&
+		cent->ghoul2weapon != CG_G2Weapon(cent->currentState.number, cent->currentState.weapon) &&
 		!(cent->currentState.eFlags & EF_DEAD) && !cent->torsoBolt && !cent->isATST)
 	{
-		CG_CopyG2WeaponInstance(cent->currentState.weapon, cent->ghoul2);
+		CG_CopyG2WeaponInstance(cent->currentState.weapon, cent->ghoul2, cent->currentState.number);
 
 		if (!(cg.snap->ps.pm_flags & PMF_FOLLOW))
 		{
@@ -6853,7 +6856,7 @@ static void CG_PlayerDraw( centity_t *cent ) {
 		}
 
 		cent->weapon = cent->currentState.weapon;
-		cent->ghoul2weapon = g2WeaponInstances[cent->currentState.weapon];
+		cent->ghoul2weapon = CG_G2Weapon(cent->currentState.number, cent->currentState.weapon);
 	}
 	else if ((cent->currentState.eFlags & EF_DEAD) || cent->torsoBolt)
 	{
@@ -7791,7 +7794,7 @@ stillDoSaber:
 				}
 				else
 				{
-					trap_G2API_InitGhoul2Model(&saberEnt->ghoul2, "models/weapons2/saber/saber_w.glm", 0, 0, 0, 0, 0);
+					trap_G2API_InitGhoul2Model(&saberEnt->ghoul2, CG_SaberHiltModel(cent->currentState.number), 0, 0, 0, 0, 0);
 
 					if (saberEnt->ghoul2)
 					{
@@ -7924,7 +7927,7 @@ stillDoSaber:
 
 			if (/*cent->bolt4 && */!g2HasWeapon)
 			{
-				trap_G2API_CopySpecificGhoul2Model(g2WeaponInstances[WP_SABER], 0, cent->ghoul2, 1);
+				trap_G2API_CopySpecificGhoul2Model(CG_G2Weapon(cent->currentState.number, WP_SABER), 0, cent->ghoul2, 1);
 
 				if (saberEnt && saberEnt->ghoul2)
 				{
@@ -8414,7 +8417,7 @@ void CG_ResetPlayerEntity( centity_t *cent )
 	if ((cent->ghoul2 == NULL) && trap_G2_HaveWeGhoul2Models(cgs.clientinfo[cent->currentState.clientNum].ghoul2Model))
 	{
 		trap_G2API_DuplicateGhoul2Instance(cgs.clientinfo[cent->currentState.clientNum].ghoul2Model, &cent->ghoul2);
-		CG_CopyG2WeaponInstance(cent->currentState.weapon, cgs.clientinfo[cent->currentState.clientNum].ghoul2Model);
+		CG_CopyG2WeaponInstance(cent->currentState.weapon, cgs.clientinfo[cent->currentState.clientNum].ghoul2Model, cent->currentState.clientNum);
 		cent->weapon = cent->currentState.weapon;
 	}
 

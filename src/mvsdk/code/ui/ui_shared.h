@@ -288,6 +288,8 @@ typedef struct itemDef_s {
 	qboolean	engineDrop;					// gave way to a template's row (Menu_ExpandEngineRows)
 	const struct rowButton_s *rowButtons;	// a setting's buttons beside its row (rowButton)
 	int			rowButtonCount;
+	const char	*rowIconTip;				// a row button drawn as an icon (rowButton's label "icon:<picture>|<name>"): its name,
+											// in a box by the mouse while the mouse is over it
 	int			dialogPart;					// what this item is in a pop-up the theme styles (DIALOG_*, Menus_ApplyDialogStyle)
 	float		dialogMaxH;					// a style's part: at most this high, centred in the height it would have
 	int			iMenuFont;					// FONT_SMALL,FONT_MEDIUM,FONT_LARGE	// changed from 'font' so I could see what didn't compile, and differentiate between font handles returned from RegisterFont -ste
@@ -497,6 +499,7 @@ void Menu_Init(menuDef_t *menu);
 void Item_Init(itemDef_t *item);
 void Menu_PostParse(menuDef_t *menu);
 menuDef_t *Menu_GetFocused();
+float Menu_DescBottom( menuDef_t *menu );
 extern itemDef_t *uiPaintingItem;	// the owner draw being drawn (Item_OwnerDraw_Paint), else NULL
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down);
 void Menu_HandleMouseMove(menuDef_t *menu, float x, float y);

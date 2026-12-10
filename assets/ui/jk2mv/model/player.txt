@@ -16,8 +16,7 @@ screen ingame_player {
 	// (Setup's pages are the pause menu's Setup and Controls: no row of them here)
 	page player {
 		role form
-		rows player
-		edit namefield { label @MENUS0_NAME cvar "ui_Name" maxPaintChars 22 help @MENUS2_ENTER_YOUR_NAME_HERE }
+		rows player			// (its Name row: the profiles by name, new, rename and delete; settings.txt row player)
 		// the team colour: chosen outside team games, the team's own in them
 		custom setcolor { label @MENUS2_TEAM_COLOR ownerdraw UI_SKIN_COLOR cvarTest "ui_about_gametype" hideCvar { "5" ; "6" ; "7" ; "8" }
 			help @MENUS2_CHOOSE_THE_COLOR_FOR }

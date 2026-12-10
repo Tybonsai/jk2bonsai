@@ -8,6 +8,7 @@ ui_profile15, each a line of keys and values:
 
   n   name            m   model            c1  color1            c2  color2
   ca  ui_cc_applied (the custom character last applied, the character grid's first tile)
+  sh  saberhilt (the lightsaber's hilt, 0-3)
 
 ui_profile is the number of the one in use. There is nothing to save: whatever of those settings
 changes belongs to the profile in use at once (looked at a few times a second while a menu shows).
@@ -17,6 +18,7 @@ the first time the settings as they are become the first.
 
   uiScript profile new               another profile, a copy of the one in use, and uses it
                                      (and opens the name editor: its name tells it from the others)
+  uiScript profile rename            opens the name editor (edit_name) for the profile in use
   uiScript profile askDelete         opens the pop-up that asks (ui/jk2mv/model/profiles.txt), where
                                      there is more than one profile
   uiScript profile delete            forgets the profile in use; the one before it is used
@@ -31,11 +33,11 @@ it had and gets it back when the list closes (UI_Profiles_Line, _ApplyLine, _Syn
 
 #define PROFILE_MAX		16
 #define PROFILE_SIZE	1024
-#define PROFILE_KEYS	5
+#define PROFILE_KEYS	6
 #define PROFILE_CHECK	250				// msec between two looks at the settings
 
-static const char	*profileKeys[PROFILE_KEYS] = { "n", "m", "c1", "c2", "ca" };
-static const char	*profileCvars[PROFILE_KEYS] = { "name", "model", "color1", "color2", "ui_cc_applied" };
+static const char	*profileKeys[PROFILE_KEYS] = { "n", "m", "c1", "c2", "ca", "sh" };
+static const char	*profileCvars[PROFILE_KEYS] = { "name", "model", "color1", "color2", "ui_cc_applied", "saberhilt" };
 
 static qboolean		profilesReady;
 static int			profileCurrent = -1, profileChecked;
@@ -93,7 +95,7 @@ void UI_Profiles_ApplyLine( const char *line ) {
 		if ( !value[0] && i < 2 ) {
 			continue;						// no name or no model: what there is stays
 		}
-		trap_Cvar_Set( profileCvars[i], value[0] ? value : ( i == 2 || i == 3 ) ? "4" : "" );
+		trap_Cvar_Set( profileCvars[i], value[0] ? value : ( i == 2 || i == 3 ) ? "4" : i == 5 ? "0" : "" );
 	}
 	// what goes with them: the page's own copy of the name, the model for team games, the saber
 	// colour the menus show, and the character the Custom Character screen opens with
@@ -210,6 +212,8 @@ void UI_Profiles_Script( const char **args ) {
 		trap_Cvar_Set( va( "ui_profile%i", count ), line );
 		Profile_Use( count );
 		Menus_OpenByName( "edit_name" );	// (a profile is told from the others by its name: the new one's, at once)
+	} else if ( !Q_stricmp( what, "rename" ) ) {
+		Menus_OpenByName( "edit_name" );	// (the name editor edits ui_Name: the profile's in use)
 	} else if ( !Q_stricmp( what, "askDelete" ) ) {
 		if ( count > 1 ) {
 			trap_Cvar_VariableStringBuffer( "name", value, sizeof( value ) );

@@ -2171,50 +2171,18 @@ void UI_SaberColorChanged( void ) {
 	UI_SaberColorScript( &get );
 }
 
-// a colour of the player's own as JK2's own picture of a lightsaber, filling the rectangle as the six
-// colours' pictures do: its hilt, the blade's glow in the colour and its white core. A menu package
-// can bring the three as pictures of that whole (ui/sabercolor/hilt, glow and core). Without them:
-// the hilt is that part of JK2's own picture of the blue one, and the blade the engine's own glow
-// and core (gfx/colour/blade_glow and blade_core) from where the hilt ends.
-#define SABER_PICTURE_HILT	0.258f		// how much of JK2's picture, from the left, is the hilt
-#define SABER_PICTURE_LAP	0.012f		// the blade starts this much inside it
-static void UI_DrawSaberPicture( float x, float y, float w, float h, const int rgb[3] ) {
-	static qhandle_t	hilt, glow, core;
-	static int			layers = -1;
-	vec4_t				colour;
+// the player's blade colour: their own, else the one of JK2's six in color1
+void UI_SaberColourRGB( int rgb[3] ) {
+	if ( !UI_SaberOwnColor( rgb ) ) {
+		int n = atoi( UI_Cvar_VariableString( "color1" ) );
 
-	if ( layers < 0 ) {
-		fileHandle_t	f;
-
-		layers = 0;
-		if ( trap_FS_FOpenFile( "ui/sabercolor/glow.tga", &f, FS_READ ) >= 0 ) {
-			trap_FS_FCloseFile( f );
-			layers = 1;
-			hilt = trap_R_RegisterShaderNoMip( "ui/sabercolor/hilt" );
-			glow = trap_R_RegisterShaderNoMip( "ui/sabercolor/glow" );
-			core = trap_R_RegisterShaderNoMip( "ui/sabercolor/core" );
-		} else {
-			glow = trap_R_RegisterShaderNoMip( "gfx/colour/blade_glow" );
-			core = trap_R_RegisterShaderNoMip( "gfx/colour/blade_core" );
+		if ( n < 0 || n >= NUM_SABER_COLORS ) {
+			n = SABER_BLUE;
 		}
+		rgb[0] = saberSixRGB[n][0];
+		rgb[1] = saberSixRGB[n][1];
+		rgb[2] = saberSixRGB[n][2];
 	}
-	UI_SaberFullColor( rgb, colour );
-	colour[3] = 1.0f;
-	if ( !layers ) {
-		float	hiltW = w * SABER_PICTURE_HILT, from = x + w * ( SABER_PICTURE_HILT - SABER_PICTURE_LAP );
-
-		trap_R_DrawStretchPic( x, y, hiltW, h, 0, 0, SABER_PICTURE_HILT, 1, uiSaberColorShaders[SABER_BLUE] );
-		trap_R_SetColor( colour );
-		UI_DrawHandlePic( from, y, x + w - from, h, glow );
-		trap_R_SetColor( NULL );
-		UI_DrawHandlePic( from, y, x + w - from, h, core );
-		return;
-	}
-	trap_R_SetColor( colour );
-	UI_DrawHandlePic( x, y, w, h, glow );
-	trap_R_SetColor( NULL );
-	UI_DrawHandlePic( x, y, w, h, core );
-	UI_DrawHandlePic( x, y, w, h, hilt );
 }
 
 static void UI_DrawSaberSwatch( rectDef_t *rect ) {
@@ -2246,25 +2214,24 @@ static void UI_DrawSaberSwatch( rectDef_t *rect ) {
 		uiInfo.effectsColor = UI_SaberNearestColor( rgb );
 		UI_SetColor1( uiInfo.effectsColor, NULL );
 	}
-	// the picture at its own proportions (8 to 1), in the middle of the pop-up's bar
-	{
-		float w = rect->h * 8 > rect->w ? rect->w : rect->h * 8;
-
-		UI_DrawSaberPicture( rect->x + ( rect->w - w ) / 2, rect->y, w, rect->h, rgb );
-	}
+	// the player's lightsaber in 3D, lying flat, its blade in the colour (ui_charselect.c)
+	UI_Saber3D_Draw( rect, 0, rgb );
 }
 
 static void UI_DrawEffects(rectDef_t *rect, float scale, vec4_t color)
 {
 	int rgb[3];
 
-	if ( UI_SaberOwnColor( rgb ) && !( !UI_TrueJediEnabled() && serverGameType >= GT_TEAM
-		&& ( (int)trap_Cvar_VariableValue( "ui_myteam" ) == TEAM_RED || (int)trap_Cvar_VariableValue( "ui_myteam" ) == TEAM_BLUE ) ) )
-	{ // a colour of the player's own (a team game's blade is the team's)
-		UI_DrawSaberPicture( rect->x, rect->y, rect->w, rect->h, rgb );
-		return;
+	if ( !( UI_SaberOwnColor( rgb ) && !( !UI_TrueJediEnabled() && serverGameType >= GT_TEAM
+		&& ( (int)trap_Cvar_VariableValue( "ui_myteam" ) == TEAM_RED || (int)trap_Cvar_VariableValue( "ui_myteam" ) == TEAM_BLUE ) ) ) )
+	{ // one of JK2's six (a team game's blade is the team's)
+		int n = uiInfo.effectsColor < 0 || uiInfo.effectsColor >= NUM_SABER_COLORS ? SABER_BLUE : uiInfo.effectsColor;
+
+		rgb[0] = saberSixRGB[n][0];
+		rgb[1] = saberSixRGB[n][1];
+		rgb[2] = saberSixRGB[n][2];
 	}
-	UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, uiSaberColorShaders[uiInfo.effectsColor]);
+	UI_Saber3D_Draw( rect, 0, rgb );		// the player's lightsaber in 3D, lying flat (ui_charselect.c)
 }
 
 static void UI_DrawMapPreview(rectDef_t *rect, float scale, vec4_t color, qboolean net) {
@@ -3445,6 +3412,14 @@ static void UI_OwnerDraw(float x, float y, float w, float h, float text_x, float
 	case UI_CC_SELECTED:
 		UI_CC_DrawSelected( &rect );
 		break;
+	case UI_SABER3D:
+		{
+			int rgb[3];
+
+			UI_SaberColourRGB( rgb );
+			UI_Saber3D_Draw( &rect, (int)special, rgb );
+		}
+		break;
 	case UI_MUSIC_BAR:
 	case UI_MUSIC_TITLE:
 	case UI_MUSIC_PLAYLIST:
@@ -4374,6 +4349,8 @@ static qboolean UI_OwnerDrawHandleKey(int ownerDraw, int flags, float *special, 
     case UI_EFFECTS:
       return UI_Effects_HandleKey(flags, special, key);
       break;
+	case UI_SABER3D:
+		return UI_Saber3D_Key( (int)*special, key );
     case UI_CLANNAME:
       return UI_ClanName_HandleKey(flags, special, key);
       break;

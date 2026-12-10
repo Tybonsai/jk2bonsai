@@ -80,15 +80,17 @@ list music {
 // rowButton <name>, <label>, <script>, <descText>: a button at the right end of the row (commas: the
 // parser joins strings that follow each other).
 
-row player {
+row player {	// your name, and the profile it is: each saved name has its own character and saber
 	name			profile
 	type			ITEM_TYPE_MULTI
-	text			"Profile:"
-	descText		"Your saved names, characters and saber colours. Whatever you change on this page belongs to the profile chosen here."
+	text			"Name:"
+	descText		"Your name. Each name you saved keeps its own character and saber: choose one from the list."
 	cvar			"ui_profile"
 	dropCvars		"ui_profile" 16 "n"
-	rowButton		profilenew, "NEW", "uiScript profile new ; ", "Another profile, starting as a copy of this one."
-	rowButton		profiledelete, "DELETE", "uiScript profile askDelete ; ", "Delete this profile. It asks first."
+	dropBox
+	rowButton		profilenew, "icon:gfx/ai_padawan/add|New name", "uiScript profile new ; ", "A new name, starting with this one's character and saber."
+	rowButton		profilerename, "icon:gfx/ai_padawan/customize|Rename", "uiScript profile rename ; ", "Change this name: emoji, colours and a font."
+	rowButton		profiledelete, "icon:gfx/ai_padawan/delete|Delete", "uiScript profile askDelete ; ", "Delete this name and what it keeps. It asks first."
 }
 
 //------------------------------------------------------------------------------------------------

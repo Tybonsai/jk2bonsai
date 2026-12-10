@@ -36,3 +36,26 @@ gfx/2d/wedge
 		rgbGen vertex
 	}
 }
+
+// a lightsaber's blade in the menus (ui_charselect.c, the 3D saber): white, tinted by the blade's colour (vertex colour)
+gfx/colour/blade3d_glow
+{
+	cull disable
+	nopicmip
+	{
+		clampmap gfx/colour/blade3d_glow
+		blendFunc GL_ONE GL_ONE
+		rgbGen vertex
+	}
+}
+
+gfx/colour/blade3d_core
+{
+	cull disable
+	nopicmip
+	{
+		clampmap gfx/colour/blade3d_core
+		blendFunc GL_ONE GL_ONE
+		rgbGen vertex
+	}
+}

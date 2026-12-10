@@ -195,6 +195,10 @@ equ trap_CC_G2_CleanModels					-762	;UI_CC_G2_CLEANMODELS
 equ trap_CC_G2_SetBoneAnim					-763	;UI_CC_G2_SETBONEANIM
 equ trap_CC_R_CapturePortrait				-764	;UI_CC_R_CAPTUREPORTRAIT
 equ trap_KT_Get								-765	;UI_KT_GET
+equ trap_G2_AddBolt							-766	;UI_G2_ADDBOLT
+equ trap_G2_SetBoltOn						-767	;UI_G2_SETBOLTON
+equ trap_G2_CopySpecific					-768	;UI_G2_COPYSPECIFIC
+equ trap_G2_GetBolt							-769	;UI_G2_GETBOLT
 
 ; JK2MV Syscalls [mvmenu]
 equ trap_CL_ContinueCurrentDownload         -301    ; UI_MVAPI_CONTINUE_DOWNLOAD

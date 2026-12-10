@@ -412,8 +412,8 @@ screen[ingame_leave] actions	{ rect 2 5 136 90 }
 screen[ingame_leave_main] body, screen[ingame_leave_restart] body, screen[ingame_leave_quit] body	{ rect 2 5 136 30 }
 screen[ingame_leave_main] actions, screen[ingame_leave_restart] actions, screen[ingame_leave_quit] actions	{ rect 2 35 136 60 }
 
-// the player (JK2's Player box, under the bar), laid out as the menu theme's page: the profile, name and
-// team colour across the top in JK2's places; then at the left the lightsaber's colour (or the stun baton) and the
+// the player (JK2's Player box, under the bar), laid out as the menu theme's page: the Name row (the profiles)
+// and the team colour across the top in JK2's places; then at the left the lightsaber's colour (or the stun baton) and the
 // character grid, at the right the Force and the chosen character under Configure Force Powers, CUSTOMIZE and
 // DELETE at its feet; the way back into the game along the bottom
 screen[ingame_player] {
@@ -423,8 +423,7 @@ screen[ingame_player] {
 screen[ingame_player] header	{ rect 20 5 390 28 }
 screen[ingame_player] body		{ rect 80 38 300 330 ; rowHeight 20 ; gap 0 }
 screen[ingame_player] page.form	{ indent 0 }
-screen[ingame_player] edit[namefield]	{ rect 0 20 300 20 }
-screen[ingame_player] custom[setcolor], screen[ingame_player] custom[setcolor_team]	{ rect 0 40 300 20 }
+screen[ingame_player] custom[setcolor], screen[ingame_player] custom[setcolor_team]	{ rect 0 20 300 20 }
 // the left column (from the box's left edge, 205 wide)
 screen[ingame_player] section[saber]		{ rect -60 66 205 54 }
 screen[ingame_player] custom[effectfield], screen[ingame_player] custom[effectfield_team]	{ rect 0 20 205 22 }

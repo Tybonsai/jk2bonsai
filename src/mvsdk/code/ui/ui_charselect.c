@@ -70,6 +70,8 @@ static qhandle_t	gridCustomIcon;
 
 static void			*selGhoul2;
 static char			selShown[MAX_QPATH * 2];
+static qboolean		selHilt;				// the standing character holds its lightsaber (model 1 of selGhoul2)
+static void			*hiltGhoul2[SABER_HILTS];	// each hilt alone, for the 3D saber (UI_Saber3D_Draw)
 static float		selYaw = 160.0f;
 static float		selDragX;
 
@@ -448,11 +450,241 @@ void UI_CC_DrawRing( rectDef_t *rect ) {
 }
 
 void UI_CC_FreeSelected( void ) {
+	int i;
+
 	if ( selGhoul2 ) {
 		trap_CC_G2_CleanModels( &selGhoul2 );
 	}
 	selGhoul2 = NULL;
 	selShown[0] = 0;
+	selHilt = qfalse;
+	for ( i = 0; i < SABER_HILTS; i++ ) {		// (Ghoul2 models do not outlive a map: made again when drawn)
+		if ( hiltGhoul2[i] ) {
+			trap_CC_G2_CleanModels( &hiltGhoul2[i] );
+		}
+		hiltGhoul2[i] = NULL;
+	}
+}
+
+/*
+===========================================================================
+Lightsabers in the menus
+
+The standing character (UI_CC_DrawSelected) holds its lightsaber lit, in the medium style's stance: the
+player's hilt bolted to its right hand as cgame bolts a weapon (bolt 0 of the body, *r_hand; the hilt's own
+bolt *flash where the blade starts), the blade drawn from there in the player's colour. The 3D saber
+(UI_Saber3D_Draw: the player pages' saber colour and the SABER COLOR pop-up's blade; ownerdraw UI_SABER3D,
+special 1-4, a hilt to choose) lies flat, the hilt at the left and the blade lit to the right.
+
+The hilt is the userinfo's saberhilt, 0-3: JK2's four (SABER_HILTS), which cgame gives the player's saber
+for every player with this engine to see (cg_weapons.c). The blade: a glow of sprites and a core line, white
+pictures tinted by the colour (gfx/colour/blade3d_glow and _core, jk2mv.shader_mv), a white heart.
+===========================================================================
+*/
+#define SABER_BLADE			40.0f			// a blade's length (SABER_LENGTH_MAX)
+#define SABER_HILT_LEN		11.0f			// about a hilt's, behind where its blade starts
+
+static const char *saberHilts[SABER_HILTS] = {
+	"models/weapons2/saber/saber_w.glm", "models/weapons2/saber_luke/saber_w.glm",
+	"models/weapons2/saber_desann/saber_w.glm", "models/weapons2/saber_reborn/saber_w.glm"
+};
+static const char *saberHiltNames[SABER_HILTS] = { "Kyle's", "Luke's", "Desann's", "A Reborn's" };
+
+const char *UI_SaberHiltModel( int hilt ) {
+	return saberHilts[hilt < 0 || hilt >= SABER_HILTS ? 0 : hilt];
+}
+
+static int Saber_Hilt( void ) {
+	int hilt = (int)trap_Cvar_VariableValue( "saberhilt" );
+
+	return hilt < 0 || hilt >= SABER_HILTS ? 0 : hilt;
+}
+
+// where a model's bolt is, and the way a blade from it points (the bolt's -Y, as cgame takes a saber's)
+static qboolean Saber_Bolt( void *g2, int model, int bolt, const vec3_t angles, const vec3_t origin, vec3_t at, vec3_t dir ) {
+	mdxaBone_t	m;
+	vec3_t		scale = { 0, 0, 0 };
+
+	if ( !g2 || !trap_G2_GetBolt( g2, model, bolt, &m, angles, origin, uiInfo.uiDC.realTime, scale ) ) {
+		return qfalse;
+	}
+	VectorSet( at, m.matrix[0][3], m.matrix[1][3], m.matrix[2][3] );
+	VectorSet( dir, -m.matrix[0][1], -m.matrix[1][1], -m.matrix[2][1] );
+	return VectorNormalize( dir ) > 0.001f;
+}
+
+// a lit blade from base along dir, in the colour (0-255 each; at full strength, as a blade is drawn)
+static void Saber_Blade( const vec3_t base, const vec3_t dir, float length, const int rgb[3], float width ) {
+	static qhandle_t	glow, core;
+	refEntity_t			s;
+	int					top = rgb[0] > rgb[1] ? ( rgb[0] > rgb[2] ? rgb[0] : rgb[2] ) : ( rgb[1] > rgb[2] ? rgb[1] : rgb[2] );
+	byte				c[3];
+	int					i;
+
+	if ( !glow ) {
+		glow = trap_R_RegisterShaderNoMip( "gfx/colour/blade3d_glow" );
+		core = trap_R_RegisterShaderNoMip( "gfx/colour/blade3d_core" );
+	}
+	for ( i = 0; i < 3; i++ ) {
+		c[i] = (byte)( top ? 255 * rgb[i] / top : 255 );
+	}
+	memset( &s, 0, sizeof( s ) );
+	s.reType = RT_SABER_GLOW;
+	VectorCopy( base, s.origin );
+	VectorCopy( dir, s.axis[0] );
+	s.saberLength = length;
+	s.radius = 2.6f * width;
+	s.customShader = glow;
+	s.shaderRGBA[0] = c[0] / 2;
+	s.shaderRGBA[1] = c[1] / 2;
+	s.shaderRGBA[2] = c[2] / 2;
+	s.shaderRGBA[3] = 255;
+	s.renderfx = RF_NOSHADOW;
+	trap_R_AddRefEntityToScene( &s );
+
+	s.reType = RT_LINE;
+	VectorMA( base, length, dir, s.origin );
+	VectorMA( base, -0.5f, dir, s.oldorigin );
+	s.customShader = core;
+	s.radius = 1.3f * width;
+	s.shaderTexCoord[0] = s.shaderTexCoord[1] = 1.0f;
+	s.shaderRGBA[0] = c[0];
+	s.shaderRGBA[1] = c[1];
+	s.shaderRGBA[2] = c[2];
+	trap_R_AddRefEntityToScene( &s );
+	s.radius = 0.5f * width;							// the white heart
+	s.shaderRGBA[0] = s.shaderRGBA[1] = s.shaderRGBA[2] = 255;
+	trap_R_AddRefEntityToScene( &s );
+}
+
+// a hilt alone (made the first time it is drawn), its *flash bolt 0
+static void *Saber_HiltModel( int hilt ) {
+	if ( !hiltGhoul2[hilt] ) {
+		if ( trap_CC_G2_InitModel( &hiltGhoul2[hilt], saberHilts[hilt], 0, 0, 0, 0, 0 ) < 0 || !hiltGhoul2[hilt] ) {
+			hiltGhoul2[hilt] = NULL;
+			return NULL;
+		}
+		trap_G2_AddBolt( hiltGhoul2[hilt], 0, "*flash" );
+	}
+	return hiltGhoul2[hilt];
+}
+
+/*
+A lightsaber lying flat in the rectangle: special 0 the player's hilt with its blade lit in rgb, 1-4 that
+hilt alone (a choice in the SABER COLOR pop-up: the chosen one framed, its name under it).
+*/
+void UI_Saber3D_Draw( rectDef_t *rect, int special, const int rgb[3] ) {
+	int			hilt = special > 0 ? ( special - 1 ) % SABER_HILTS : Saber_Hilt();
+	void		*g2 = Saber_HiltModel( hilt );
+	vec3_t		zero = { 0, 0, 0 }, at0, dir0, t = { 0, -1, 0 }, v, at, mid, from;
+	float		R[3][3], s, c, k, span, dist = 100, w = rect->w, h = rect->h;
+	refdef_t	refdef;
+	refEntity_t	ent;
+	int			i, j;
+	qboolean	alone = (qboolean)( special > 0 );
+
+	if ( alone ) {
+		h -= 12;										// (the name under it)
+	}
+	if ( !g2 || w < 4 || h < 4 || !Saber_Bolt( g2, 0, 0, zero, zero, at0, dir0 ) ) {
+		return;
+	}
+	// the turn that takes its blade's way to the view's right (Rodrigues: about dir0 x t)
+	CrossProduct( dir0, t, v );
+	s = VectorLength( v );
+	c = DotProduct( dir0, t );
+	for ( i = 0; i < 3; i++ ) {
+		for ( j = 0; j < 3; j++ ) {
+			R[i][j] = i == j ? 1.0f : 0.0f;
+		}
+	}
+	if ( s < 0.0001f ) {
+		if ( c < 0 ) {									// (pointing the other way: half a turn about up)
+			R[0][0] = R[1][1] = -1.0f;
+		}
+	} else {
+		float	K[3][3], KK[3][3];			// (filled in: the QVM's compiler takes only constant initializers)
+
+		K[0][0] = 0;		K[0][1] = -v[2];	K[0][2] = v[1];
+		K[1][0] = v[2];		K[1][1] = 0;		K[1][2] = -v[0];
+		K[2][0] = -v[1];	K[2][1] = v[0];		K[2][2] = 0;
+		k = ( 1.0f - c ) / ( s * s );
+		for ( i = 0; i < 3; i++ ) {
+			for ( j = 0; j < 3; j++ ) {
+				KK[i][j] = K[i][0] * K[0][j] + K[i][1] * K[1][j] + K[i][2] * K[2][j];
+				R[i][j] += K[i][j] + KK[i][j] * k;
+			}
+		}
+	}
+	// the middle of what shows (the hilt alone, or hilt and blade) in front of the view
+	for ( i = 0; i < 3; i++ ) {
+		at[i] = R[i][0] * at0[0] + R[i][1] * at0[1] + R[i][2] * at0[2];
+	}
+	span = alone ? SABER_HILT_LEN * 1.5f : SABER_HILT_LEN + SABER_BLADE;
+	VectorMA( at, alone ? -SABER_HILT_LEN * 0.5f : ( SABER_BLADE - SABER_HILT_LEN ) * 0.5f, t, mid );
+
+	memset( &refdef, 0, sizeof( refdef ) );
+	refdef.rdflags = RDF_NOWORLDMODEL;
+	AxisClear( refdef.viewaxis );
+	refdef.x = rect->x * uiInfo.uiDC.xscale;
+	refdef.y = rect->y * uiInfo.uiDC.yscale;
+	refdef.width = w * uiInfo.uiDC.xscale;
+	refdef.height = h * uiInfo.uiDC.yscale;
+	refdef.fov_x = RAD2DEG( 2 * atan2( span * 0.55f, dist ) );
+	refdef.fov_y = RAD2DEG( 2 * atan2( tan( DEG2RAD( refdef.fov_x ) * 0.5f ) * refdef.height / refdef.width, 1 ) );
+	if ( refdef.fov_y < 8 ) {							// (a short, wide rectangle: fit the height too)
+		refdef.fov_y = 8;
+	}
+	refdef.time = uiInfo.uiDC.realTime;
+
+	trap_R_ClearScene();
+	{	// a light in front, above and to the side: the hilts are dark metal, and the menu's scene has no other
+		vec3_t lamp;
+
+		VectorSet( lamp, dist * 0.4f, dist * 0.3f, dist * 0.4f );
+		trap_R_AddLightToScene( lamp, 260, 1.0f, 1.0f, 1.0f );
+	}
+	memset( &ent, 0, sizeof( ent ) );
+	for ( i = 0; i < 3; i++ ) {
+		for ( j = 0; j < 3; j++ ) {
+			ent.axis[j][i] = R[i][j];
+		}
+	}
+	VectorSet( from, dist, 0, 0 );
+	VectorSubtract( from, mid, ent.origin );			// (the model's own origin, so its middle is at from)
+	VectorCopy( ent.origin, ent.lightingOrigin );
+	VectorCopy( ent.origin, ent.oldorigin );
+	ent.ghoul2 = g2;
+	ent.radius = 64;
+	ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
+	ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
+	trap_R_AddRefEntityToScene( &ent );
+	if ( !alone ) {
+		VectorAdd( ent.origin, at, at );
+		Saber_Blade( at, t, SABER_BLADE, rgb, 1.0f );
+	}
+	trap_R_RenderScene( &refdef );
+
+	if ( alone ) {
+		vec4_t		edge = { 1, 0.85f, 0.3f, 1 }, dim = { 1, 1, 1, 0.75f };
+		qboolean	chosen = (qboolean)( hilt == Saber_Hilt() );
+		float		tw = uiInfo.uiDC.textWidth( saberHiltNames[hilt], 0.5f, FONT_SMALL );
+
+		if ( chosen ) {
+			uiInfo.uiDC.drawRect( rect->x, rect->y, rect->w, rect->h, 1, edge );
+		}
+		uiInfo.uiDC.drawText( rect->x + ( rect->w - tw ) * 0.5f, rect->y + rect->h - 13, 0.5f, chosen ? edge : dim,
+			saberHiltNames[hilt], 0, 0, ITEM_TEXTSTYLE_NORMAL, FONT_SMALL );
+	}
+}
+
+// a click on a hilt to choose (special 1-4): it is the player's
+qboolean UI_Saber3D_Key( int special, int key ) {
+	if ( special < 1 || special > SABER_HILTS || !( key == A_MOUSE1 || key == A_ENTER || key == A_KP_ENTER ) ) {
+		return qfalse;
+	}
+	trap_Cvar_Set( "saberhilt", va( "%i", special - 1 ) );
+	return qtrue;
 }
 
 /*
@@ -511,11 +743,17 @@ static void Sel_Update( const char *model ) {
 	int			index, first, count;
 	float		fps;
 
-	if ( selGhoul2 && !strcmp( model, selShown ) ) {
+	const char	*shown = va( "%s|%i", model, Saber_Hilt() );	// (the character and its hilt)
+
+	if ( selGhoul2 && !strcmp( shown, selShown ) ) {
 		return;
 	}
-	UI_CC_FreeSelected();
-	Q_strncpyz( selShown, model, sizeof( selShown ) );
+	if ( selGhoul2 ) {
+		trap_CC_G2_CleanModels( &selGhoul2 );
+	}
+	selGhoul2 = NULL;
+	selHilt = qfalse;
+	Q_strncpyz( selShown, shown, sizeof( selShown ) );
 	Q_strncpyz( name, model, sizeof( name ) );
 	slash = strchr( name, '/' );
 	if ( slash ) {
@@ -531,15 +769,34 @@ static void Sel_Update( const char *model ) {
 		selGhoul2 = NULL;
 		return;
 	}
-	UI_CC_Idle( Sel_OnSecondSkeleton( name ), &first, &count, &fps );
+	// its lightsaber lit, in the medium style's stance (else its idle), the hilt in its right hand
+	if ( !UI_CC_SaberStance( &first, &count, &fps ) ) {
+		UI_CC_Idle( Sel_OnSecondSkeleton( name ), &first, &count, &fps );
+	}
 	trap_CC_G2_SetBoneAnim( selGhoul2, index, "model_root", first, first + count, BONE_ANIM_OVERRIDE_LOOP, fps / 20.0f,
 		uiInfo.uiDC.realTime, -1, 0 );
+	if ( trap_G2_AddBolt( selGhoul2, 0, "*r_hand" ) == 0 ) {
+		void *hilt = NULL;
+
+		if ( trap_CC_G2_InitModel( &hilt, saberHilts[Saber_Hilt()], 0, 0, 0, 0, 0 ) >= 0 && hilt ) {
+			trap_G2_SetBoltOn( hilt, 0, 0 );			// (bolted to model 0's bolt 0: the right hand)
+			trap_G2_AddBolt( hilt, 0, "*flash" );
+			trap_G2_CopySpecific( hilt, 0, selGhoul2, 1 );
+			selHilt = qtrue;
+		}
+		if ( hilt ) {
+			trap_CC_G2_CleanModels( &hilt );
+		}
+	}
 }
 
 /*
-The chosen character, whole, on the page itself. Drag it to turn it.
+The chosen character, whole, on the page itself. Drag it to turn it. Where the page's help panel is over
+its rectangle (descWidth), it starts under the longest help the page shows (Menu_DescBottom): the look gives it
+the room above, and no help is covered.
 */
-void UI_CC_DrawSelected( rectDef_t *rect ) {
+void UI_CC_DrawSelected( rectDef_t *place ) {
+	rectDef_t	room = *place, *rect = &room;
 	refdef_t	refdef;
 	refEntity_t	ent;
 	vec3_t		angles;
@@ -547,7 +804,15 @@ void UI_CC_DrawSelected( rectDef_t *rect ) {
 	qboolean	down = UI_CC_MouseDown();
 	selState_t	*sel = Sel_State( SEL_STANDING );
 	const char	*model = UI_CC_CurrentModel();
+	float		below = Menu_DescBottom( uiPaintingMenu ) + 6;
 
+	if ( below > 6 && below > room.y && room.y + room.h - below > 60 && uiPaintingMenu->descX < room.x + room.w
+		&& uiPaintingMenu->descX + uiPaintingMenu->descWidth > room.x ) {
+		room.h -= below - room.y;
+		room.y = below;
+	}
+	mx = UI_CC_CursorX() - rect->x;
+	my = UI_CC_CursorY() - rect->y;
 	trap_Cvar_Set( "ui_cc_custom", Sel_IsCustom( model ) && UI_CC_Available() ? "1" : "0" );
 	if ( Sel_Pressed( sel ) && mx >= 0 && my >= 0 && mx < rect->w && my < rect->h ) {	// as the grid's
 		sel->dragging = qtrue;
@@ -567,23 +832,43 @@ void UI_CC_DrawSelected( rectDef_t *rect ) {
 	if ( !selGhoul2 ) {
 		return;
 	}
-	memset( &refdef, 0, sizeof( refdef ) );
-	refdef.rdflags = RDF_NOWORLDMODEL;
-	AxisClear( refdef.viewaxis );
-	refdef.x = rect->x * uiInfo.uiDC.xscale;
-	refdef.y = rect->y * uiInfo.uiDC.yscale;
-	refdef.width = rect->w * uiInfo.uiDC.xscale;
-	refdef.height = rect->h * uiInfo.uiDC.yscale;
-	refdef.fov_y = 30;
-	refdef.fov_x = RAD2DEG( 2 * atan2( tan( DEG2RAD( refdef.fov_y ) * 0.5 ) * refdef.width / refdef.height, 1 ) );
-	refdef.time = uiInfo.uiDC.realTime;
+	VectorSet( angles, 0, selYaw, 0 );
+	memset( &ent, 0, sizeof( ent ) );
+	VectorSet( ent.origin, 138, 0, -8 );		// as the Custom Character screen's whole view
+	{
+		vec3_t	at, dir;
+		float	wide = 0;						// how much more room the view takes at each side for its blade
+
+		if ( selHilt && Saber_Bolt( selGhoul2, 1, 0, angles, ent.origin, at, dir ) ) {
+			// the blade's tip, where the view (30 degrees high, looking along +x) shows it: a narrow rectangle widens
+			// evenly on both sides, as far as its height, so a lightsaber held out to the side is not cut off
+			float	scale = rect->h * 0.5f / tan( DEG2RAD( 15.0f ) ), tip;
+
+			VectorMA( at, SABER_BLADE, dir, at );
+			if ( at[0] > 1 ) {
+				tip = fabs( at[1] ) / at[0] * scale + 4;
+				wide = tip - rect->w * 0.5f;
+				wide = wide < 0 ? 0 : wide > rect->h * 0.5f ? rect->h * 0.5f : wide;
+				wide = rect->x - wide < 0 ? rect->x : wide;
+				wide = rect->x + rect->w + wide > 640 ? 640 - rect->x - rect->w : wide;
+				wide = wide < 0 ? 0 : wide;
+			}
+		}
+		memset( &refdef, 0, sizeof( refdef ) );
+		refdef.rdflags = RDF_NOWORLDMODEL;
+		AxisClear( refdef.viewaxis );
+		refdef.x = ( rect->x - wide ) * uiInfo.uiDC.xscale;
+		refdef.y = rect->y * uiInfo.uiDC.yscale;
+		refdef.width = ( rect->w + 2 * wide ) * uiInfo.uiDC.xscale;
+		refdef.height = rect->h * uiInfo.uiDC.yscale;
+		refdef.fov_y = 30;
+		refdef.fov_x = RAD2DEG( 2 * atan2( tan( DEG2RAD( refdef.fov_y ) * 0.5 ) * refdef.width / refdef.height, 1 ) );
+		refdef.time = uiInfo.uiDC.realTime;
+	}
 
 	trap_R_ClearScene();
-	memset( &ent, 0, sizeof( ent ) );
-	VectorSet( angles, 0, selYaw, 0 );
 	AnglesToAxis( angles, ent.axis );
 	VectorCopy( angles, ent.angles );
-	VectorSet( ent.origin, 138, 0, -8 );		// as the Custom Character screen's whole view
 	VectorCopy( ent.origin, ent.lightingOrigin );
 	VectorCopy( ent.origin, ent.oldorigin );
 	ent.ghoul2 = selGhoul2;
@@ -591,5 +876,14 @@ void UI_CC_DrawSelected( rectDef_t *rect ) {
 	ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 	ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
 	trap_R_AddRefEntityToScene( &ent );
+	if ( selHilt ) {
+		vec3_t	at, dir;
+		int		rgb[3];
+
+		UI_SaberColourRGB( rgb );
+		if ( Saber_Bolt( selGhoul2, 1, 0, angles, ent.origin, at, dir ) ) {
+			Saber_Blade( at, dir, SABER_BLADE, rgb, 1.0f );
+		}
+	}
 	trap_R_RenderScene( &refdef );
 }

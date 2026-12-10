@@ -1313,6 +1313,14 @@ void ClientUserinfoChanged( int clientNum ) {
 			client->pers.maxHealth, client->sess.wins, client->sess.losses, teamTask, teamLeader, jk2gameplay);
 	}
 
+	{	// its lightsaber's hilt, one of JK2's four (userinfo saberhilt; cgame gives its saber that model): "sh", only
+		// where it is not the first, so retail clients see the config string they know
+		int hilt = atoi( Info_ValueForKey( userinfo, "saberhilt" ) );
+
+		if ( hilt > 0 && hilt < 4 ) {
+			s = va( "%s\\sh\\%i", s, hilt );
+		}
+	}
 	trap_SetConfigstring( CS_PLAYERS+clientNum, s );
 
 	if (g_logClientInfo.integer)

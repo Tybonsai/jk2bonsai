@@ -1337,7 +1337,8 @@ qboolean ItemParse_engineRows( itemDef_t *item, int handle ) {
 
 // rowButton <name>, <label>, <script>, <descText>, in a setting of the list: a button at the right end of
 // the setting's row where a template shows it, which runs the script (after the template's action,
-// its click). The row makes room for it. Up to four, in order.
+// its click). The row makes room for it. Up to four, in order. A label "icon:<picture>|<name>" makes it
+// an icon as high as the row, square, tinted as the row's text, its name in a box by the mouse.
 #define MAX_ROW_BUTTONS		4
 #define ROW_BUTTON_W		50
 #define ROW_BUTTON_GAP		4
@@ -1407,16 +1408,29 @@ static int EngineRow_Buttons( menuDef_t *menu, const itemDef_t *tmpl, itemDef_t 
 		Com_Printf( S_COLOR_YELLOW "%s: menu %s is full: no buttons for %s\n", ENGINE_ROWS_FILE, menu->window.name, row->window.name );
 		return 0;
 	}
-	row->window.rectClient.w -= row->rowButtonCount * ( ROW_BUTTON_W + ROW_BUTTON_GAP );
+	{
+		float taken = 0;
+
+		for ( i = 0; i < row->rowButtonCount; i++ ) {
+			taken += ( !Q_stricmpn( row->rowButtons[i].label, "icon:", 5 ) ? row->window.rectClient.h : ROW_BUTTON_W ) + ROW_BUTTON_GAP;
+		}
+		row->window.rectClient.w -= taken;
+	}
 	for ( i = 0; i < row->rowButtonCount; i++ ) {
 		const rowButton_t	*b = &row->rowButtons[i];
 		itemDef_t			*it = UI_Alloc( sizeof( itemDef_t ) );
 		rectDef_t			r;
+		qboolean			icon = (qboolean)!Q_stricmpn( b->label, "icon:", 5 );
+		float				x = row->window.rectClient.x + row->window.rectClient.w + ROW_BUTTON_GAP;
+		int					k;
 
+		for ( k = 0; k < i; k++ ) {
+			x += ( !Q_stricmpn( row->rowButtons[k].label, "icon:", 5 ) ? row->window.rectClient.h : ROW_BUTTON_W ) + ROW_BUTTON_GAP;
+		}
 		r = row->window.rectClient;
-		r.x += r.w + ROW_BUTTON_GAP + i * ( ROW_BUTTON_W + ROW_BUTTON_GAP );
-		r.w = ROW_BUTTON_W;
-		if ( frame ) {
+		r.x = x;
+		r.w = icon ? r.h : ROW_BUTTON_W;
+		if ( frame && !icon ) {
 			itemDef_t *f = DialogStyle_Copy( frame, menu, &r );
 
 			f->window.group = row->window.group;
@@ -1441,8 +1455,20 @@ static int EngineRow_Buttons( menuDef_t *menu, const itemDef_t *tmpl, itemDef_t 
 		Vector4Copy( row->window.foreColor, it->window.foreColor );
 		it->textalignment = ITEM_ALIGN_CENTER;
 		it->textalignx = r.w / 2;
-		if ( button ) {
+		if ( button && !icon ) {
 			DialogStyle_Button( it, button );
+		}
+		if ( icon ) {
+			char		path[MAX_QPATH];
+			const char	*bar = strchr( b->label + 5, '|' );
+
+			Q_strncpyz( path, b->label + 5, bar && bar - ( b->label + 5 ) < (int)sizeof( path ) ? (int)( bar - ( b->label + 5 ) ) + 1 : (int)sizeof( path ) );
+			it->text = NULL;
+			it->rowIconTip = bar ? String_Alloc( bar + 1 ) : NULL;
+			it->window.style = WINDOW_STYLE_SHADER;
+			it->window.background = DC->registerShaderNoMip( path );
+			Vector4Copy( row->window.foreColor, it->window.foreColor );
+			it->window.flags |= WINDOW_FORECOLORSET;
 		}
 		it->engineScroll = row->engineScroll;
 		it->engineRowPlace = row->engineRowPlace;
@@ -3423,7 +3449,9 @@ static int Item_ValueKey( itemDef_t *item, int key ) {
 	return 0;
 }
 
-static void Item_PaintWrapped( const char *text, float x, float y, float width, float scale, vec4_t color, int font, float lineStep ) {
+// text wrapped to the width, a line every lineStep from y (drawn unless color is NULL); returns where the line after
+// the last would be
+static float Item_WrapText( const char *text, float x, float y, float width, float scale, vec4_t color, int font, float lineStep ) {
 	char line[512];
 	const char *p = text;
 	const char *breakPtr = NULL;
@@ -3435,7 +3463,9 @@ static void Item_PaintWrapped( const char *text, float x, float y, float width, 
 			// a word has ended: if the line no longer fits, it goes to the next one
 			if ( breakLen && DC->textWidth( line, scale, font ) > width ) {
 				line[breakLen] = '\0';
-				DC->drawText( x, y, scale, color, line, 0, 0, 0, font );
+				if ( color ) {
+					DC->drawText( x, y, scale, color, line, 0, 0, 0, font );
+				}
 				y += lineStep;
 				p = breakPtr;
 				len = breakLen = 0;
@@ -3443,10 +3473,13 @@ static void Item_PaintWrapped( const char *text, float x, float y, float width, 
 				continue;
 			}
 			if ( *p == '\n' || *p == '\0' ) {
-				if ( len ) {
+				if ( len && color ) {
 					DC->drawText( x, y, scale, color, line, 0, 0, 0, font );
 				}
 				if ( *p == '\0' ) {
+					if ( len ) {
+						y += lineStep;
+					}
 					break;
 				}
 				y += lineStep;
@@ -3464,10 +3497,15 @@ static void Item_PaintWrapped( const char *text, float x, float y, float width, 
 		}
 		p++;
 	}
+	return y;
 }
 
-// the focused item's label and help text, beside the list
-static void Item_PaintDescPanel( itemDef_t *item, menuDef_t *parent ) {
+static void Item_PaintWrapped( const char *text, float x, float y, float width, float scale, vec4_t color, int font, float lineStep ) {
+	Item_WrapText( text, x, y, width, scale, color, font, lineStep );
+}
+
+// the focused item's label and help text, beside the list (draw qfalse: only measured); returns the bottom of it
+static float Item_DescPanel( itemDef_t *item, menuDef_t *parent, qboolean draw ) {
 	float scale = parent->descScale ? parent->descScale : 1;
 	float y = parent->descY;
 
@@ -3480,11 +3518,50 @@ static void Item_PaintDescPanel( itemDef_t *item, menuDef_t *parent ) {
 		if ( n && title[n - 1] == ':' ) {
 			title[n - 1] = '\0';
 		}
-		DC->drawText( parent->descX, y, scale * 1.25f, parent->focusColor, title, 0, 0, 0, FONT_MEDIUM );
+		if ( draw ) {
+			DC->drawText( parent->descX, y, scale * 1.25f, parent->focusColor, title, 0, 0, 0, FONT_MEDIUM );
+		}
 		y += DC->textHeight( title, scale * 1.25f, FONT_MEDIUM ) + 10;
 	}
-	Item_PaintWrapped( item->descTextLong ? item->descTextLong : item->descText, parent->descX, y, parent->descWidth, scale, parent->descColor, FONT_SMALL,
-		DC->textHeight( "A", scale, FONT_SMALL ) + 4 );
+	return Item_WrapText( item->descTextLong ? item->descTextLong : item->descText, parent->descX, y, parent->descWidth, scale,
+		draw ? parent->descColor : NULL, FONT_SMALL, DC->textHeight( "A", scale, FONT_SMALL ) + 4 );
+}
+
+static void Item_PaintDescPanel( itemDef_t *item, menuDef_t *parent ) {
+	Item_DescPanel( item, parent, qtrue );
+}
+
+/*
+The lowest the help panel (descWidth) reaches on a menu: its longest help of the items that show now; 0 where
+the menu has no such panel. (The player page's standing character starts under it: ui_charselect.c.) Measured
+again at most twice a second.
+*/
+float Menu_DescBottom( menuDef_t *menu ) {
+	static menuDef_t	*was;
+	static int			when;
+	static float		bottom;
+	int					i;
+
+	if ( !menu || menu->descWidth <= 0 ) {
+		return 0;
+	}
+	if ( menu == was && DC->realTime - when < 500 && DC->realTime >= when ) {
+		return bottom;
+	}
+	was = menu;
+	when = DC->realTime;
+	bottom = 0;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		itemDef_t	*it = menu->items[i];
+		float		b;
+
+		if ( !( it->window.flags & WINDOW_VISIBLE ) || !( ( it->descText && it->descText[0] ) || ( it->descTextLong && it->descTextLong[0] ) ) ) {
+			continue;
+		}
+		b = Item_DescPanel( it, menu, qfalse );
+		bottom = b > bottom ? b : bottom;
+	}
+	return bottom;
 }
 
 float Item_Slider_ThumbPosition(itemDef_t *item) {
@@ -10000,6 +10077,36 @@ static int Menus_Raised( menuDef_t **raised ) {
 	return count;
 }
 
+// the name of the row icon the mouse is over (rowButton "icon:"), in a box by the mouse, over everything
+static void RowIcon_PaintTip( void ) {
+	menuDef_t	*menu = Menu_GetFocused();
+	itemDef_t	*over = NULL;
+	vec4_t		back = { 0.02f, 0.03f, 0.10f, 0.95f }, edge = { 0.55f, 0.85f, 1, 0.8f }, white = { 1, 1, 1, 1 };
+	float		tw, bx, by;
+	int			i;
+
+	for ( i = 0; menu && i < menu->itemCount; i++ ) {
+		itemDef_t *it = menu->items[i];
+
+		if ( it->rowIconTip && ( it->window.flags & WINDOW_VISIBLE ) && Rect_ContainsPoint( &it->window.rect, DC->cursorx, DC->cursory ) ) {
+			over = it;
+			break;
+		}
+	}
+	if ( !over || Dropdown_IsOpen() ) {
+		return;
+	}
+	tw = DC->textWidth( over->rowIconTip, 0.5f, FONT_SMALL );
+	bx = DC->cursorx + 12;
+	by = DC->cursory + 16;
+	if ( bx + tw + 10 > SCREEN_WIDTH - 4 ) {
+		bx = SCREEN_WIDTH - 4 - tw - 10;
+	}
+	DC->fillRect( bx, by, tw + 10, 20, back );
+	DC->drawRect( bx, by, tw + 10, 20, 1, edge );
+	DC->drawText( bx + 5, by + 3, 0.5f, white, over->rowIconTip, 0, 0, ITEM_TEXTSTYLE_NORMAL, FONT_SMALL );
+}
+
 void Menu_PaintAll() {
 	int i, j, raisedCount, count, first = 0;
 	menuDef_t *raised[MAX_OPEN_MENUS + 1];
@@ -10037,6 +10144,7 @@ void Menu_PaintAll() {
 		DC->paintOverlay();		// the music player's bar
 	}
 	Dropdown_Paint();		// over every menu
+	RowIcon_PaintTip();		// a row icon's name, by the mouse
 
 	if (debugMode) {
 		vec4_t v = {1, 1, 1, 1};

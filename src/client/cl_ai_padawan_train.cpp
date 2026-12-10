@@ -1176,6 +1176,19 @@ const char *CL_AIPadawanTrain_GradeName( int grade ) {
 	return Pad_GradeName( grade );
 }
 
+struct padLevels_t;
+static padLevels_t Pad_NetLevels( const std::string &net );
+static void Pad_NetNumbers( const std::string &net, int *rating, int *points, qboolean *hasPoints );
+
+// a network's test's combat rating (-1 none) and navigation points (for the registry's record)
+qboolean CL_AIPadawanTrain_NetNumbers( const char *net, int *rating, int *points, qboolean *hasPoints ) {
+	if ( !Pad_NetThere( net ) ) {
+		return qfalse;
+	}
+	Pad_NetNumbers( net, rating, points, hasPoints );
+	return qtrue;
+}
+
 // the networks practice names (pad_<id>_<date>_<time>) as the padawans they are of
 static std::string Pad_Named( std::string text ) {
 	for ( int n = 0; n < PAD_MAX && Pad_Line( n )[0]; n++ ) {
@@ -1401,6 +1414,47 @@ static bool Json_Num( const std::string &t, const char *key, double *out ) {
 	return true;
 }
 
+// the string after "key": in a JSON text, "" if none (escapes kept as they are)
+static std::string Json_Str( const std::string &t, const char *key ) {
+	size_t	at = Json_Value( t, key ), end;
+
+	if ( at == std::string::npos || t[at] != '"' ) {
+		return "";
+	}
+	for ( end = at + 1; end < t.size() && !( t[end] == '"' && t[end - 1] != '\\' ); end++ ) {
+	}
+	return t.substr( at + 1, end - at - 1 );
+}
+
+// the keys of a JSON object ("{...}"), its own only (not those of the objects in it), in their order
+static std::vector<std::string> Json_Keys( const std::string &obj ) {
+	std::vector<std::string>	keys;
+	int							depth = 0;
+
+	for ( size_t i = 0; i < obj.size(); i++ ) {
+		char c = obj[i];
+
+		if ( c == '"' ) {
+			size_t end = i + 1;
+
+			while ( end < obj.size() && !( obj[end] == '"' && obj[end - 1] != '\\' ) ) {
+				end++;
+			}
+			size_t after = obj.find_first_not_of( " \t\r\n", end + 1 );
+
+			if ( depth == 1 && after != std::string::npos && obj[after] == ':' ) {
+				keys.push_back( obj.substr( i + 1, end - i - 1 ) );
+			}
+			i = end;
+		} else if ( c == '{' || c == '[' ) {
+			depth++;
+		} else if ( c == '}' || c == ']' ) {
+			depth--;
+		}
+	}
+	return keys;
+}
+
 // the object after "key": in a JSON text ("{...}"), "" if none
 static std::string Json_Obj( const std::string &t, const char *key ) {
 	size_t	at = Json_Value( t, key ), i;
@@ -1427,6 +1481,9 @@ static std::string Json_Obj( const std::string &t, const char *key ) {
 // a network's levels, from the test every run ends with (its report's "grade": grade.py): -1 untested
 struct padLevels_t {
 	int		combat = -1, nav = -1;
+	int		rating = -1;						// its combat rating, on the Bonsai Grade's scale (-1: its test had none)
+	int		points = 0;							// its navigation points (hasPoints: its test measured them)
+	bool	hasPoints = false;
 	double	kills = -1, deaths = -1, dealt = -1, places = -1, toTarget = -1, stuck = -1, falls = -1;
 };
 
@@ -1445,6 +1502,9 @@ static padLevels_t Pad_NetLevels( const std::string &net ) {
 		std::string	combat = Json_Obj( grade, "combat" ), nav = Json_Obj( grade, "navigation" );
 
 		l.combat = Com_Clampi( 0, 5, (int)v );
+		if ( !combat.empty() && Json_Num( combat, "rating", &v ) && v >= 0 ) {
+			l.rating = (int)v;
+		}
 		if ( !combat.empty() ) {
 			Json_Num( combat, "kills_per_game", &l.kills );
 			Json_Num( combat, "deaths_per_game", &l.deaths );
@@ -1452,6 +1512,10 @@ static padLevels_t Pad_NetLevels( const std::string &net ) {
 		}
 		if ( !nav.empty() && Json_Num( nav, "level", &v ) ) {
 			l.nav = Com_Clampi( 0, 5, (int)v );
+			if ( Json_Num( nav, "points", &v ) || ( Json_Num( nav, "score", &v ) && ( v *= 100, true ) ) ) {
+				l.points = (int)floor( v + 0.5 );		// (its points: its getting-about score times 100, older reports' too)
+				l.hasPoints = true;
+			}
 			Json_Num( nav, "arrivals_per_min", &l.places );
 			Json_Num( nav, "seconds_to_target", &l.toTarget );
 			Json_Num( nav, "stucks_per_hour", &l.stuck );
@@ -1541,7 +1605,8 @@ static void Pad_LiveTable( const std::string &kind ) {
 			{ "Places reached a minute", "", 2, true, [per]( const std::string &l ) { return per( l, "arrivals", 1 ); } },
 			{ "Stuck an hour", "", 0, false, [per]( const std::string &l ) { return per( l, "stucks", 60 ); } },
 			{ "Falls an hour", "", 0, false, [per]( const std::string &l ) { return per( l, "falls", 60 ); } },
-			{ "New places a round", "", 0, true, [num]( const std::string &l ) { return num( l, "explored" ); } } };
+			{ "New places a round", "", 0, true, [num]( const std::string &l ) { return num( l, "explored" ); } },
+			{ "Force jump heights a round", "", 0, true, [num]( const std::string &l ) { return num( l, "force_heights" ); } } };
 	} else {
 		metrics = {
 			{ "Chooses as you do", "%", 1, true, [num]( const std::string &l ) { return num( l, "right" ) * 100; } },
@@ -1592,6 +1657,23 @@ static std::string Pad_LevelCell( int level ) {
 	return level < 0 ? "-" : va( "%i", level );
 }
 
+static void Pad_NetNumbers( const std::string &net, int *rating, int *points, qboolean *hasPoints ) {
+	padLevels_t l = Pad_NetLevels( net );
+
+	*rating = l.rating;
+	*points = l.points;
+	*hasPoints = l.hasPoints && l.nav >= 0 ? qtrue : qfalse;
+}
+
+// a network's combat and navigation as the tables show them: its rating and points, else (older reports) its level
+static std::string Pad_CombatCell( const padLevels_t &l ) {
+	return l.rating >= 0 ? va( "%i", l.rating ) : Pad_LevelCell( l.combat );
+}
+
+static std::string Pad_NavCell( const padLevels_t &l ) {
+	return l.hasPoints && l.nav >= 0 ? va( "%i", l.points ) : Pad_LevelCell( l.nav );
+}
+
 // its last runs of each kind (the options' pop-ups) and its networks' levels (the page), from their reports
 static void Pad_PastTables( int n ) {
 	std::vector<std::string>	nets = Pad_Networks( va( "pad_%s_", Pad_Value( n, "id" ).c_str() ) ), r, c, nv, lv;
@@ -1622,15 +1704,16 @@ static void Pad_PastTables( int n ) {
 		return Pad_Dir( now, then, higher );
 	};
 	auto num = []( const past_t &p, const char *k ) { double v = -999; Json_Num( p.report, k, &v ); return v; };
-	auto combatLv = []( const past_t &p ) { return p.lv.combat < 0 ? -999.0 : (double)p.lv.combat; };
-	auto navLv = []( const past_t &p ) { return p.lv.nav < 0 ? -999.0 : (double)p.lv.nav; };
+	// (the arrows: by its rating and points; an older report without a rating has none)
+	auto combatLv = []( const past_t &p ) { return p.lv.rating < 0 ? -999.0 : (double)p.lv.rating; };
+	auto navLv = []( const past_t &p ) { return p.lv.nav < 0 || !p.lv.hasPoints ? -999.0 : (double)p.lv.points; };
 
 	for ( size_t i = 0; i < copies.size() && i < 5; i++ ) {
 		auto right = [num]( const past_t &p ) { double v = num( p, "held_right" ); return v < 0 ? -999 : v * 100; };
 
 		r.push_back( va( "%s|%s%%%s|%s%s|%s%s", Pad_ShortDate( copies[i].net ).c_str(), Pad_Num( right( copies[i] ), 1 ).c_str(),
-			dir( copies, i, right, true ), Pad_LevelCell( copies[i].lv.combat ).c_str(), dir( copies, i, combatLv, true ),
-			Pad_LevelCell( copies[i].lv.nav ).c_str(), dir( copies, i, navLv, true ) ) );
+			dir( copies, i, right, true ), Pad_CombatCell( copies[i].lv ).c_str(), dir( copies, i, combatLv, true ),
+			Pad_NavCell( copies[i].lv ).c_str(), dir( copies, i, navLv, true ) ) );
 	}
 	for ( size_t i = 0; i < combats.size() && i < 5; i++ ) {
 		auto score = [num]( const past_t &p ) { return num( p, "kept_score" ); };
@@ -1642,7 +1725,7 @@ static void Pad_PastTables( int n ) {
 		c.push_back( va( "%s|%s|%s%s|%s%s|%s%s", Pad_ShortDate( combats[i].net ).c_str(), Pad_Num( num( combats[i], "minutes" ), 0 ).c_str(),
 			scoreCell.c_str(), dir( combats, i, score, true ),
 			Pad_Num( skill( combats[i] ), 0 ).c_str(), dir( combats, i, skill, true ),
-			Pad_LevelCell( combats[i].lv.combat ).c_str(), dir( combats, i, combatLv, true ) ) );
+			Pad_CombatCell( combats[i].lv ).c_str(), dir( combats, i, combatLv, true ) ) );
 	}
 	for ( size_t i = 0; i < navs.size() && i < 5; i++ ) {
 		auto places = [num]( const past_t &p ) { return num( p, "arrivals_per_min" ); };
@@ -1650,7 +1733,7 @@ static void Pad_PastTables( int n ) {
 
 		nv.push_back( va( "%s|%s|%s%s|%s%s|%s%s", Pad_ShortDate( navs[i].net ).c_str(), Pad_Num( num( navs[i], "minutes" ), 0 ).c_str(),
 			Pad_Num( places( navs[i] ), 2 ).c_str(), dir( navs, i, places, true ), Pad_Num( stuck( navs[i] ), 0 ).c_str(),
-			dir( navs, i, stuck, false ), Pad_LevelCell( navs[i].lv.nav ).c_str(), dir( navs, i, navLv, true ) ) );
+			dir( navs, i, stuck, false ), Pad_NavCell( navs[i].lv ).c_str(), dir( navs, i, navLv, true ) ) );
 	}
 	for ( size_t i = 0; i < all.size(); i++ ) {
 		std::string	made = Pad_NetKind( all[i].net );
@@ -1659,43 +1742,95 @@ static void Pad_PastTables( int n ) {
 			made[0] = (char)toupper( made[0] );
 		}
 		lv.push_back( va( "%s|%s|%s%s|%s%s", Pad_ShortDate( all[i].net ).c_str(), made.c_str(),
-			Pad_LevelCell( all[i].lv.combat ).c_str(), dir( all, i, combatLv, true ),
-			Pad_LevelCell( all[i].lv.nav ).c_str(), dir( all, i, navLv, true ) ) );
+			Pad_CombatCell( all[i].lv ).c_str(), dir( all, i, combatLv, true ),
+			Pad_NavCell( all[i].lv ).c_str(), dir( all, i, navLv, true ) ) );
 	}
-	Pad_Table( "ui_ai_padawanPastR", "Its reflections@0|Chooses as you do@96|Combat level@74|Navigation level@92", r );
-	Pad_Table( "ui_ai_padawanPastC", "Its combat trainings@0|Minutes@52|Score a minute@84|Bots' skill@64|Combat level@74", c );
-	Pad_Table( "ui_ai_padawanPastN", "Its navigation trainings@0|Minutes@52|Places a minute@86|Stuck an hour@80|Navigation level@92", nv );
-	Pad_Table( "ui_ai_padawanLevels", "Its networks@0|Made by@150|Combat level@74|Navigation level@92", lv );
+	Pad_Table( "ui_ai_padawanPastR", "Its reflections@0|Chooses as you do@96|Combat@74|Navigation@92", r );
+	Pad_Table( "ui_ai_padawanPastC", "Its combat trainings@0|Minutes@52|Score a minute@84|Bots' skill@64|Combat@74", c );
+	Pad_Table( "ui_ai_padawanPastN", "Its navigation trainings@0|Minutes@52|Places a minute@86|Stuck an hour@80|Navigation@92", nv );
+	// the levels of the network in use on each map it was tested on (grade.py's by_map: its last run's maps, older
+	// maps' levels carried from the networks before it), under its networks: the newest tested first
+	if ( !all.empty() ) {
+		std::string	byMap = Json_Obj( Json_Obj( Pad_ReadText( va( "networks/%s.json", Pad_Value( n, "net" ).c_str() ) ), "grade" ), "by_map" );
+		std::vector<std::pair<std::string, std::string>> maps;		// (when tested, its row)
+
+		for ( const std::string &name : Json_Keys( byMap ) ) {
+			std::string	one = Json_Obj( byMap, name.c_str() ), tested = Json_Str( one, "tested" );
+			double		cl = -1, nl = -1, cr = -1, np = 0;
+			bool		hasNp;
+
+			Json_Num( Json_Obj( one, "combat" ), "level", &cl );
+			Json_Num( Json_Obj( one, "navigation" ), "level", &nl );
+			Json_Num( Json_Obj( one, "combat" ), "rating", &cr );
+			hasNp = Json_Num( Json_Obj( one, "navigation" ), "points", &np );
+			// (its "tested" is "YYYY-MM-DD HH:MM": the month, day and time shown)
+			std::string	when = tested.size() >= 16 ? tested.substr( 5, 11 ) : tested;
+
+			maps.push_back( std::make_pair( tested, std::string( name ) + "|" + when + "|"
+				+ ( cr >= 0 ? std::string( va( "%i", (int)cr ) ) : Pad_LevelCell( (int)cl ) ) + "|"
+				+ ( hasNp && nl >= 0 ? std::string( va( "%i", (int)np ) ) : Pad_LevelCell( (int)nl ) ) ) );
+		}
+		std::stable_sort( maps.begin(), maps.end(), []( const std::pair<std::string, std::string> &a, const std::pair<std::string, std::string> &b ) {
+			return a.first > b.first;
+		} );
+		if ( !maps.empty() ) {
+			size_t	show = (std::min)( maps.size(), (size_t)4 );
+
+			lv.resize( (std::min)( lv.size(), (size_t)( TABLE_ROWS - 1 - show ) ) );
+			lv.push_back( "=By map (the one in use)|Tested|Combat|Navigation" );
+			for ( size_t i = 0; i < show; i++ ) {
+				lv.push_back( maps[i].second );
+			}
+		}
+	}
+	Pad_Table( "ui_ai_padawanLevels", "Its networks@0|Made by@150|Combat@74|Navigation@92", lv );
 }
 
 // its levels in words (the page), and how its last run changed them
-static void Pad_ShowLevels( const std::string &net ) {
+/*
+Its combat and navigation as the page says them: a number, its tier's name and its place among the padawans the
+registry lists ("Combat: 1340 - Jedi - #3 of 41", "Navigation: 260 points - Scout - #5 of 30"). The combat rating is
+on the Bonsai Grade's scale (the stock bots of skill 1 to 5 at 800 to 1600: trainer/grade.py), its tier how many of
+them it reaches; the navigation points are its getting-about score times 100, its tier the navigation level. A network
+whose report has no rating (tested before there were ratings) says its level, as it did.
+*/
+static void Pad_ShowLevels( const std::string &id, const std::string &net ) {
 	static const char	*navNames[6] = { "none yet", "Lost", "Wanderer", "Pathfinder", "Scout", "Pathmaster" };
 	padLevels_t			l = Pad_NetLevels( net );
 	std::string			from = Pad_ReportText( net, "from" ), kind = Pad_NetKind( net ), change;
+	auto				place = [&id]( int what, int value ) -> std::string {
+		int rank, of;
 
-	Train_Set( "ui_ai_padawanPageLevels", l.combat < 0 ? "Combat Level and Navigation Level: not tested yet (its next run tests them)."
-		: va( "Combat Level: %s (%i of 5)    Navigation Level: %s", l.combat ? Pad_GradeName( l.combat ) : "none yet", l.combat,
-			l.nav < 0 ? "not tested yet" : va( "%s (%i of 5)", navNames[l.nav], l.nav ) ) );
-	// (each on a line of its own on the page)
-	{
-		std::string	combat = l.combat < 0 ? std::string( "not tested yet (its next run tests it)" )
-			: std::string( l.combat ? Pad_GradeName( l.combat ) : "none yet" ) + " (" + std::to_string( l.combat ) + " of 5)";
-		std::string	nav = l.nav < 0 ? std::string( "not tested yet (its next run tests it)" )
-			: std::string( navNames[l.nav] ) + " (" + std::to_string( l.nav ) + " of 5)";
+		return CL_AIPadawanRegistry_Place( id.c_str(), what, value, &rank, &of ) ? va( " - #%i of %i", rank, of ) : "";
+	};
+	std::string			combat = l.combat < 0 ? std::string( "not tested yet (its next run tests it)" )
+		: l.rating >= 0 ? va( "%i - %s", l.rating, l.combat ? Pad_GradeName( l.combat ) : "below Initiate" ) + place( 'c', l.rating )
+		: std::string( l.combat ? Pad_GradeName( l.combat ) : "none yet" ) + " (level " + std::to_string( l.combat ) + " of 5)";
+	std::string			nav = l.nav < 0 ? std::string( "not tested yet (its next run tests it)" )
+		: l.hasPoints ? va( "%i points - %s", l.points, l.nav ? navNames[l.nav] : "below Lost" ) + place( 'n', l.points )
+		: std::string( navNames[l.nav] ) + " (level " + std::to_string( l.nav ) + " of 5)";
 
-		Train_Set( "ui_ai_padawanPageCombat", ( "Combat Level: " + combat ).c_str() );
-		Train_Set( "ui_ai_padawanPageNav", ( "Navigation Level: " + nav ).c_str() );
-	}
+	Train_Set( "ui_ai_padawanPageLevels", l.combat < 0 ? "Combat and Navigation: not tested yet (its next run tests them)."
+		: ( "Combat: " + combat + "    Navigation: " + nav ).c_str() );
+	Train_Set( "ui_ai_padawanPageCombat", ( "Combat: " + combat ).c_str() );		// (each on a line of its own on the page)
+	Train_Set( "ui_ai_padawanPageNav", ( "Navigation: " + nav ).c_str() );
 	if ( !from.empty() && Pad_NetThere( from ) && l.combat >= 0 ) {
 		padLevels_t	was = Pad_NetLevels( from );
 		std::string	parts;
 
-		if ( was.combat >= 0 && was.combat != l.combat ) {
-			parts += va( "Combat %i -> %i", was.combat, l.combat );
+		if ( was.rating >= 0 && l.rating >= 0 ) {			// (its rating and points where both have them, else levels)
+			if ( was.rating != l.rating ) {
+				parts += va( "Combat %i -> %i", was.rating, l.rating );
+			}
+		} else if ( was.combat >= 0 && was.combat != l.combat ) {
+			parts += va( "Combat level %i -> %i", was.combat, l.combat );
 		}
-		if ( was.nav >= 0 && l.nav >= 0 && was.nav != l.nav ) {
-			parts += ( parts.empty() ? "" : ", " ) + std::string( va( "Navigation %i -> %i", was.nav, l.nav ) );
+		if ( was.hasPoints && l.hasPoints && was.nav >= 0 && l.nav >= 0 ) {
+			if ( was.points != l.points ) {
+				parts += ( parts.empty() ? "" : ", " ) + std::string( va( "Navigation %i -> %i", was.points, l.points ) );
+			}
+		} else if ( was.nav >= 0 && l.nav >= 0 && was.nav != l.nav ) {
+			parts += ( parts.empty() ? "" : ", " ) + std::string( va( "Navigation level %i -> %i", was.nav, l.nav ) );
 		}
 		if ( !parts.empty() ) {
 			change = va( "Its %s (%s) changed them: %s.", kind.c_str(), Pad_ShortDate( net ).c_str(), parts.c_str() );
@@ -1705,8 +1840,13 @@ static void Pad_ShowLevels( const std::string &net ) {
 	}
 	Train_Set( "ui_ai_padawanPageLevelsWhy", change.c_str() );
 	// (-1 fell, 1 rose, 0 neither: the line's colour)
-	Train_Set( "ui_ai_padawanPageLevelsDir", change.find( "->" ) == std::string::npos ? "0"
-		: change.find( "changed" ) != std::string::npos && ( l.combat < Pad_NetLevels( from ).combat || ( l.nav >= 0 && l.nav < Pad_NetLevels( from ).nav ) ) ? "-1" : "1" );
+	{
+		padLevels_t	was = Pad_NetLevels( from );
+		bool		fell = was.rating >= 0 && l.rating >= 0 ? l.rating < was.rating : l.combat < was.combat;
+
+		fell = fell || ( was.hasPoints && l.hasPoints ? l.points < was.points : l.nav >= 0 && l.nav < was.nav );
+		Train_Set( "ui_ai_padawanPageLevelsDir", change.find( "->" ) == std::string::npos ? "0" : fell ? "-1" : "1" );
+	}
 }
 
 // a network against the one in use, as the mouse is over it in the page's network list (ui_dropHover, ui_shared.c
@@ -1793,17 +1933,54 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	if ( run == 2 ) {
 		int el = atoi( v["elapsed"].c_str() ) / 60, mins = (int)atof( v["minutes"].c_str() );
 
+		// the map its games are on now, and the maps they are picked from, the ones now in yellow (status.txt's map
+		// and rotation, trainer/practice.py)
+		auto Pad_MapLine = []( std::map<std::string, std::string> &st, const char *more ) -> std::string {
+			std::string now = st["map"], line, rot = st["rotation"];
+			std::vector<std::string> on;
+			size_t at = 0;
+
+			while ( at <= now.size() && !now.empty() ) {
+				size_t comma = now.find( ',', at );
+				std::string m = now.substr( at, comma == std::string::npos ? std::string::npos : comma - at );
+
+				while ( !m.empty() && m[0] == ' ' ) m.erase( 0, 1 );
+				if ( !m.empty() ) on.push_back( m );
+				if ( comma == std::string::npos ) break;
+				at = comma + 1;
+			}
+			line = "Map now: " + ( now.empty() ? std::string( "starting" ) : now ) + ".";
+			if ( !rot.empty() ) {
+				std::string shown;
+
+				at = 0;
+				while ( at <= rot.size() ) {
+					size_t comma = rot.find( ',', at );
+					std::string m = rot.substr( at, comma == std::string::npos ? std::string::npos : comma - at );
+
+					while ( !m.empty() && m[0] == ' ' ) m.erase( 0, 1 );
+					if ( !m.empty() ) {
+						bool isNow = std::find( on.begin(), on.end(), m ) != on.end();
+
+						shown += ( shown.empty() ? "" : ", " ) + ( isNow ? "^3" + m + "^7" : m );
+					}
+					if ( comma == std::string::npos ) break;
+					at = comma + 1;
+				}
+				line += " Rotation: " + shown + ".";
+			}
+			return line + more;
+		};
+
 		if ( v["state"] == "grading" ) {
 			prog[0] = va( "Its %s is done and its new network written.", Run_Word( Run_Of( v["kind"] ) ) );
-			prog[1] = va( "Testing it for its Self-Reported Grade: duels with a stock bot at each skill%s.",
+			prog[1] = va( "Testing its levels on each map of its run: duels with a stock bot at each skill, then drills%s.",
 				v["grading"].empty() ? "" : va( ", game %s", v["grading"].c_str() ) );
 			prog[2] = "Lightsabers only; Force Jump, Saber Attack and Saber Defend at their highest.";
 		} else if ( v["kind"] == "navigation" ) {
 			prog[0] = va( "Navigation training for %i of %i minutes: %i round%s of games and drills played.", el, mins,
 				atoi( v["rounds"].c_str() ), atoi( v["rounds"].c_str() ) == 1 ? "" : "s" );
-			if ( !v["map"].empty() ) {
-				prog[1] = va( "The map now: %s.", v["map"].c_str() );
-			}
+			prog[1] = Pad_MapLine( v, "" );
 			if ( !v["score"].empty() ) {
 				prog[2] = va( "Score (places reached less stuck and dying, a minute): %s now, %s at the start%s%s.", v["score"].c_str(),
 					v["first"].empty() ? "-" : v["first"].c_str(), v["best"].empty() ? "" : "; the best so far: ", v["best"].c_str() );
@@ -1814,10 +1991,7 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 		} else if ( v["kind"] == "practice" ) {
 			prog[0] = va( "Combat training for %i of %i minutes: %i round%s of games played.", el, mins, atoi( v["rounds"].c_str() ),
 				atoi( v["rounds"].c_str() ) == 1 ? "" : "s" );
-			if ( !v["map"].empty() || !v["skill"].empty() ) {
-				prog[1] = va( "The map now: %s. The stock bots' skill: %s.", v["map"].empty() ? "-" : v["map"].c_str(),
-					v["skill"].empty() ? "-" : v["skill"].c_str() );
-			}
+			prog[1] = Pad_MapLine( v, v["skill"].empty() ? "" : va( " Stock bots' skill: %s.", v["skill"].c_str() ) );
 			if ( !v["score"].empty() ) {
 				prog[2] = va( "Score (kills less deaths a minute): %s now, %s at the start%s%s.", v["score"].c_str(),
 					v["first"].empty() ? "-" : v["first"].c_str(), v["best"].empty() ? "" : "; the best so far: ", v["best"].c_str() );
@@ -1844,7 +2018,7 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	Train_Set( "ui_ai_padawanPageWho", ( "It copies " + CL_AIPadawanPlay_Person() + "." + Pad_NetParts( net ) ).c_str() );
 	Train_Set( "ui_ai_padawanReflectKeeps", Pad_ReflectKeeps( net ).c_str() );
 	Pad_PastTables( n );
-	Pad_ShowLevels( net );
+	Pad_ShowLevels( id, net );
 	Train_Set( "ui_ai_padawanPageTeach", Pad_TeachWords( n ).c_str() );
 	Train_Set( "ui_ai_padawanPagePublic", CL_AIPadawanRegistry_Words( id.c_str(), qfalse ) );
 	Train_Set( "ui_ai_padawanPageBonsai", CL_AIPadawanRegistry_Bonsai( id.c_str() ) );
@@ -2065,7 +2239,11 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 			std::string	net = Pad_Value( n, "net" );
 			int			grade = Pad_NetThere( net ) ? Pad_NetGrade( net ) : -1;
 
-			if ( grade > 0 ) {
+			padLevels_t	l = Pad_NetThere( net ) ? Pad_NetLevels( net ) : padLevels_t();
+
+			if ( l.rating >= 0 ) {						// (its combat rating and tier: "Combat 1340 Jedi")
+				text += va( " - Combat %i%s%s", l.rating, grade > 0 ? " " : "", grade > 0 ? Pad_GradeName( grade ) : "" );
+			} else if ( grade > 0 ) {
 				text += va( " - Grade: %s", Pad_GradeName( grade ) );
 			} else if ( grade == 0 ) {
 				text += " - Grade: none yet";

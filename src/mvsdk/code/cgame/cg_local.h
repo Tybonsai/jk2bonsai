@@ -495,6 +495,7 @@ typedef struct {
 
 	int				icolor1;
 	int				saberRGB;		// a saber colour of the player's own, 0xRRGGBB at full strength, or -1 (userinfo color2)
+	int				saberHilt;		// its lightsaber's hilt, one of JK2's four (0-3: config string sh, userinfo saberhilt)
 
 	int				score;			// updated by score servercmds
 	int				location;		// location index for team mode
@@ -2323,7 +2324,9 @@ void CG_CreateBBRefEnts(entityState_t *s1, vec3_t origin );
 
 void CG_InitG2Weapons(void);
 void CG_ShutDownG2Weapons(void);
-void CG_CopyG2WeaponInstance(int weaponNum, void *toGhoul2);
+void CG_CopyG2WeaponInstance(int weaponNum, void *toGhoul2, int clientNum);
+void *CG_G2Weapon( int clientNum, int weapon );			// the weapon model a player's hand holds (its own hilt)
+const char *CG_SaberHiltModel( int clientNum );		// the model of a player's hilt (a thrown saber's)
 void CG_CheckPlayerG2Weapons(playerState_t *ps, centity_t *cent);
 
 extern void *g2WeaponInstances[MAX_WEAPONS];

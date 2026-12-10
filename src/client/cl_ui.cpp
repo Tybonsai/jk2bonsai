@@ -1158,6 +1158,22 @@ Ghoul2 Insert End
 		return 0;
 	case 764:	// UI_KT_GET: the kill tracker's records (cl_killtracker.cpp)
 		return CL_KillTracker_Get(args[1], args[2], VMAP(3, char, args[4]), args[4]);
+	// a lightsaber in a menu (mvsdk ui_charselect.c): the hilt bolted to the preview's hand, and where its blade starts
+	case 765:	// UI_G2_ADDBOLT: ghoul2, model, bone or tag name; the bolt's number
+		return G2API_AddBolt((g2handle_t)args[1], args[2], VMAS(3));
+	case 766:	// UI_G2_SETBOLTON: ghoul2, model, bolt info (the model and bolt it is bolted to)
+		G2API_SetBoltInfo((g2handle_t)args[1], args[2], args[3]);
+		return 0;
+	case 767:	// UI_G2_COPYSPECIFIC: from, its model, to, the model there
+		G2API_CopySpecificG2Model((g2handle_t)args[1], args[2], (g2handle_t)args[3], args[4]);
+		return 0;
+	case 768:	// UI_G2_GETBOLT: ghoul2, model, bolt, matrix out, angles, position, time, scale
+	{
+		static const qhandle_t	noModels[256] = { 0 };		// (models named by file: the list is not read)
+
+		return G2API_GetBoltMatrix((g2handle_t)args[1], args[2], args[3], VMAV(4, mdxaBone_t), VMAP(5, const vec_t, 3),
+			VMAP(6, const vec_t, 3), args[7], noModels, VMAP(8, const vec_t, 3));
+	}
 	}
 
 	if (VM_MVAPILevel(uivm) >= 3) {

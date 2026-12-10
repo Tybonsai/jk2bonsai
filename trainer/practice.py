@@ -321,16 +321,28 @@ def carry_on(start, nets, args):
     stock bots at the skill it was kept at, no help toward opponents (it learned that), its training so far
     counted on; its copy, which it is held to, is its file's own (combat training never changes it). A network
     whole-network practice made (before COMBAT TRAINING: kind "practice") is held to the copy that practice began
-    from. A copy starts afresh: skill 2, the help. --skill and --shaping given win."""
+    from. A network another kind of run made (REFLECTION, the other training) carries on from the last run of
+    this kind in its line (each report's "from", back through its parents), so combat training after a
+    navigation training is not a new start. One with no such run starts afresh: skill 2, the help. --skill and
+    --shaping given win."""
     prev = None
-    try:
-        report = json.loads(start.with_suffix(".json").read_text(encoding="utf-8"))
-        kinds = ("navigation",) if getattr(args, "kind", "") == "navigation" else ("practice", "combat")
-        prev = report if report.get("kind") in kinds else None
-    except (OSError, ValueError):
-        pass
+    kinds = ("navigation",) if getattr(args, "kind", "") == "navigation" else ("practice", "combat")
+    at, seen = start, set()
+    while at is not None and at.name not in seen and len(seen) < 64:
+        seen.add(at.name)
+        try:
+            report = json.loads(at.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            break
+        if report.get("kind") in kinds:
+            prev = report
+            break
+        parent = Path(str(report.get("from") or "")).stem
+        at = nets / f"{parent}.jkpn" if parent else None
+    if prev is not None and at != start:
+        log(f"  carrying on from its last {prev.get('kind')} run ({at.stem}), {len(seen) - 1} run(s) of other kinds since")
     teacher = start
-    if prev and prev.get("kind") == "practice":
+    if prev and prev.get("kind") == "practice" and at == start:
         root = prev.get("teacher") or prev.get("from") or ""
         if root and (nets / root).exists():
             teacher = nets / root
@@ -631,6 +643,7 @@ def practice(args, status):
                      "+set", "g_maxForceRank", "7"]       # (a Jedi Master's points: what a padawan's own Force powers have)
     fp = getattr(args, "fp", "") or ""
     servers.fp = fp if re.fullmatch(r"[0-7]-[12]-[0-3]{18}", fp) else ""
+    status.set(rotation=", ".join(servers.maps), map="")   # (the maps its games are picked from; the game shows them)
     model = teacher = critic = opt = spec = None
     human, taught = [], []
     skill, perf = was["skill"], None
@@ -667,7 +680,7 @@ def practice(args, status):
     versus, first_score = {}, None                         # (for the padawan's page: how it does against each, at the start)
     began, paused_for, rnd, steps_total, combat_steps = time.time(), 0.0, 0, 0, 0
     nav_tot = {k: 0.0 for k in ("arrivals", "stucks", "falls", "found", "explored", "nav_steps", "took_s", "took_n",
-                                "hunt_s", "hunt_n", "deaths")}
+                                "hunt_s", "hunt_n", "deaths", "force_heights")}
 
     def elapsed():
         return time.time() - began - paused_for
@@ -811,11 +824,12 @@ def practice(args, status):
                "kills": stats["kills"], "deaths": stats["deaths"], "dealt_per_min": round(stats["dealt"] / max(minutes, 1e-6), 1),
                "kl": round(stats["kl"], 4), "entropy": round(stats["entropy"], 3), "value_loss": round(stats["value_loss"], 4),
                "games_s": round(took_games, 1), "learn_s": round(stats["seconds"], 1), "shaping": round(shaping, 3),
-               "combat": round(stats["combat_steps"] / max(1, stats["steps"]), 3)}
+               "combat": round(stats["combat_steps"] / max(1, stats["steps"]), 3),
+               "maps": sorted({g["map"] for g in games if g.get("map")})}     # (the maps this round's games were on)
         if nav:
             row.update({"navigation": row.pop("combat"), "drills": sum(1 for g in games if g.get("drill")),
                         "arrivals": stats["arrivals"], "stucks": stats["stucks"], "falls": stats["falls"],
-                        "found": stats["found"], "explored": stats["explored"]})
+                        "found": stats["found"], "explored": stats["explored"], "force_heights": stats.get("force_heights", 0.0)})
             log(f"  round {rnd}: {minutes:.0f} min of play ({row['navigation']:.0%} going places, learned from; "
                 f"{row['drills']} drill{'' if row['drills'] == 1 else 's'}), arrivals {stats['arrivals']:.0f}, stuck "
                 f"{stats['stucks']:.0f}, falls {stats['falls']:.0f}, enemies found {stats['found']:.0f}, new places "
@@ -863,7 +877,8 @@ def practice(args, status):
             versus[who] = sc if who not in versus else 0.7 * versus[who] + 0.3 * sc
         maps = ", ".join(sorted({g["map"] for g in games if g.get("map")}))
         status.set(state="training", elapsed=int(elapsed()), batches=rnd, rounds=rnd, skill=skill,
-                   score=f"{perf if perf is not None else score:+.2f}", right="", map=maps, first=f"{first_score:+.2f}",
+                   score=f"{perf if perf is not None else score:+.2f}", right="", map=maps, rotation=", ".join(servers.maps),
+                   first=f"{first_score:+.2f}",
                    best=f"{best['avg']:+.2f} at skill {best['skill']} (round {best['round']})" if best is not None else "",
                    versus=", ".join(f"{who} {sc:+.2f}" for who, sc in sorted(versus.items(), key=lambda kv: kv[0] != "the stock bots")))
 
@@ -915,6 +930,7 @@ def practice(args, status):
                        "stucks_per_hour": round(nav_tot["stucks"] / max(hours, 1e-6), 1),
                        "falls_per_hour": round(nav_tot["falls"] / max(hours, 1e-6), 1),
                        "enemies_found": int(nav_tot["found"]), "new_places": int(nav_tot["explored"]),
+                       "force_heights": int(nav_tot["force_heights"]),
                        "walking_maps": navigation.merge_back(added_dir, data / "walking", say=log) if added_dir.is_dir() else {}})
         if added_dir.is_dir():                          # (kept apart too: REFLECTION makes walking/ again from its
             navigation.merge_back(added_dir, data / "walking_added", say=lambda *_a: None)   # person's play and these)
@@ -923,7 +939,7 @@ def practice(args, status):
         + (f" ({report['total_rounds']} rounds, {report['total_hours']:g} hours in {report['runs']} practices)" if was["prev"] else ""))
     shutil.rmtree(work, ignore_errors=True)                 # (its servers, games and older versions: done with)
     import grade                                            # (the Self-Reported Grade: the standard test, grade.py)
-    graded = grade.after_run(args, status, out)
+    graded = grade.after_run(args, status, out, maps=servers.maps)
     status.set(state="done", out=out.name, grade="" if graded is None else str(graded["grade"]),
                message=f"practised {rnd} rounds, up to skill {report['kept_skill']} of the stock bots")
 

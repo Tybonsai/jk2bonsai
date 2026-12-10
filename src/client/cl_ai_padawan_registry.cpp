@@ -84,6 +84,7 @@ Windows builds only (WinHTTP).
 #include <thread>
 #include <vector>
 #include <time.h>
+#include <limits.h>
 
 #ifdef _WIN32
 #include "../qcommon/https_win.h"
@@ -98,6 +99,7 @@ Windows builds only (WinHTTP).
 #define REG_KEY_OLD		"owner.key.old"
 #define REG_OWN			"public/own.txt"
 #define REG_GOT			"public/got.txt"
+#define REG_SCALE		"public/scale.txt"	// the combat ratings and navigation points of the registry's list (Reg_Scale)
 #define REG_MAX_BYTES	( 16 * 1024 * 1024 )
 #define REG_UPLOAD_MS	120000
 #define REG_SYNC_MSEC	( 10 * 60 * 1000 )	// show and share ask again after this long
@@ -463,6 +465,11 @@ static struct {
 	int									email;		// -1 not known, 0 the registry has no address of this key, 1 it has one
 	int									syncedAt;	// when the registry was last asked how the copies stand (0: never)
 	bool								loaded;
+	// the combat ratings and navigation points of every padawan the registry lists (their newest versions, as their
+	// owners' tests gave them), the best first, and how many of each there are (more than sent: an even spread)
+	std::vector<int>					scaleC, scaleN;
+	int									ofC, ofN;
+	bool								scaleKnown;
 } rg;
 
 static const char	*regSorts[3] = { "rating", "new", "name" };
@@ -562,11 +569,49 @@ static bool Reg_NetThere( const std::string &name ) {
 	return !name.empty() && FS_AIPadawanSize( va( "networks/%s.jkpn", name.c_str() ) ) > 0;
 }
 
+// the scales from an answer's first line (cs, csn, ns, nsn: registry.py scales()), kept on the disk too
+static void Reg_Scale( const regLine_t &head, bool save ) {
+	if ( !head.count( "csn" ) ) {
+		return;
+	}
+	auto numbers = []( const std::string &text ) {
+		std::vector<int>	out;
+
+		for ( size_t at = 0; at < text.size(); ) {
+			size_t comma = text.find( ',', at );
+
+			out.push_back( atoi( text.substr( at, comma - at ).c_str() ) );
+			at = comma == std::string::npos ? text.size() : comma + 1;
+		}
+		return out;
+	};
+	rg.scaleC = numbers( Reg_Get( head, "cs" ) );
+	rg.scaleN = numbers( Reg_Get( head, "ns" ) );
+	rg.ofC = Reg_Int( head, "csn" );
+	rg.ofN = Reg_Int( head, "nsn" );
+	rg.scaleKnown = true;
+	if ( save ) {
+		regLine_t	keep;
+
+		for ( const char *k : { "cs", "csn", "ns", "nsn" } ) {
+			keep[k] = Reg_Get( head, k );
+		}
+		Reg_WriteFile( REG_SCALE, Reg_Text( keep ) + "\n" );
+	}
+}
+
 static void Reg_Load( void ) {
 	if ( rg.loaded ) {
 		return;
 	}
 	rg.loaded = true;
+	{
+		std::vector<regLine_t> scale = Reg_Lines( Reg_ReadFile( REG_SCALE ) );
+
+		if ( !scale.empty() ) {
+			Reg_Scale( scale[0], false );
+		}
+	}
 	for ( const regLine_t &l : Reg_Lines( Reg_ReadFile( REG_OWN ) ) ) {
 		if ( !Reg_Get( l, "id" ).empty() ) {
 			rg.own[Reg_Get( l, "id" )] = l;
@@ -858,7 +903,7 @@ static void Reg_AskSync( const std::string &key = "" ) {
 // a padawan's network to the registry: it becomes public, or gets a new version
 static void Reg_Publish( int n, bool quiet ) {
 	std::string	id = Reg_PadValue( n, "id" ), net = Reg_PadValue( n, "net" ), name = Reg_PadValue( n, "n" ), pid = Reg_PadValue( n, "pub" );
-	std::string	clean = Reg_Clean( name ), key, kind, teachers, report;
+	std::string	clean = Reg_Clean( name ), key, kind, teachers, report, numbers;
 	regJob_t	job;
 	int			grade;
 	size_t		at;
@@ -886,6 +931,15 @@ static void Reg_Publish( int n, bool quiet ) {
 		kind = report.substr( at + 1, report.find( '"', at + 1 ) - at - 1 );
 	}
 	grade = CL_AIPadawanTrain_NetGrade( net.c_str() );
+	{
+		int			rating, points;
+		qboolean	hasPoints;
+
+		if ( CL_AIPadawanTrain_NetNumbers( net.c_str(), &rating, &points, &hasPoints ) ) {
+			numbers = ( rating >= 0 ? ",\"combat_rating\":" + std::to_string( rating ) : std::string() )
+				+ ( hasPoints ? ",\"nav_points\":" + std::to_string( points ) : std::string() );
+		}
+	}
 	for ( std::string rest = Reg_PadValue( n, "t" ); !rest.empty(); ) {		// ("<id>:<share>,...")
 		size_t		comma = rest.find( ',' ), colon;
 		std::string	one = rest.substr( 0, comma );
@@ -917,8 +971,9 @@ static void Reg_Publish( int n, bool quiet ) {
 	job.info["name"] = clean;
 	job.what = "\"name\":" + Reg_Json( name ) + ",\"looks\":{\"m\":" + Reg_Json( Reg_PadValue( n, "m" ) ) + ",\"c1\":" + Reg_Json( Reg_PadValue( n, "c1" ) )
 		+ ",\"c2\":" + Reg_Json( Reg_PadValue( n, "c2" ) ) + ",\"s\":" + Reg_Json( Reg_PadValue( n, "s" ) )
-		+ ",\"fp\":" + Reg_Json( Reg_PadValue( n, "fp" ) ) + "},\"record\":{\"kind\":" + Reg_Json( kind )
-		+ ( grade >= 0 ? ",\"self_grade\":" + std::to_string( grade ) : std::string() ) + ",\"teachers\":[" + teachers + "]}";
+		+ ",\"fp\":" + Reg_Json( Reg_PadValue( n, "fp" ) ) + ",\"sh\":" + Reg_Json( Reg_PadValue( n, "sh" ) )
+		+ "},\"record\":{\"kind\":" + Reg_Json( kind )
+		+ ( grade >= 0 ? ",\"self_grade\":" + std::to_string( grade ) : std::string() ) + numbers + ",\"teachers\":[" + teachers + "]}";
 	if ( Reg_IsPid( pid ) ) {
 		job.what += ",\"pid\":" + Reg_Json( pid );
 	}
@@ -942,16 +997,15 @@ static std::string Reg_Bonsai( const regLine_t &r, bool retired, bool shortly ) 
 	int			bg = Reg_Int( r, "bg", -1 ), need = Reg_Int( r, "need" ), rk = Reg_Int( r, "rk" ), pg = Reg_Int( r, "pg", -1 );
 	std::string	text;
 
-	if ( bg > 0 ) {
-		text = "Bonsai Grade: " + Reg_GradeName( bg ) + ( retired ? " (retired)" : "" );
-		if ( !shortly ) {
-			text += va( ", rating %i", Reg_Int( r, "br" ) );
-		}
+	if ( bg > 0 ) {			// "Bonsai Grade: 1412 - Jedi Knight - #7 of 40": its rating, its tier and its place
+		text = va( "Bonsai Grade: %i - ", Reg_Int( r, "br" ) ) + Reg_GradeName( bg ) + ( retired ? " (retired)" : "" );
 		if ( rk > 0 && !retired ) {
-			text += va( ", rank %i of %i", rk, Reg_Int( r, "of" ) );
+			text += va( " - #%i of %i", rk, Reg_Int( r, "of" ) );
 		}
 	} else if ( bg == 0 ) {
-		text = std::string( "Bonsai Grade: none" ) + ( retired ? " (retired)" : "" ) + ( shortly ? "" : "; it stands below the weakest stock bot" );
+		text = va( "Bonsai Grade: %i - below Initiate", Reg_Int( r, "br" ) ) + std::string( retired ? " (retired)" : "" )
+			+ ( rk > 0 && !retired ? va( " - #%i of %i", rk, Reg_Int( r, "of" ) ) : "" )
+			+ ( shortly ? "" : "; it stands below the weakest stock bot" );
 	} else {
 		text = va( "Bonsai Grade: after %i more duel%s", need, need == 1 ? "" : "s" );
 		if ( pg > 0 ) {
@@ -1076,8 +1130,13 @@ static void Reg_Show( void ) {
 			bool		retired = Reg_Get( *p, "st" ) == "retired";
 			const char	*can = Reg_Can( *p );
 
-			bonsai = bg > 0 ? Reg_GradeName( bg ) : bg == 0 ? "none" : va( "%i of %i duels", bn, bn + need );
+			// (each with its number: the Bonsai rating, the combat rating its owner's test gave it)
+			bonsai = bg > 0 ? va( "%i ", Reg_Int( *p, "br" ) ) + Reg_GradeName( bg ) : bg == 0 ? va( "%i, none", Reg_Int( *p, "br" ) )
+				: va( "%i of %i duels", bn, bn + need );
 			self = sg > 0 ? Reg_GradeName( sg ) : sg == 0 ? "none" : "-";
+			if ( Reg_Int( *p, "cr", -1 ) >= 0 ) {
+				self = va( "%i ", Reg_Int( *p, "cr" ) ) + ( sg > 0 ? self : std::string() );
+			}
 			if ( !strcmp( can, "mine" ) ) {
 				note = "yours";
 			} else if ( Reg_Fit( *p ) != FIT_YES || !strcmp( Reg_Here( *p ), "bad" ) ) {
@@ -1227,6 +1286,7 @@ static void Reg_TookSync( regJob_t &j ) {
 		std::set<std::string> seen;
 
 		rg.email = Reg_Int( mine[0], "email" ) ? 1 : 0;
+		Reg_Scale( mine[0], true );
 		for ( size_t i = 1; i < mine.size(); i++ ) {
 			const regLine_t	&p = mine[i];
 			int				n = Reg_PadByPid( Reg_Get( p, "pid" ) );
@@ -1241,7 +1301,7 @@ static void Reg_TookSync( regJob_t &j ) {
 			o["st"] = Reg_Get( p, "st" );
 			o["nv"] = Reg_Get( p, "v" );
 			o["nsha"] = Reg_Get( p, "sha" );
-			Reg_CopyKeys( o, p, { "bg", "br", "bn", "need", "rk", "of", "pv", "pg", "pr", "hid", "dl" } );
+			Reg_CopyKeys( o, p, { "bg", "br", "bn", "need", "rk", "of", "pv", "pg", "pr", "hid", "dl", "cr", "np" } );
 			Reg_PadSet( n, "pst", Reg_Get( p, "st" ) == "retired" ? "r" : "" );
 			seen.insert( id );
 		}
@@ -1318,6 +1378,7 @@ static void Reg_Took( regJob_t &j ) {
 			break;
 		}
 		rg.latest = Reg_Int( lines[0], "latest" );
+		Reg_Scale( lines[0], true );
 		if ( rg.view == 2 || ( Reg_Int( lines[0], "arch" ) != 0 ) != ( rg.view == 1 ) ) {
 			break;					// (the answer to a list that shows no more: the view was switched since)
 		}
@@ -1625,7 +1686,36 @@ const char *CL_AIPadawanRegistry_Words( const char *id, qboolean shortly ) {
 	return out;
 }
 
-// A padawan's Bonsai Grade, for its page: "Bonsai Grade: Jedi Knight, rank 2 of 9", or why it has none
+/*
+Where a combat rating (kind 'c') or navigation points ('n') place a padawan among those the registry lists: its rank
+(1 the best) of how many, counting it in if it is not among them (not public, or its listed version's number is not
+this one). False while the registry was never asked.
+*/
+qboolean CL_AIPadawanRegistry_Place( const char *id, int kind, int value, int *rank, int *of ) {
+	Reg_Load();
+	if ( !rg.scaleKnown ) {
+		return qfalse;
+	}
+	const std::vector<int>	&s = kind == 'c' ? rg.scaleC : rg.scaleN;
+	int						total = kind == 'c' ? rg.ofC : rg.ofN, above = 0;
+	bool					in = false;
+	auto					it = rg.own.find( id );
+
+	for ( int x : s ) {
+		above += x > value;
+	}
+	if ( !s.empty() && total > (int)s.size() ) {
+		above = (int)( (double)above * total / s.size() + 0.5 );		// (an even spread of them: scaled to all)
+	}
+	if ( it != rg.own.end() && Reg_IsPid( Reg_Get( it->second, "pid" ) ) && it->second.count( kind == 'c' ? "cr" : "np" ) ) {
+		in = Reg_Int( it->second, kind == 'c' ? "cr" : "np", INT_MIN ) == value;
+	}
+	*rank = above + 1;
+	*of = total + ( in ? 0 : 1 );
+	return qtrue;
+}
+
+// A padawan's Bonsai Grade, for its page: "Bonsai Grade: 1412 - Jedi Knight - #7 of 40", or why it has none
 const char *CL_AIPadawanRegistry_Bonsai( const char *id ) {
 	static char	out[160];
 	int			n = Reg_PadFind( id );
@@ -1674,9 +1764,9 @@ const char *CL_AIPadawanRegistry_Duel( const char *id, int *bonsai ) {
 		} else if ( bg < 0 ) {
 			text = va( "%i of %i duels", bn, bn + need );
 		} else if ( bg == 0 ) {
-			text = "Below the stock bots";
+			text = va( "Bonsai %i, below the stock bots", Reg_Int( r, "br" ) );
 		} else {
-			text = Reg_GradeName( bg ) + ( rk > 0 && !retired ? va( ", rank %i", rk ) : "" );
+			text = va( "Bonsai %i ", Reg_Int( r, "br" ) ) + Reg_GradeName( bg ) + ( rk > 0 && !retired ? va( " #%i", rk ) : "" );
 		}
 	}
 	Q_strncpyz( out, ( retired ? "Retired, " + text : text ).c_str(), sizeof( out ) );
@@ -1940,6 +2030,9 @@ static void CL_AIPadawanRegistry_f( void ) {
 			line["net"] = Reg_Get( g, "net" );
 			if ( !Reg_Get( g, "fp" ).empty() ) {
 				line["fp"] = Reg_Get( g, "fp" );			// (its side and Force powers, as its owner set them)
+			}
+			if ( !Reg_Get( g, "sh" ).empty() ) {
+				line["sh"] = Reg_Get( g, "sh" );			// (its lightsaber's hilt)
 			}
 			Cbuf_AddText( va( "ai_padawan spawn \"%s\"\n", Reg_Text( line ).c_str() ) );
 			Reg_Say( Reg_Clean( Reg_Get( g, "n" ) ) + " was asked into the game." );

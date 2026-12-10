@@ -243,6 +243,14 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	// (w_force.c WP_InitForcePowers), and the server's Force Rules and rank apply to them as to a player's
 	Com_sprintf( extra, sizeof( extra ), "\\ai_padawan\\%s\\ai_padawan_owner\\%i\\forcepowers\\%s%s%s", id, ownerNum, fp,
 		net[0] ? "\\ai_padawan_net\\" : "", net );
+	{
+		char hilt[4];											// its lightsaber's hilt (sh, 1-3; 0 JK2's first): saberhilt
+
+		AIPadawan_Value( line, "sh", hilt, sizeof( hilt ) );
+		if ( hilt[0] >= '1' && hilt[0] <= '3' && !hilt[1] ) {
+			Q_strcat( extra, sizeof( extra ), va( "\\saberhilt\\%s", hilt ) );
+		}
+	}
 	if ( G_AddBotFromInfo( botinfo, skill, team, 0, NULL, extra ) < 0 ) {
 		return;
 	}

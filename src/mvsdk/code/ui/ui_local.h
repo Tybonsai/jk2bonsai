@@ -1263,6 +1263,13 @@ void trap_R_AddRefEntityToScene2( const refEntity_t *re );           // Level: 3
 #define UI_MUSIC_PLAYLIST		315		// and every track with a tick box: the playlist
 #define UI_KT_TABLE				316		// the kill tracker's records (ui_killtracker.c)
 #define UI_KT_GET				764		// system call: the engine's records (cl_killtracker.cpp)
+#define UI_G2_ADDBOLT			765		// system calls: a lightsaber in a menu (ui_charselect.c)
+#define UI_G2_SETBOLTON			766
+#define UI_G2_COPYSPECIFIC		767
+#define UI_G2_GETBOLT			768
+#define UI_SABER3D				323		// a 3D lightsaber: special 0 the player's own hilt and colour, 1-4 a hilt to choose
+										// (saberhilt 0-3) in the player's colour
+#define SABER_HILTS				4		// JK2's hilts: models/weapons2/<saber, saber_luke, saber_desann, saber_reborn>/saber_w.glm
 #define UI_COLOUR_SABER			317		// the colour picker for the lightsaber's colour (ui_colour.c)
 #define UI_NAMEEDIT				318		// the name editor: the name, its emoji, colours and font (ui_nameedit.c)
 #define UI_AIP_PORTRAIT			319		// a picture of a character (ui_ai_padawans.c): the item's special says whose,
@@ -1279,6 +1286,16 @@ void		trap_CC_G2_CleanModels( void **ghoul2Ptr );
 qboolean	trap_CC_G2_SetBoneAnim( void *ghoul2, int modelIndex, const char *boneName, int startFrame, int endFrame,
 				int flags, float animSpeed, int currentTime, float setFrame, int blendTime );
 void		trap_CC_R_CapturePortrait( int x, int y, int w, int h, const char *model );
+int			trap_G2_AddBolt( void *ghoul2, int modelIndex, const char *name );
+void		trap_G2_SetBoltOn( void *ghoul2, int modelIndex, int boltInfo );
+void		trap_G2_CopySpecific( void *from, int modelFrom, void *to, int modelTo );
+qboolean	trap_G2_GetBolt( void *ghoul2, int modelIndex, int bolt, mdxaBone_t *matrix, const vec3_t angles,
+				const vec3_t position, int time, const vec3_t scale );
+void		UI_Saber3D_Draw( rectDef_t *rect, int special, const int rgb[3] );	// ui_charselect.c
+qboolean	UI_CC_SaberStance( int *first, int *count, float *fps );		// ui_charcreator.c
+void		UI_SaberColourRGB( int rgb[3] );								// ui_main.c: the player's blade colour
+qboolean	UI_Saber3D_Key( int special, int key );
+const char	*UI_SaberHiltModel( int hilt );
 void		UI_CC_Script( const char **args );
 // ui_charselect.c, and what it and the creator share
 void		UI_CC_DrawHeadGrid( rectDef_t *rect, int themeRows );

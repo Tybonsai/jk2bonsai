@@ -33,6 +33,8 @@ The arithmetic is trainer/walking.py's, in the same order and in doubles, so bot
 #define WALK_UNIT		512.0
 #define WALK_SECONDS	10.0
 #define WALK_NEAR		8				// PadWalk_Along looks this many rows ahead for where it is
+#define WALK_FORCE_RISE	100.0			// a jump up this high is a Force jump's (a jump without the Force reaches a ledge about
+										// 66 units up, crouched and stepping; Jump 1 130, 2 226, 3 418: bg_pmove.c forceJumpHeight)
 
 static const double	walkCarrots[2] = { 1.0, 3.0 };
 
@@ -141,12 +143,16 @@ qboolean PadWalk_Load( padWalk_t &w, const char *map ) {
 	}
 	// the high places (reached by a jump up) and those that show most of the map
 	w.high.assign( nodes, 0 );
+	w.forceHigh.assign( nodes, 0 );
 	for ( i = 0; i < (int)nodes; i++ ) {
 		for ( int e = w.outStart[i]; e < w.outStart[i + 1]; e++ ) {
 			int b = w.outTo[e];
 
 			if ( w.outAir[e] && w.mean[3 * b + 2] - w.mean[3 * i + 2] >= 48.0 ) {
 				w.high[b] = 1;
+			}
+			if ( w.outAir[e] && w.mean[3 * b + 2] - w.mean[3 * i + 2] >= WALK_FORCE_RISE ) {
+				w.forceHigh[b] = 1;
 			}
 		}
 		if ( w.steps[i] >= 20 ) {

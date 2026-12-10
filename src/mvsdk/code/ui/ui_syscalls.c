@@ -614,6 +614,28 @@ void trap_CC_R_CapturePortrait( int x, int y, int w, int h, const char *model )
 	syscall( UI_CC_R_CAPTUREPORTRAIT, x, y, w, h, model );
 }
 
+// a lightsaber in a menu: the hilt bolted to a hand, and where its blade starts (the engine's cl_ui.cpp)
+int trap_G2_AddBolt( void *ghoul2, int modelIndex, const char *name )
+{
+	return syscall( UI_G2_ADDBOLT, ghoul2, modelIndex, name );
+}
+
+void trap_G2_SetBoltOn( void *ghoul2, int modelIndex, int boltInfo )
+{
+	syscall( UI_G2_SETBOLTON, ghoul2, modelIndex, boltInfo );
+}
+
+void trap_G2_CopySpecific( void *from, int modelFrom, void *to, int modelTo )
+{
+	syscall( UI_G2_COPYSPECIFIC, from, modelFrom, to, modelTo );
+}
+
+qboolean trap_G2_GetBolt( void *ghoul2, int modelIndex, int bolt, mdxaBone_t *matrix, const vec3_t angles,
+						  const vec3_t position, int time, const vec3_t scale )
+{
+	return syscall( UI_G2_GETBOLT, ghoul2, modelIndex, bolt, matrix, angles, position, time, scale );
+}
+
 // the kill tracker's records (the engine's cl_killtracker.cpp says what kind and index ask for)
 int trap_KT_Get( int kind, int index, char *buf, int size )
 {

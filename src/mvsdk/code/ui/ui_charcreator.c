@@ -879,6 +879,16 @@ void UI_CC_Idle( qboolean secondSkeleton, int *first, int *count, float *fps ) {
 	}
 }
 
+// the stance with a lightsaber lit in the medium style (BOTH_STAND2, as bg_movesets.c stands a player with the
+// medium style): its first frame, frames and speed; qfalse where the animation file has none. Both skeletons
+// play JK2's frames at JK2's numbers.
+qboolean UI_CC_SaberStance( int *first, int *count, float *fps ) {
+	if ( !CC_ReadWholeFile( CC_ANIM_FILE ) ) {
+		return qfalse;
+	}
+	return CC_AnimRow( "BOTH_STAND2", first, count, fps );
+}
+
 static int CC_FindInSlot( int slot, const char *id ) {
 	int i;
 

@@ -500,10 +500,12 @@ void CL_AIPadawanRegistry_NewNetwork( const char *id );
 const char *CL_AIPadawanRegistry_Words( const char *id, qboolean shortly );
 const char *CL_AIPadawanRegistry_Duel( const char *id, int *bonsai );
 const char *CL_AIPadawanRegistry_Bonsai( const char *id );
+qboolean CL_AIPadawanRegistry_Place( const char *id, int kind, int value, int *rank, int *of );	// 'c' combat, 'n' navigation
 int CL_AIPadawanRegistry_GotCount( void );
 qboolean CL_AIPadawanRegistry_Got( int i, char *who, int whoSize, char *name, int nameSize, char *net, int netSize, int *grade, qboolean *bonsai );
 int CL_AIPadawanTrain_NetGrade( const char *net );		// a network's Self-Reported Grade, -1: not tested
 const char *CL_AIPadawanTrain_GradeName( int grade );
+qboolean CL_AIPadawanTrain_NetNumbers( const char *net, int *rating, int *points, qboolean *hasPoints );	// its test's
 void CL_AIPadawanPlay_AddOwn( const char *file, int client, int from, int to, int played, long long real );
 void CL_KillTracker_Gamestate( void );
 void CL_KillTracker_Snapshot( void );

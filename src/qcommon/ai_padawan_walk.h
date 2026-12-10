@@ -23,6 +23,7 @@ typedef struct {
 	std::vector<double>						outCost;		// seconds
 	std::vector<char>						outAir;			// the move is through the air (a jump or a drop)
 	std::vector<char>						high;			// a row reached by a jump up (48 units or more)
+	std::vector<char>						forceHigh;		// ... one only a Force jump reaches (WALK_FORCE_RISE or more)
 	std::vector<int>						vantage;		// the rows stood in 1 s or more, most enemies in sight first
 } padWalk_t;
 

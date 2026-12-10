@@ -5,7 +5,7 @@ The player's AI Padawans
 Characters of the player's own that join a game as bots (the game code's side: g_ai_padawan.c). Up
 to AI_PADAWAN_MAX of them are kept, in the settings ui_ai_padawan0 to ui_ai_padawan15, each a line
 of keys and values: what a profile keeps (ui_profiles.c: n name, m model, c1 color1, c2 color2, ca
-the custom character last applied), and
+the custom character last applied, sh the lightsaber's hilt), and
 
   s   skill, 1 to 5      id  what tells it from the others for good, whatever it is renamed to
   who the player it copies: "me", this computer's player (client/cl_ai_padawan_play.cpp keeps their play)
@@ -724,7 +724,7 @@ qboolean UI_AIPadawans_Frame( void ) {
 
 // AI Padawan n's line as the server takes it, and its name
 static qboolean AIPadawan_ForServer( int n, char *out, int size, char *name, int nameSize, char *id, int idSize ) {
-	static const char	*keys[] = { "n", "m", "c1", "c2", "s", "id", "b", "net", "fp" };
+	static const char	*keys[] = { "n", "m", "c1", "c2", "sh", "s", "id", "b", "net", "fp" };
 	char	line[AI_PADAWAN_SIZE];
 	int		i;
 
@@ -1365,7 +1365,8 @@ A stats table (ownerdraw UI_AIP_TABLE; special: which, below), from cvars the en
 cl_ai_padawan_train.cpp, "The stats tables"): <prefix>Head, its columns "<name>@<width>|..." (width 0: the room
 the others leave; the first column is left-aligned, the others right-aligned), and <prefix>0 to <prefix>7, a row
 each, its cells "|" apart. A cell ending ~u is better than what it is compared with: green, with an arrow up; ~d
-worse: red, an arrow down; ~s the same: white. A cell starting # is a little chart of its values (0 to 99).
+worse: red, an arrow down; ~s the same: white. A cell starting # is a little chart of its values (0 to 99). A row
+starting = is a head of its own (a second table in the same columns): drawn as the head is, with a line under it.
 Nothing is drawn while the head is empty. The item's forecolor is the text's, its outlinecolor the charts'.
 ===========================================================================
 */
@@ -1505,6 +1506,18 @@ void UI_AIPadawans_DrawTable( int which, float x, float y, float w, float h ) {
 			break;
 		}
 		ty = y + TABLE_ROW * ( r + 1 ) + 1;
+		if ( row[0] == '=' ) {							// (a head within the table)
+			n = Table_Split( row + 1, cells );
+			for ( i = 0; i < n && i < cols; i++ ) {
+				float tw = uiInfo.uiDC.textWidth( cells[i], TABLE_SCALE * 0.9f, CARD_FONT );
+
+				uiInfo.uiDC.drawText( i ? rights[i] - tw - 2 : lefts[i] + 2, ty + 1, TABLE_SCALE * 0.9f, dim, cells[i], 0, 0,
+					ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+			}
+			Cards_Colour( colour, text[0], text[1], text[2], 0.25f );
+			uiInfo.uiDC.fillRect( x, ty + TABLE_ROW - 2, w, 1, colour );
+			continue;
+		}
 		if ( r & 1 ) {
 			Cards_Colour( colour, 1, 1, 1, 0.035f );
 			uiInfo.uiDC.fillRect( x, ty - 1, w, TABLE_ROW, colour );
