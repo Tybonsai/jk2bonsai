@@ -155,13 +155,15 @@ screen ai_padawan_prune {
 	button noText { label "NO" do { close ai_padawan_prune } }
 }
 
-// an own AI Padawan's sharing page, opened by SHARE on its page (ai_padawan_page.txt): the engine fills it
+// an own AI Padawan's sharing page, opened by the share icon of its card in the Overview (uiScript ai_padawan share <n>,
+// which names it as its page would: ui_ai_padawanPageId, cleared again as this closes): the engine fills it
 // (ai_padawan_registry share: ui_ai_padawanShareName, ...Share0 to 3, ...ShareMode none, public, retired, foreign or
 // off, ...ShareCan publish or upload)
 screen ai_padawan_share {
 	role panel
 	context both
 	onOpen { exec "ai_padawan_registry share" setFocus backText }
+	onClose { uiScript ai_padawan pageClosed }
 	onEsc { close ai_padawan_share }
 	text screenTitle { role title label "Share AI Padawan" }
 	text name { cvar "ui_ai_padawanShareName" }

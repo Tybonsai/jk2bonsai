@@ -48,8 +48,16 @@ or the screen closes without (nothing made, the player's own back).
                                   <id> teachers), START then runs it. For practice the free-for-all maps of the arenas' files
                                   go into ui_ai_padawanMap<n> (One Map's list; a map without bot routes says so), and while
                                   it shows ui_ai_padawanPracMaps says which maps it practises on
-  uiScript ai_padawan forceRules  the practice options' SET: the Force Rules pop-up for Host Game's rules or for the
-                                  practice's own (cl_ai_padawanPracticeForce; ui_forceRulesFor, ui_main.c)
+  uiScript ai_padawan forceRules <combat|navigate>  combat or navigation training's Force Rules row's SET, as the row
+                                  says (cl_ai_padawanCombatForce, cl_ai_padawanNavigateForce): the Force Rules pop-up for
+                                  that training's own rules (ui_forceRulesFor combat or navigate, ui_main.c) or for Host
+                                  Game's, or the padawan's own Force powers page
+  uiScript ai_padawan force <begin|end>  its Force powers page (ai_padawan_force, model/ai_padawans.txt): its side and
+                                  a level for each power, as the player's own page has them (ui_force.c, UI_ForcePadawan_Begin),
+                                  kept in its line as fp, a player's forcepowers (the game reads them when it joins:
+                                  g_ai_padawan.c; the server's Force Rules and rank apply to them). Opened over Customize
+                                  AI Padawan, Create New AI Padawan, or a training's options (ui_ai_padawanForce holds them
+                                  meanwhile; ui_ai_padawanForceLine says them in a line)
   uiScript ai_padawan run <what>  the page's buttons, for the AI Padawan it shows: train, practice, stop, takeout, delete
                                   (it and its networks), use <row> (a network of its history back in use); cpu, cuda,
                                   cancel: the answer to the trainer's download question
@@ -62,6 +70,7 @@ or the screen closes without (nothing made, the player's own back).
 ===========================================================================
 */
 #include "ui_local.h"
+#include "ui_force.h"
 
 #define AI_PADAWAN_MAX			16
 #define AI_PADAWAN_SIZE		1024
@@ -69,6 +78,9 @@ or the screen closes without (nothing made, the player's own back).
 #define AI_PADAWAN_MENU		"ai_padawans"			// Customize AI Padawan
 #define AI_PADAWAN_CREATE		"ai_padawan_create"		// Create New AI Padawan
 #define AI_PADAWAN_SKILL		"4"
+#define AI_PADAWAN_FORCE		32
+// the Force powers of one with none (a player without any of their own): JK2's own default for a player
+#define AI_PADAWAN_FORCE_DEFAULT	"7-1-032330000000001333"
 #define AI_PADAWAN_PROFILES		16			// (ui_profiles.c's PROFILE_MAX)
 #define AI_PADAWAN_PUB_ROWS		8			// the rows of the Public part's list (the engine's REG_ROWS)
 #define AI_PADAWAN_MAPS			64			// maps the practice options' One Map offers (ui_ai_padawanMap<n>)
@@ -80,6 +92,7 @@ static void			AIPadawan_Get( int n, char *out, int size );
 static qboolean		aiPadawanSession;				// this menu code put an AI Padawan's looks into the settings
 static qboolean		aiPadawanDraft;					// ... a new one's, not made yet (Create New AI Padawan)
 static int			aiPadawanCurrent = -1;
+static int			aiPadawanForceOf = -1;			// its Force powers page is open for this one, without Customize
 static char			aiPadawanMaps[AI_PADAWAN_MAPS][MAX_QPATH];		// One Map's list: the map of each row
 static qboolean		aiPadawanMapRoutes[AI_PADAWAN_MAPS];			// it has bot routes
 static int			aiPadawanMapCount;
@@ -302,19 +315,92 @@ static void AIPadawan_Titles( void ) {
 	}
 }
 
+// whether s is Force powers as a player's forcepowers has them: "<rank>-<side>-" and a level 0-3 for each power
+static qboolean AIPadawan_ForceOk( const char *s ) {
+	int		i, dashes = 0, digits = 0;
+
+	for ( i = 0; s[i]; i++ ) {
+		if ( s[i] == '-' ) {
+			if ( !digits || ++dashes > 2 ) {
+				return qfalse;
+			}
+			digits = 0;
+		} else if ( s[i] >= '0' && s[i] <= '9' ) {
+			if ( ( dashes == 1 && ( digits || ( s[i] != '1' && s[i] != '2' ) ) ) || ( dashes == 2 && s[i] > '3' ) ) {
+				return qfalse;
+			}
+			digits++;
+		} else {
+			return qfalse;
+		}
+	}
+	return (qboolean)( dashes == 2 && digits == NUM_FORCE_POWERS && i < AI_PADAWAN_FORCE );
+}
+
+// the player's own Force powers (a new AI Padawan copies them, as it copies their looks), JK2's default without any
+static void AIPadawan_PlayerForce( char *out, int size ) {
+	trap_Cvar_VariableStringBuffer( "forcepowers", out, size );
+	if ( !AIPadawan_ForceOk( out ) ) {
+		Q_strncpyz( out, AI_PADAWAN_FORCE_DEFAULT, size );
+	}
+}
+
+// its Force powers in a few words, beside Customize's FORCE POWERS: its side and how many powers it has
+static void AIPadawan_ForceLine( const char *fp ) {
+	const char	*levels = NULL;
+	int			i, n = 0;
+
+	for ( i = 0; fp[i]; i++ ) {
+		if ( fp[i] == '-' ) {
+			levels = fp + i;			// (the last dash: the levels follow it; the QVM has no strrchr)
+		}
+	}
+	if ( !AIPadawan_ForceOk( fp ) || !levels ) {
+		AIPadawan_SetIfOther( "ui_ai_padawanForceLine", "" );
+		return;
+	}
+	for ( i = 0; i < NUM_FORCE_POWERS; i++ ) {
+		n += levels[1 + i] > '0';
+	}
+	AIPadawan_SetIfOther( "ui_ai_padawanForceLine", va( "%s side, %i power%s", strchr( fp, '-' )[1] == '2' ? "Dark" : "Light",
+		n, n == 1 ? "" : "s" ) );
+}
+
+// the padawans that have no Force powers of their own yet (made before they had them) copy the player's
+static void AIPadawan_GiveForce( void ) {
+	char	line[MAX_INFO_STRING], mine[AI_PADAWAN_FORCE];
+	int		n;
+
+	AIPadawan_PlayerForce( mine, sizeof( mine ) );
+	for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
+		AIPadawan_Get( n, line, sizeof( line ) );
+		if ( !line[0] ) {
+			break;
+		}
+		if ( !AIPadawan_ForceOk( Info_ValueForKey( line, "fp" ) ) ) {
+			Info_SetValueForKey( line, "fp", mine );
+			trap_Cvar_Set( va( "ui_ai_padawan%i", n ), line );
+		}
+	}
+}
+
 // the settings as they are, as the line of the AI Padawan of that id (with what the settings do not hold,
 // as its line keeps it: the player it copies, its network)
 static void AIPadawan_Line( const char *id, char *out, int size ) {
 	// (t: its teachers, the engine's Pad_Teachers; pub, pst: its id in the registry and r once retired there,
 	// client/cl_ai_padawan_registry.cpp)
 	static const char	*kept[] = { "who", "net", "t", "pub", "pst" };
-	char	skill[16], line[AI_PADAWAN_SIZE];
+	char	skill[16], line[AI_PADAWAN_SIZE], force[AI_PADAWAN_FORCE];
 	int		s, n, i;
 
 	UI_Profiles_Line( out, size );
 	trap_Cvar_VariableStringBuffer( "ui_ai_padawanSkill", skill, sizeof( skill ) );
 	s = atoi( skill );
 	Q_strcat( out, size, va( "\\s\\%i\\id\\%s", s >= 1 && s <= 5 ? s : atoi( AI_PADAWAN_SKILL ), id ) );
+	trap_Cvar_VariableStringBuffer( "ui_ai_padawanForce", force, sizeof( force ) );
+	if ( AIPadawan_ForceOk( force ) ) {
+		Q_strcat( out, size, va( "\\fp\\%s", force ) );			// (its side and Force powers)
+	}
 	for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
 		AIPadawan_Get( n, line, sizeof( line ) );
 		if ( !line[0] ) {
@@ -362,10 +448,45 @@ static void AIPadawan_Use( int n ) {
 	UI_Profiles_ApplyLine( line );
 	s = atoi( Info_ValueForKey( line, "s" ) );
 	trap_Cvar_Set( "ui_ai_padawanSkill", s >= 1 && s <= 5 ? va( "%i", s ) : AI_PADAWAN_SKILL );
+	if ( AIPadawan_ForceOk( Info_ValueForKey( line, "fp" ) ) ) {
+		trap_Cvar_Set( "ui_ai_padawanForce", Info_ValueForKey( line, "fp" ) );
+	} else {
+		char mine[AI_PADAWAN_FORCE];
+
+		AIPadawan_PlayerForce( mine, sizeof( mine ) );
+		trap_Cvar_Set( "ui_ai_padawanForce", mine );
+	}
+	AIPadawan_ForceLine( UI_Cvar_VariableString( "ui_ai_padawanForce" ) );
+}
+
+// its Force powers page closes: what it shows is its own (in the settings of Customize or Create New AI Padawan, or
+// straight into its line when a training's options opened it)
+static void AIPadawan_ForceEnd( void ) {
+	char	force[AI_PADAWAN_FORCE], line[MAX_INFO_STRING];
+
+	UI_ForcePadawan_End( force, sizeof( force ) );
+	if ( !AIPadawan_ForceOk( force ) ) {
+		return;
+	}
+	trap_Cvar_Set( "ui_ai_padawanForce", force );
+	AIPadawan_ForceLine( force );
+	if ( aiPadawanForceOf >= 0 ) {
+		AIPadawan_Get( aiPadawanForceOf, line, sizeof( line ) );
+		if ( line[0] ) {
+			Info_SetValueForKey( line, "fp", force );
+			trap_Cvar_Set( va( "ui_ai_padawan%i", aiPadawanForceOf ), line );
+		}
+		aiPadawanForceOf = -1;
+	} else if ( aiPadawanSession && !aiPadawanDraft ) {
+		AIPadawan_Save();
+	}
 }
 
 // the player's own looks back into the settings
 static void AIPadawan_End( qboolean save ) {
+	if ( uiForcePadawan ) {
+		AIPadawan_ForceEnd();					// (its Force powers page was still open)
+	}
 	if ( save ) {
 		AIPadawan_Save();
 	}
@@ -603,7 +724,7 @@ qboolean UI_AIPadawans_Frame( void ) {
 
 // AI Padawan n's line as the server takes it, and its name
 static qboolean AIPadawan_ForServer( int n, char *out, int size, char *name, int nameSize, char *id, int idSize ) {
-	static const char	*keys[] = { "n", "m", "c1", "c2", "s", "id", "b", "net" };
+	static const char	*keys[] = { "n", "m", "c1", "c2", "s", "id", "b", "net", "fp" };
 	char	line[AI_PADAWAN_SIZE];
 	int		i;
 
@@ -666,6 +787,7 @@ void UI_AIPadawans_Script( const char **args ) {
 		}
 	} else if ( !Q_stricmp( what, "overview" ) ) {
 		AIPadawan_Count();						// (room for another, or all are made)
+		AIPadawan_GiveForce();					// (those made before they had Force powers of their own copy the player's)
 		trap_Cvar_Set( "ui_ai_padawanOverview", "1" );		// (the engine asks the registry about the public ones: their grades)
 	} else if ( !Q_stricmp( what, "overviewClosed" ) ) {
 		trap_Cvar_Set( "ui_ai_padawanOverview", "0" );
@@ -691,6 +813,13 @@ void UI_AIPadawans_Script( const char **args ) {
 			trap_Cvar_Set( "name", name );
 			trap_Cvar_Set( "ui_Name", name );
 			trap_Cvar_Set( "ui_ai_padawanSkill", AI_PADAWAN_SKILL );
+			{
+				char mine[AI_PADAWAN_FORCE];
+
+				AIPadawan_PlayerForce( mine, sizeof( mine ) );		// (it copies the player's Force powers too)
+				trap_Cvar_Set( "ui_ai_padawanForce", mine );
+				AIPadawan_ForceLine( mine );
+			}
 			AIPadawan_Status( "" );
 		} else if ( !Q_stricmp( step, "end" ) ) {
 			if ( aiPadawanDraft ) {
@@ -717,7 +846,9 @@ void UI_AIPadawans_Script( const char **args ) {
 		AIPadawan_Count();
 		trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s new\n", id ) );	// its own network: the base one's copy
 		Menus_CloseByName( AI_PADAWAN_CREATE );
-	} else if ( !Q_stricmp( what, "page" ) ) {
+	} else if ( !Q_stricmp( what, "page" ) || !Q_stricmp( what, "customize" ) || !Q_stricmp( what, "share" ) ) {
+		// its page; or from its card, Customize AI Padawan or SHARE on it, over the Overview (both act on the padawan
+		// whose page it would be: ui_ai_padawan, and the engine's ui_ai_padawanPageId)
 		const char *row = "";
 
 		if ( !String_Parse( args, &row ) || atoi( row ) < 0 || atoi( row ) >= count ) {
@@ -729,7 +860,13 @@ void UI_AIPadawans_Script( const char **args ) {
 		trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s page\n", Info_ValueForKey( line, "id" ) ) );
 		AIPadawan_Titles();
 		AIPadawan_Status( "" );
-		Menus_ActivateByName( "ai_padawan_page" );
+		if ( !Q_stricmp( what, "share" ) ) {
+			Menus_ActivateByName( "ai_padawan_share" );
+		} else if ( !Q_stricmp( what, "customize" ) ) {
+			Menus_ActivateByName( "ai_padawans" );
+		} else {
+			Menus_ActivateByName( "ai_padawan_page" );
+		}
 	} else if ( !Q_stricmp( what, "options" ) ) {
 		const char	*kind = "";
 		char		pid[AI_PADAWAN_ID];
@@ -752,8 +889,47 @@ void UI_AIPadawans_Script( const char **args ) {
 			Menus_ActivateByName( "ai_padawan_trainopts" );
 		}
 	} else if ( !Q_stricmp( what, "forceRules" ) ) {
-		trap_Cvar_Set( "ui_forceRulesFor", trap_Cvar_VariableValue( "cl_ai_padawanPracticeForce" ) ? "practice" : "" );
-		Menus_ActivateByName( "forcerules" );
+		const char	*kind = "combat";
+		int			mode;
+
+		String_Parse( args, &kind );
+		kind = !Q_stricmp( kind, "navigate" ) ? "navigate" : "combat";
+		mode = (int)trap_Cvar_VariableValue( !Q_stricmp( kind, "navigate" ) ? "cl_ai_padawanNavigateForce" : "cl_ai_padawanCombatForce" );
+		if ( mode == 2 ) {						// its own Force powers: its page, for the padawan whose page shows
+			int n = (int)trap_Cvar_VariableValue( "ui_ai_padawan" );
+
+			if ( n >= 0 && n < AIPadawan_Count() ) {
+				aiPadawanForceOf = n;
+				Menus_ActivateByName( "ai_padawan_force" );
+			}
+		} else {
+			trap_Cvar_Set( "ui_forceRulesFor", mode == 1 ? kind : "" );
+			Menus_ActivateByName( "forcerules" );
+		}
+	} else if ( !Q_stricmp( what, "force" ) ) {
+		const char	*step = "";
+		char		line[AI_PADAWAN_SIZE];
+
+		String_Parse( args, &step );
+		if ( !Q_stricmp( step, "begin" ) ) {
+			if ( aiPadawanForceOf >= 0 ) {		// (from a training's options: its line)
+				AIPadawan_Get( aiPadawanForceOf, line, sizeof( line ) );
+				if ( AIPadawan_ForceOk( Info_ValueForKey( line, "fp" ) ) ) {
+					trap_Cvar_Set( "ui_ai_padawanForce", Info_ValueForKey( line, "fp" ) );
+				} else {
+					AIPadawan_PlayerForce( line, sizeof( line ) );
+					trap_Cvar_Set( "ui_ai_padawanForce", line );
+				}
+				AIPadawan_Get( aiPadawanForceOf, line, sizeof( line ) );
+				AIPadawan_SetIfOther( "ui_ai_padawanForceTitle", va( "Force Powers of %s", Info_ValueForKey( line, "n" ) ) );
+			} else {
+				trap_Cvar_VariableStringBuffer( "ui_Name", line, sizeof( line ) );
+				AIPadawan_SetIfOther( "ui_ai_padawanForceTitle", va( "Force Powers of %s", line ) );
+			}
+			UI_ForcePadawan_Begin( UI_Cvar_VariableString( "ui_ai_padawanForce" ) );
+		} else if ( !Q_stricmp( step, "end" ) ) {
+			AIPadawan_ForceEnd();
+		}
 	} else if ( !Q_stricmp( what, "pageClosed" ) ) {
 		trap_Cvar_Set( "ui_ai_padawanPageId", "" );
 	} else if ( !Q_stricmp( what, "run" ) ) {
@@ -823,34 +999,39 @@ void UI_AIPadawans_Script( const char **args ) {
 ===========================================================================
 The AI Padawans Overview's cards (ownerdraw UI_AIP_CARDS): a card a padawan, sized by how many there are so they
 all show with no scrolling (1-2 side by side, then 2 by 2, 3 by 2, 3 by 3, 4 by 3 and 4 by 4 at sixteen). Each card:
-its picture, its name, its badges (a globe when it is public, a bonsai for its Bonsai Grade), its spawn and remove
-icons (lit where they would work), and three lines the engine sets (client/cl_ai_padawan_train.cpp, Pad_ShowStates):
+its picture, its name with its badges after it (a globe when it is public, a bonsai for its Bonsai Grade), its icons
+customize, share, spawn and remove (spawn and remove lit where they would work), and three lines the engine sets
+(client/cl_ai_padawan_train.cpp, Pad_ShowStates), "<label>: <value>":
 
   Training   ui_ai_padawanRowTrain<n>    whether it is being trained now, waiting, or idle
   League     ui_ai_padawanRowLeague<n>   whether it duels on the AI Padawan duel server (public), and its standing
   Spawned    ui_ai_padawanRowSpawned<n>  whether it is in the player's game: Spawning... from the click until it joins
 
 The mouse is read as the cards are drawn (as the kill tracker's table): a card under it lights up; a click on a lit
-icon spawns or removes it, a click on the rest of the card opens its page. A line cut short shows whole in a box by
+icon opens Customize AI Padawan or Share on it, spawns or removes it, a click on the rest of the card opens its page. A line cut short shows whole in a box by
 the mouse. The item's forecolor is the text's, its outlinecolor the colour of what is under the mouse. The grid as it
 is drawn is in ui_ai_padawanCards ("<columns> <rows> <x> <y> <card width> <card height> <gap>", the menus' 640 by
-480), for the tests to find a card.
+480), for the tests to find a card; where each card's badges start (after its name, so as long as its name is) is in
+ui_ai_padawanCardBadges, "<x> <y> <size>" a card.
 ===========================================================================
 */
 #define CARD_GAP		6.0f
 #define CARD_FONT		2
+#define CARD_LINE_STEP	1.15f		// a status line's step, in lines: close under each other
 
-static qhandle_t	cardPics[8];			// the badges' and icons' pictures
+static qhandle_t	cardPics[10];			// the badges' and icons' pictures
 static char			cardGrid[96];
+static char			cardBadges[512];		// where each card's badges start: "<x> <y> <size>" a card (for the tests)
 
 static void Cards_Pics( void ) {
-	static const char *names[8] = { "public", "bonsai1", "bonsai2", "bonsai3", "bonsai4", "bonsai5", "spawn", "remove" };
+	static const char *names[10] = { "public", "bonsai1", "bonsai2", "bonsai3", "bonsai4", "bonsai5", "spawn", "remove",
+									 "customize", "share" };
 	int i;
 
 	if ( cardPics[0] ) {
 		return;
 	}
-	for ( i = 0; i < 8; i++ ) {
+	for ( i = 0; i < 10; i++ ) {
 		cardPics[i] = trap_R_RegisterShaderNoMip( va( "gfx/ai_padawan/%s", names[i] ) );
 	}
 }
@@ -924,10 +1105,11 @@ void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
 	itemDef_t	*item = UI_List_Item( UI_AIP_CARDS, accent );
 	qboolean	active = UI_List_Active(), pressed = UI_List_Pressed( NULL );
 	int			count = AIPadawan_Count(), cols, rows, n, i, hoverCard = -1;
-	char		tip[3][160];
+	char		tip[4][160];
 	int			tips = 0;
+	qboolean	iconTip = qfalse;
 	float		cw, ch, s, pad, nameS, lineS, lineH, iconS;
-	char		grid[96], buf[160], fit[160];
+	char		grid[96], buf[160], fit[160], badges[512] = "";
 
 	if ( item ) {
 		x = item->window.rect.x;
@@ -958,11 +1140,6 @@ void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
 	if ( ch > 150 ) {
 		ch = 150;					// (one or two: not one tall slab each)
 	}
-	Com_sprintf( grid, sizeof( grid ), "%i %i %g %g %g %g %g", cols, rows, x, y, cw, ch, CARD_GAP );
-	if ( strcmp( grid, cardGrid ) ) {
-		Q_strncpyz( cardGrid, grid, sizeof( cardGrid ) );
-		trap_Cvar_Set( "ui_ai_padawanCards", grid );
-	}
 	// sizes grow with the card: 1 at the smallest (16 cards), up to 2
 	s = ch / 66.0f;
 	if ( s < 1 ) {
@@ -975,13 +1152,29 @@ void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
 	lineS = 0.40f + 0.12f * ( s - 1 );
 	lineH = lineS * 27.0f;
 	iconS = 13 * s;
+	// a wide card is as tall as its picture, or as its name, lines and icons under each other: nothing empty below
+	if ( cw >= 150 ) {
+		float	need = 2 * pad + nameS * 27.0f + s + 3 * lineH * CARD_LINE_STEP + 2 * s + iconS, pic = cw * 0.36f + 2 * pad;
+
+		if ( need < pic ) {
+			need = pic;
+		}
+		if ( ch > need ) {
+			ch = need;
+		}
+	}
+	Com_sprintf( grid, sizeof( grid ), "%i %i %g %g %g %g %g", cols, rows, x, y, cw, ch, CARD_GAP );
+	if ( strcmp( grid, cardGrid ) ) {
+		Q_strncpyz( cardGrid, grid, sizeof( cardGrid ) );
+		trap_Cvar_Set( "ui_ai_padawanCards", grid );
+	}
 	Cards_Colour( dim, text[0], text[1], text[2], text[3] * 0.55f );
 
 	for ( n = 0; n < count && n < AI_PADAWAN_MAX; n++ ) {
 		float		cx = x + ( n % cols ) * ( cw + CARD_GAP ), cy = y + ( n / cols ) * ( ch + CARD_GAP );
 		qboolean	hover = (qboolean)( active && Cards_In( cx, cy, cw, ch ) );
 		qboolean	wide = (qboolean)( cw >= 150 );
-		float		ps, tx, ty, right, ix;
+		float		ps, tx, ty, right;
 		char		line[AI_PADAWAN_SIZE], name[64], value[8];
 		int			bonsai, icon;
 
@@ -994,85 +1187,116 @@ void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
 			hoverCard = n;
 		}
 
-		// its picture: the card's height in a wide card, the name's line in a narrow one
+		// its picture: at the top left, as tall as its name and lines in a wide card; the name's line in a narrow one
 		ps = wide ? ch - 2 * pad : nameS * 27.0f + 2 * s;
-		if ( wide && ps > cw * 0.3f ) {
-			ps = cw * 0.3f;
+		if ( wide && ps > cw * 0.36f ) {
+			ps = cw * 0.36f;
 		}
 		UI_AIPadawans_DrawPortrait( n, cx + pad, cy + pad, ps, ps );
 
-		// the icons at the top right: remove, spawn, then the badges before them
+		// its icons, CUSTOMIZE, SHARE, spawn and remove: at the bottom right of a wide card, the top right of a narrow
+		// one (its lines take its bottom); customize and share always lit, spawn and remove where they would work
 		right = cx + cw - pad;
-		for ( icon = 1; icon >= 0; icon-- ) {
-			const char	*lit = icon ? "ui_ai_padawanRowRemove%i" : "ui_ai_padawanRowSpawn%i";
-			float		ox = right - iconS;
-			qboolean	on, over;
+		{
+			float	iy = wide ? cy + ch - pad - iconS : cy + pad;
 
-			trap_Cvar_VariableStringBuffer( va( lit, n ), value, sizeof( value ) );
-			on = (qboolean)!strcmp( value, "1" );
-			over = (qboolean)( on && active && Cards_In( ox - 1, cy + pad - 1, iconS + 2, iconS + 2 ) );
-			if ( over ) {
-				Cards_Colour( colour, accent[0], accent[1], accent[2], 0.35f );
-				uiInfo.uiDC.fillRect( ox - 1, cy + pad - 1, iconS + 2, iconS + 2, colour );
-				if ( pressed ) {
-					char		script[32];
-					const char	*args = script;
+			for ( icon = 3; icon >= 0; icon-- ) {
+				static const char	*scripts[4] = { "customize", "share", "spawn", "remove" };
+				static const char	*names[4] = { "Customize: its name, character, lightsaber and style",
+												  "Share: make it public, or what the registry has of it",
+												  "Spawn: bring it into your game", "Remove: take it out of your game" };
+				float		ox = right - iconS;
+				qboolean	on = qtrue, over;
 
-					// (its own copy: the script's own va() calls would write over va's)
-					Com_sprintf( script, sizeof( script ), "%s %i", icon ? "remove" : "spawn", n );
-					trap_S_StartLocalSound( uiInfo.uiDC.Assets.menuEnterSound, CHAN_LOCAL_SOUND );
-					UI_AIPadawans_Script( &args );
-					pressed = qfalse;			// (the card under it opens nothing)
+				if ( icon >= 2 ) {
+					trap_Cvar_VariableStringBuffer( va( icon == 3 ? "ui_ai_padawanRowRemove%i" : "ui_ai_padawanRowSpawn%i", n ),
+						value, sizeof( value ) );
+					on = (qboolean)!strcmp( value, "1" );
 				}
-			}
-			Cards_Colour( colour, 1, 1, 1, on ? 1.0f : 0.22f );
-			trap_R_SetColor( colour );
-			UI_DrawHandlePic( ox, cy + pad, iconS, iconS, cardPics[6 + icon] );
-			right = ox - 3 * s;
-		}
-		bonsai = (int)trap_Cvar_VariableValue( va( "ui_ai_padawanRowBonsai%i", n ) );
-		if ( bonsai >= 1 && bonsai <= 5 ) {
-			trap_R_SetColor( tree[bonsai - 1] );
-			UI_DrawHandlePic( right - iconS, cy + pad, iconS, iconS, cardPics[bonsai] );
-			right -= iconS + 2 * s;
-		}
-		if ( trap_Cvar_VariableValue( va( "ui_ai_padawanRowPublic%i", n ) ) ) {
-			trap_R_SetColor( globe );
-			UI_DrawHandlePic( right - iconS * 0.85f, cy + pad + iconS * 0.075f, iconS * 0.85f, iconS * 0.85f, cardPics[0] );
-			right -= iconS + 2 * s;
-		}
-		trap_R_SetColor( NULL );
+				over = (qboolean)( active && Cards_In( ox - 1, iy - 1, iconS + 2, iconS + 2 ) );
+				if ( over ) {
+					Q_strncpyz( tip[0], names[icon], sizeof( tip[0] ) );	// (only its name in the box by the mouse)
+					tips = 1;
+					iconTip = qtrue;
+				}
+				if ( over && on ) {
+					Cards_Colour( colour, accent[0], accent[1], accent[2], 0.35f );
+					uiInfo.uiDC.fillRect( ox - 1, iy - 1, iconS + 2, iconS + 2, colour );
+					if ( pressed ) {
+						char		script[32];
+						const char	*args = script;
 
-		// its name
+						// (its own copy: the script's own va() calls would write over va's)
+						Com_sprintf( script, sizeof( script ), "%s %i", scripts[icon], n );
+						trap_S_StartLocalSound( uiInfo.uiDC.Assets.menuEnterSound, CHAN_LOCAL_SOUND );
+						UI_AIPadawans_Script( &args );
+						pressed = qfalse;			// (the card under it opens nothing)
+						if ( icon < 2 ) {
+							return;					// (its screen opens over the Overview)
+						}
+					}
+				}
+				Cards_Colour( colour, 1, 1, 1, on ? ( over ? 1.0f : 0.8f ) : 0.22f );
+				trap_R_SetColor( colour );
+				UI_DrawHandlePic( ox, iy, iconS, iconS, cardPics[icon == 0 ? 8 : icon == 1 ? 9 : 4 + icon] );
+				right = ox - 3 * s;
+			}
+			trap_R_SetColor( NULL );
+			if ( !wide ) {
+				right -= 2 * s;					// (the name stops before the icons)
+			} else {
+				right = cx + cw - pad;
+			}
+		}
+
+		// its name, and its badges after it, as tall as its letters: a globe when it is public, a bonsai for its
+		// Bonsai Grade
 		trap_Cvar_VariableStringBuffer( va( "ui_ai_padawanRowName%i", n ), name, sizeof( name ) );
 		if ( !name[0] ) {
 			AIPadawan_Get( n, line, sizeof( line ) );
 			Q_strncpyz( name, Info_ValueForKey( line, "n" ), sizeof( name ) );
 		}
 		tx = cx + pad + ps + 4 * s;
-		UI_List_FitText( name, nameS, right - tx - 2, fit, sizeof( fit ) );
-		uiInfo.uiDC.drawText( tx, cy + pad, nameS, text, fit, 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+		{
+			float		badge = nameS * 22.0f, by = cy + pad + nameS * 2.5f, bx, room;
+			qboolean	pub = (qboolean)( trap_Cvar_VariableValue( va( "ui_ai_padawanRowPublic%i", n ) ) != 0 );
 
-		// the three lines: under the name beside the picture in a wide card, the card's width in a narrow one
+			bonsai = (int)trap_Cvar_VariableValue( va( "ui_ai_padawanRowBonsai%i", n ) );
+			room = right - tx - 2 - ( pub ? badge + 3 * s : 0 ) - ( bonsai >= 1 && bonsai <= 5 ? badge + 3 * s : 0 );
+			UI_List_FitText( name, nameS, room, fit, sizeof( fit ) );
+			uiInfo.uiDC.drawText( tx, cy + pad, nameS, text, fit, 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+			bx = tx + uiInfo.uiDC.textWidth( fit, nameS, CARD_FONT ) + 4 * s;
+			Q_strcat( badges, sizeof( badges ), va( "%i %i %i ", (int)bx, (int)by, (int)( badge + 0.5f ) ) );
+			if ( pub ) {
+				trap_R_SetColor( globe );
+				UI_DrawHandlePic( bx, by, badge, badge, cardPics[0] );
+				bx += badge + 3 * s;
+			}
+			if ( bonsai >= 1 && bonsai <= 5 ) {
+				trap_R_SetColor( tree[bonsai - 1] );
+				UI_DrawHandlePic( bx, by, badge, badge, cardPics[bonsai] );
+			}
+			trap_R_SetColor( NULL );
+		}
+
+		// the three lines, "Training: Idle", close under the name: beside the picture in a wide card, the card's width in a
+		// narrow one
 		if ( !wide ) {
 			tx = cx + pad;
 		}
-		ty = cy + pad + nameS * 27.0f + 2 * s;
+		ty = cy + pad + nameS * 27.0f + s;
 		{
-			float	room = cy + ch - pad - ty, step = room / 3;
+			float	step = wide ? lineH * CARD_LINE_STEP : lineH;
 
-			if ( step > lineH * 1.6f ) {
-				step = lineH * 1.6f;
-			}
 			for ( i = 0; i < 3; i++ ) {
-				float	lw = uiInfo.uiDC.textWidth( va( "%s ", labels[i] ), lineS, CARD_FONT );
+				float	lw = uiInfo.uiDC.textWidth( va( "%s: ", labels[i] ), lineS, CARD_FONT );
 				float	vw = cx + cw - pad - tx - lw;
 
 				trap_Cvar_VariableStringBuffer( va( cvars[i], n ), buf, sizeof( buf ) );
 				if ( !buf[0] ) {
 					Q_strncpyz( buf, "...", sizeof( buf ) );
 				}
-				uiInfo.uiDC.drawText( tx, ty + i * step, lineS, dim, labels[i], 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+				uiInfo.uiDC.drawText( tx, ty + i * step, lineS, dim, va( "%s:", labels[i] ), 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
 				// (too long for the card: the words before its colon, "Private", "Not spawned"; the tip has the rest)
 				{
 					char	*colon = strstr( buf, ": " ), shortText[160];
@@ -1086,7 +1310,7 @@ void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
 				}
 				Cards_LineColour( i, n, buf, colour );
 				uiInfo.uiDC.drawText( tx + lw, ty + i * step, lineS, colour, fit, 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
-				if ( hover && strcmp( fit, buf ) && tips < 3 ) {
+				if ( hover && !iconTip && strcmp( fit, buf ) && tips < 4 ) {
 					Com_sprintf( tip[tips++], sizeof( tip[0] ), "%s: %s", labels[i], buf );
 				}
 			}
@@ -1100,6 +1324,11 @@ void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
 			UI_AIPadawans_Script( &args );
 			return;					// (its page opens over the Overview)
 		}
+	}
+
+	if ( strcmp( badges, cardBadges ) ) {
+		Q_strncpyz( cardBadges, badges, sizeof( cardBadges ) );
+		trap_Cvar_Set( "ui_ai_padawanCardBadges", badges );
 	}
 
 	// a line cut short, whole, in a box by the mouse

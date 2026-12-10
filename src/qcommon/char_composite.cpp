@@ -13,7 +13,9 @@ colour of the first version) is ignored. When anything under models/players/cc_<
                    renderer makes (src/renderer/tr_charcolors.cpp; cgame picks it, BG_PlayerSkinPath).
   icon_<skin>.jpg  is the portrait captured in the creator's screen when the character was applied
                    (CC_SavePortrait: one small file per character and colours in the home folder),
-                   or the creator's own picture where there is none: another player's character.
+                   or the creator's own picture where there is none yet: another player's character,
+                   whose portrait the client then makes here as the creator would (CC_WantedPortrait,
+                   cl_scrn.cpp SCR_MakePortrait) when this PC has the parts.
   anything else    (sounds.cfg, ...) is read from models/players/_ccparts/ instead.
 
 A feminine character's code ends in "f" after its part ids (an odd length past the 17 of the first
@@ -34,6 +36,9 @@ combinations existing on disk.
 #include "../qcommon/q_shared.h"
 #include "qcommon.h"
 
+#include <deque>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -428,6 +433,59 @@ static qboolean CC_PortraitPath( const char *code, const char *skin, int skinLen
 }
 
 /*
+Portraits wanted: a created character whose portrait is asked for and that has none kept here (another
+player's, or an AI Padawan made on another PC). The name the portrait is read under has only its colours'
+hash, so each name CC_IconName gives is remembered with the character it is of ("cc_<code>/<skin>"); when
+reading it finds no portrait, that character is wanted, once a session. The client draws and keeps it
+(cl_scrn.cpp SCR_MakePortrait, which takes them one by one: CC_WantedPortrait).
+*/
+static std::map<std::string, std::string>	ccIconOf;		// the portrait's name, lower case and without extension -> "cc_<code>/<skin>"
+static std::deque<std::string>				ccWanted;
+static std::set<std::string>				ccAsked;
+
+static std::string CC_IconKey( const char *name, int len ) {
+	std::string key( name, len );
+
+	for ( char &ch : key ) {
+		ch = (char)tolower( (byte)ch );
+	}
+	return key;
+}
+
+static void CC_IconSeen( const char *hashed, const char *name, const char *slash, const char *skin, int skinLen ) {
+	const char	*dot = strchr( hashed + ( slash - name ), '.' );
+	std::string	key = CC_IconKey( hashed, dot ? (int)( dot - hashed ) : (int)strlen( hashed ) );
+
+	if ( ccIconOf.size() < 4096 && !ccIconOf.count( key ) ) {
+		const char *model = name + strlen( "models/players/" );
+
+		ccIconOf[key] = std::string( model, slash - model ) + "/" + std::string( skin, skinLen );
+	}
+}
+
+static void CC_PortraitMissing( const char *code, const char *leaf ) {
+	const char	*dot = strchr( leaf, '.' );
+	char		name[MAX_QPATH];
+
+	Com_sprintf( name, sizeof( name ), CC_PREFIX "%s/%.*s", code, dot ? (int)( dot - leaf ) : (int)strlen( leaf ), leaf );
+	auto it = ccIconOf.find( CC_IconKey( name, (int)strlen( name ) ) );
+	if ( it != ccIconOf.end() && !ccAsked.count( it->second ) && ccAsked.size() < 1024 ) {
+		ccAsked.insert( it->second );
+		ccWanted.push_back( it->second );
+	}
+}
+
+// the next created character whose portrait is wanted ("cc_<code>/<skin>"), or qfalse
+qboolean CC_WantedPortrait( char *model, int size ) {
+	if ( ccWanted.empty() ) {
+		return qfalse;
+	}
+	Q_strncpyz( model, ccWanted.front().c_str(), size );
+	ccWanted.pop_front();
+	return qtrue;
+}
+
+/*
 The name a created character's portrait is drawn under. Game code asks for
 models/players/cc_<code>/icon_<skin>, and the skin is the colour code: with more than four chosen
 colours that is past the 63 characters a picture's name may have, and nothing was drawn. The
@@ -454,6 +512,7 @@ qboolean CC_IconName( const char *name, char *out, int outSize ) {
 		return qfalse;
 	}
 	Com_sprintf( out, outSize, "%.*s~%08x%s", (int)( skin - name ), name, CC_SkinHash( skin, len ), dot ? dot : "" );
+	CC_IconSeen( out, name, slash, skin, len );
 	return qtrue;
 }
 
@@ -580,6 +639,9 @@ int CC_ReadFile( const char *qpath, void **buffer ) {
 
 		if ( len > 0 ) {
 			return len;
+		}
+		if ( !Q_stricmpn( leaf, "icon_~", 6 ) ) {
+			CC_PortraitMissing( code, leaf );	// (none kept here: the client makes one)
 		}
 		CC_SharedPath( code, leaf, redirect, sizeof( redirect ) );
 		return FS_ReadFile( redirect, buffer );

@@ -417,6 +417,8 @@ def main():
     pr.add_argument("--force-disable", type=int, default=0, help="the practice games' g_forcePowerDisable (a bit a power off)")
     pr.add_argument("--force-fixed", default="0", help="their g_forcePowerFixed (a digit a power: the level every player has)")
     pr.add_argument("--saber-only", type=int, default=0, help="1: sabers only (g_weaponDisable every weapon but the saber)")
+    pr.add_argument("--fp", default="", help="the padawan's own Force powers, as a player's forcepowers (<rank>-<side>-<a "
+                    "level a power>): its learners have them, under the games' Force Rules")
     pr.add_argument("--drills", type=float, default=0.3, help="navigation: the share of games that are drills (its learners "
                     "alone, sent to high places, places that show much of the map and the edge of what they see)")
     te = ap.add_argument_group("teachers (teachers.py): other padawans' networks it learns from beside its person's play")

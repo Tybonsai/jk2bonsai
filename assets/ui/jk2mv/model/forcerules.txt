@@ -2,13 +2,13 @@
 // everything is and how it looks: the default look, ui/themes/default/panels.style
 //
 //  Force Rules: what the server allows of each force power, for every player and bot. Opened from Host
-//  Game (createserver.menu_patch: the row JK2 has for Disable Force) and from an AI Padawan's practice
-//  options (ui_forceRulesFor practice: practice's own rules). Each power is Off (g_forcePowerDisable),
+//  Game (createserver.menu_patch: the row JK2 has for Disable Force) and from an AI Padawan's combat or navigation
+//  training options (ui_forceRulesFor combat or navigate: that training's own rules). Each power is Off (g_forcePowerDisable),
 //  each player's own choice, or fixed at a level every player has at no cost (g_forcePowerFixed,
 //  bg_misc.c BG_ForcePowerFixed; the game gives it in w_force.c WP_InitForcePowers and puts everyone on
 //  the light side). A row shows the five rules side by side (segmented, ui_shared.c "Segmented choices");
 //  each side's row sets all its powers at once and is lit while they agree (ui_forceRuleAll<side>).
-//  Sabers Only shows for practice's own rules only: Host Game has Lightsaber Only. The choices are the
+//  Sabers Only shows for a training's own rules only: Host Game has Lightsaber Only. The choices are the
 //  cvars ui_forceRule0 to 17 (the order of forcePowers_t) and ui_forceRulesSaberOnly, which uiScript
 //  forceRules get / set / reset / sync / all <side> read and write (ui_main.c UI_ForceRulesScript).
 
@@ -28,7 +28,7 @@ screen forcerules {
 	segmented rule_saberattack { label "Saber Offense" help "Saber Offense: the saber styles a player has (1 to 3)." cvar "ui_forceRule15" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
 	segmented rule_saberdefend { label "Saber Defense" help "Saber Defense: how well the saber blocks shots and blows." cvar "ui_forceRule16" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
 	segmented rule_saberthrow { label "Saber Throw" help "Saber Throw: throwing the saber, and how far." cvar "ui_forceRule17" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
-	toggle saberonly { label "Sabers Only" help "Every weapon but the lightsaber is off in combat training games." cvar "ui_forceRulesSaberOnly" cvarTest "ui_forceRulesFor" showCvar { "practice" } }
+	toggle saberonly { label "Sabers Only" help "Every weapon but the lightsaber is off in the training's games." cvar "ui_forceRulesSaberOnly" cvarTest "ui_forceRulesFor" showCvar { "combat" ; "navigate" } }
 	segmented sideLight { label "LIGHT SIDE" help "Every light side power at once: it is lit while they all have the same rule." cvar "ui_forceRuleAllLight" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules all Light } }
 	image sideLightLine {  }
 	segmented rule_heal { label "Heal" help "Heal: gives back health." cvar "ui_forceRule0" cvarFloatList { "Off" -1 "Choice" 0 "1" 1 "2" 2 "3" 3 } do { uiScript forceRules sync } }
@@ -46,9 +46,10 @@ screen forcerules {
 	text note1 { label "Off: no one has the power. Choice: each player sets its level with their points, as always." }
 	text note2 { label "1, 2, 3: every player has the power at that level, and it costs them no points." }
 	text note3 { label "With any power fixed, every player is on the light side; their force page shows the fixed powers locked." }
-	text note4 { label "The rules hold from the next game you host, for every player and bot in it." cvarTest "ui_forceRulesFor" hideCvar { "practice" } }
-	// opened from an AI Padawan's practice options (SET, its own rules: ui_forceRulesFor practice)
-	text note4practice { label "These are combat training's own rules: they hold in the games an AI Padawan trains its fighting in." cvarTest "ui_forceRulesFor" showCvar { "practice" } }
+	text note4 { label "The rules hold from the next game you host, for every player and bot in it." cvarTest "ui_forceRulesFor" hideCvar { "combat" ; "navigate" } }
+	// opened from an AI Padawan's training options (SET, the training's own rules: ui_forceRulesFor combat or navigate)
+	text note4practice { label "These are combat training's own rules: they hold in the games an AI Padawan trains its fighting in." cvarTest "ui_forceRulesFor" showCvar { "combat" } }
+	text note4navigate { label "These are navigation training's own rules: they hold in its games and drills." cvarTest "ui_forceRulesFor" showCvar { "navigate" } }
 	button resetText { label "RESET" do { uiScript forceRules reset } }
 	button doneText { label "DONE" do { uiScript forceRules set ; close forcerules } }
 }

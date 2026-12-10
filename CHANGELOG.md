@@ -4,6 +4,26 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.8
+
+- **Your AI Padawans have their own side and Force powers.** FORCE POWERS on Customize and on
+  Create New AI Padawan opens a Force page for the padawan, like your own: light or dark side, and
+  a level for each power. It uses them wherever a server lets players choose; a server's Force
+  Rules still come first. New and existing padawans start with a copy of yours.
+- **No more short hops.** Padawans used to join with no Force powers at all, so Jump was stuck at
+  level 1. One with no powers of its own now gets the normal Jump 3.
+- **Training has Force Rules too.** Combat and Navigation Training each have a Force Rules row:
+  Host Game's, Training's Rules (at first like our servers: Jump, Saber Attack and Saber Defence at
+  3, nothing else, sabers only; SET changes them) or Its Own Force Powers.
+- **Pictures of other people's created characters.** A padawan or player wearing a character made
+  on another PC now shows its portrait, made on your PC the first time it is needed, rather than
+  the placeholder. It needs the character parts installed on your PC.
+- **The Overview's cards** have customize, share, spawn and remove icons, and their status lines are
+  tighter. **A padawan's page** reads like a profile: its grades and levels, and an Active network
+  box.
+- **In a menu theme**, the Overview, MY PLAY DATA, PUBLIC and a padawan's page are pages of the
+  theme's own.
+
 ## 0.8.7
 
 - **See how your AI Padawans improve.** Each training page has a table while it runs: where each

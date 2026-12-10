@@ -226,7 +226,10 @@ void WP_InitForcePowers( gentity_t *ent )
 
 	Q_strncpyz( forcePowers, Info_ValueForKey (userinfo, "forcepowers"), sizeof( forcePowers ) );
 
-	if ( ent->r.svFlags & SVF_BOT && botstates[ent->s.number] )
+	if ( ent->r.svFlags & SVF_BOT && Info_ValueForKey( userinfo, "ai_padawan" )[0] && AIPadawan_ForceString( forcePowers ) )
+	{ // an AI Padawan: its own Force powers, as its owner set them (g_ai_padawan.c); the rules below apply to them
+	}
+	else if ( ent->r.svFlags & SVF_BOT && botstates[ent->s.number] )
 	{ //if it's a bot just copy the info directly from its personality
 		Q_strncpyz(forcePowers, botstates[ent->s.number]->forceinfo, sizeof(forcePowers));
 	}
@@ -400,6 +403,18 @@ void WP_InitForcePowers( gentity_t *ent )
 				ent->client->ps.fd.forcePowersKnown |= (1 << i_r);
 			}
 		}
+	}
+
+	if ( ( ent->r.svFlags & SVF_BOT ) && Info_ValueForKey( userinfo, "ai_padawan" )[0] && trap_Cvar_VariableIntegerValue( "developer" ) )
+	{	// what an AI Padawan has, once the server's rules are applied (developer 1: for the tests, game_test.py padawan_force)
+		char	levels[NUM_FORCE_POWERS + 1];
+
+		for ( i_r = 0; i_r < NUM_FORCE_POWERS; i_r++ )
+		{
+			levels[i_r] = (char)( '0' + ent->client->ps.fd.forcePowerLevel[i_r] );
+		}
+		levels[NUM_FORCE_POWERS] = 0;
+		G_Printf( "AI Padawan %s: Force side %i, powers %s\n", ent->client->pers.netname, ent->client->ps.fd.forceSide, levels );
 	}
 
 	if (HasSetSaberOnly())

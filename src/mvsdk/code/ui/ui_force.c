@@ -24,6 +24,8 @@ int uiForceAvailable=0;
 extern const char *UI_TeamName(int team);
 
 qboolean gTouchedForce = qfalse;
+// an AI Padawan's Force powers on this page instead of the player's (ui_ai_padawans.c, UI_ForcePadawan_Begin)
+qboolean uiForcePadawan = qfalse;
 vmCvar_t	ui_freeSaber, ui_forcePowerDisable;
 void Menu_ShowItemByName(menuDef_t *menu, const char *p, qboolean bShow);
 
@@ -182,6 +184,10 @@ void UI_DrawForceStars(rectDef_t *rect, float scale, vec4_t color, int textStyle
 // Set the client's force power layout.
 void UI_UpdateClientForcePowers(const char *teamArg)
 {
+	if ( uiForcePadawan )
+	{	// an AI Padawan's Force powers are on the page: they are its own, never the player's
+		return;
+	}
 	trap_Cvar_Set( "forcepowers", va("%i-%i-%i%i%i%i%i%i%i%i%i%i%i%i%i%i%i%i%i%i",
 		uiServerForceRank, uiForceSide, uiForcePowersRank[0], uiForcePowersRank[1],
 		uiForcePowersRank[2], uiForcePowersRank[3], uiForcePowersRank[4],
@@ -302,6 +308,10 @@ int UI_ForceFixed( int power )
 	char	info[MAX_INFO_STRING];
 	int		gametype;
 
+	if ( uiForcePadawan )
+	{	// an AI Padawan's own: the rules of the server it plays on apply when it joins, not here
+		return 0;
+	}
 	info[0] = '\0';
 	trap_GetConfigString( CS_SERVERINFO, info, sizeof( info ) );
 	gametype = atoi( Info_ValueForKey( info, "g_gametype" ) );
@@ -447,7 +457,7 @@ void UpdateForceUsed()
 		}
 	}
 
-	menu = Menus_FindByName("ingame_playerforce");
+	menu = Menus_FindByName(uiForcePadawan ? "ai_padawan_force" : "ingame_playerforce");	// (an AI Padawan's page: its own)
 	// Set the cost of the saberattack according to whether its free.
 	if (ui_freeSaber.integer)
 	{	// Make saber free
@@ -734,9 +744,15 @@ void UI_ReadLegalForce(void)
 	}
 }
 
+static void UI_ParseForcePowers( const char *forcePowers );
+
 void UI_UpdateForcePowers()
 {
-	char *forcePowers = UI_Cvar_VariableString("forcepowers");
+	UI_ParseForcePowers( UI_Cvar_VariableString("forcepowers") );
+}
+
+static void UI_ParseForcePowers( const char *forcePowers )
+{
 	char readBuf[256];
 	int i = 0, i_f = 0, i_r = 0;
 
@@ -851,9 +867,72 @@ validitycheck:
 			i++;
 		}
 
-		UI_UpdateClientForcePowers(NULL);
+		if (!uiForcePadawan)
+		{
+			UI_UpdateClientForcePowers(NULL);
+		}
 	}
 
+	UpdateForceUsed();
+}
+
+/*
+An AI Padawan's Force powers on the Force page (ai_padawan_force, ui_ai_padawans.c): its side and a level for each
+power, edited as a player's are, with a Jedi Master's points and no server's rules (those apply where it joins:
+the game legalizes them as a player's, w_force.c). The player's own, and what the server said, come back at the end.
+*/
+static struct {
+	int			side, rank, serverRank, maxRank, powers[NUM_FORCE_POWERS];
+	qboolean	disabled[NUM_FORCE_POWERS];
+} uiForceKept;
+
+void UI_ForcePadawan_Begin( const char *forcePowers )
+{
+	char	powers[64];
+
+	if ( uiForcePadawan )
+	{
+		return;
+	}
+	Q_strncpyz( powers, forcePowers, sizeof( powers ) );	// (zeros after it: the parser looks one past its end)
+	uiForceKept.side = uiForceSide;
+	uiForceKept.rank = uiForceRank;
+	uiForceKept.serverRank = uiServerForceRank;
+	uiForceKept.maxRank = uiMaxRank;
+	memcpy( uiForceKept.powers, uiForcePowersRank, sizeof( uiForceKept.powers ) );
+	memcpy( uiForceKept.disabled, uiForcePowersDisabled, sizeof( uiForceKept.disabled ) );
+	uiForcePadawan = qtrue;
+	uiServerForceRank = FORCE_MASTERY_JEDI_MASTER;
+	uiMaxRank = MAX_FORCE_RANK;
+	memset( uiForcePowersDisabled, 0, sizeof( uiForcePowersDisabled ) );
+	UI_ParseForcePowers( powers );
+}
+
+// its Force powers as they are now, as a player's forcepowers ("" when the page was not open); the player's back
+void UI_ForcePadawan_End( char *out, int size )
+{
+	int	i;
+
+	if ( !uiForcePadawan )
+	{
+		if ( size > 0 )
+		{
+			out[0] = 0;
+		}
+		return;
+	}
+	Com_sprintf( out, size, "%i-%i-", FORCE_MASTERY_JEDI_MASTER, uiForceSide == FORCE_DARKSIDE ? FORCE_DARKSIDE : FORCE_LIGHTSIDE );
+	for ( i = 0; i < NUM_FORCE_POWERS; i++ )
+	{
+		Q_strcat( out, size, va( "%i", Com_Clampi( 0, FORCE_LEVEL_3, uiForcePowersRank[i] ) ) );
+	}
+	uiForcePadawan = qfalse;
+	uiForceSide = uiForceKept.side;
+	uiForceRank = uiForceKept.rank;
+	uiServerForceRank = uiForceKept.serverRank;
+	uiMaxRank = uiForceKept.maxRank;
+	memcpy( uiForcePowersRank, uiForceKept.powers, sizeof( uiForcePowersRank ) );
+	memcpy( uiForcePowersDisabled, uiForceKept.disabled, sizeof( uiForcePowersDisabled ) );
 	UpdateForceUsed();
 }
 extern int uiSkinColor;
@@ -926,7 +1005,7 @@ qboolean UI_ForceSide_HandleKey(int flags, float *special, int key, int num, int
 	info[0] = '\0';
 	trap_GetConfigString(CS_SERVERINFO, info, sizeof(info));
 
-	if (atoi( Info_ValueForKey( info, "g_forceBasedTeams" ) ))
+	if (!uiForcePadawan && atoi( Info_ValueForKey( info, "g_forceBasedTeams" ) ))
 	{
 		switch((int)(trap_Cvar_VariableValue("ui_myteam")))
 		{

@@ -1,25 +1,33 @@
 // ai_padawans.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
 // everything is and how it looks: the default look, ui/themes/default/panels.style
 //
-//  Customize AI Padawan (ui_ai_padawans.c): the looks of one of the player's AI Padawans, the one whose page
-//  (ai_padawan_page.txt) opened it with CUSTOMIZE (ui_ai_padawan); the console command ai_padawans opens it too.
+//  Customize AI Padawan (ui_ai_padawans.c): the looks of one of the player's AI Padawans, the one whose card in the
+//  Overview opened it with its customize icon (uiScript ai_padawan customize <n>: ui_ai_padawan, and
+//  ui_ai_padawanPageId, cleared again as it closes); the console command ai_padawans opens it too.
 //  Its title "Customize AI Padawan <name>" (ui_ai_padawanEditTitle). An AI Padawan's looks are set with the player
 //  page's own controls: the name editor (a click on the name), the lightsaber's colour (sabercolor), the character
 //  grid (ownerdraw 303) with the chosen one standing beside it (304), and the custom character. They work on the
 //  player's settings, which are the AI Padawan's while this is open (uiScript ai_padawan begin, end). BACK goes back
-//  to its page.
+//  to the Overview.
 //
 //  The second screen, Create New AI Padawan (ai_padawan_create), is the Overview's CREATE NEW AI PADAWAN: the same
 //  controls on a new one that is not made yet (uiScript ai_padawan draft: it copies the player, with their looks to
 //  start from). CREATE makes it (its line, and its own network: the base one's copy); CANCEL, BACK or Escape make
 //  nothing and give the player's own looks back. In JK2's look CANCEL is at the bottom right and CREATE at the left
 //  (as JK2's Setup has its way back); the theme's the other way round, as its pages.
+//
+//  Both have FORCE POWERS, with its side and how many powers it has beside it (ui_ai_padawanForceLine): the third screen,
+//  ai_padawan_force, its Force powers as the player's own Force page has them (ownerdraws UI_FORCE_SIDE, UI_FORCE_POINTS,
+//  UI_FORCE_RANK_<power>, ui_force.c), with a Jedi Master's points and no server's rules while it is open
+//  (uiScript ai_padawan force begin, end: UI_ForcePadawan_Begin). They are kept in its line (fp, a player's forcepowers)
+//  and it has them when it joins a game, as far as that server's rules allow (or a training's). A combat or navigation
+//  training whose Force Rules row says Its Own Force Powers opens it too, for the padawan whose page it is.
 
 screen ai_padawans {
 	role panel
 	context both
 	onOpen { uiScript ai_padawan begin ; setFocus backText }
-	onClose { uiScript ai_padawan end ; }
+	onClose { uiScript ai_padawan end ; uiScript ai_padawan pageClosed }
 	onEsc { close ai_padawans }
 	text screenTitle { role title cvar "ui_ai_padawanEditTitle" }
 	// none yet (the console command opened it)
@@ -35,6 +43,8 @@ screen ai_padawans {
 	image standBack { cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	custom stand { ownerdraw 304 decoration cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
+	button forceText { label "FORCE POWERS" help "Its side and Force powers: its own wherever a server lets players choose them." cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { open ai_padawan_force } }
+	text forceLine { cvar "ui_ai_padawanForceLine" cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	button backText { role back label "BACK" do { close ai_padawans } }
 }
 
@@ -55,8 +65,52 @@ screen ai_padawan_create {
 	image standBack { }
 	custom stand { ownerdraw 304 decoration }
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
+	button forceText { label "FORCE POWERS" help "Its side and Force powers: its own wherever a server lets players choose them." do { open ai_padawan_force } }
+	text forceLine { cvar "ui_ai_padawanForceLine" }
 	// why it was not made
 	text status { cvar "ui_ai_padawanStatus" }
 	button createText { label "CREATE" help "Makes this AI Padawan, with its own network." do { uiScript ai_padawan create } }
 	button cancelText { role back label "CANCEL" help "Nothing is made." do { close ai_padawan_create } }
+}
+
+// its Force powers: its side and a level for each power, as the player's Force page (model/player.txt,
+// ingame_playerforce) has them, with the same items' names (the code shows and hides them by name: ui_force.c, ui_main.c)
+screen ai_padawan_force {
+	role panel
+	context both
+	onOpen { uiScript ai_padawan force begin ; setFocus doneText }
+	onClose { uiScript ai_padawan force end }
+	onEsc { close ai_padawan_force }
+	text screenTitle { role title cvar "ui_ai_padawanForceTitle" }
+	text about { label "Its own wherever a server lets players choose them. A server's Force Rules, and a training's, come first." }
+	// the side's band behind the side and the points (the light side's or the dark side's)
+	image side_light { group lightpowers }
+	image side_dark { group darkpowers }
+	custom setside { label @MENUS0_FORCE_SIDE ownerdraw UI_FORCE_SIDE group playersettingforcegroup help @MENUS2_CHOOSE_THE_PATH_OF_THE }
+	custom forcepoints { label @MENUS0_POINTS_REMAINING ownerdraw UI_FORCE_POINTS decoration group playersettingforcegroup }
+	text forceranktitle { label @MENUS2_POWER }
+	text forceranklevels { label @MENUS2_1_2_3 }
+	custom setfp_jump { label @MENUS0_FORCE_JUMP ownerdraw UI_FORCE_RANK_LEVITATION group playersettingforcegroup help @MENUS2_LEAP_TO_AMAZING_HEIGHTS }
+	custom setfp_push { label @MENUS0_FORCE_PUSH ownerdraw UI_FORCE_RANK_PUSH group playersettingforcegroup help @MENUS2_PUSH_YOUR_FOES_AWAY_AND }
+	custom setfp_pull { label @MENUS0_FORCE_PULL ownerdraw UI_FORCE_RANK_PULL group playersettingforcegroup help @MENUS2_PULL_YOUR_FOES_TO_YOU }
+	custom setfp_speed { label @MENUS0_FORCE_SPEED ownerdraw UI_FORCE_RANK_SPEED group playersettingforcegroup help @MENUS2_MOVE_AT_AN_ACCELERATED }
+	custom setfp_see { label @MENUS0_FORCE_SIGHT ownerdraw UI_FORCE_RANK_SEE group playersettingforcegroup help @MENUS2_SEE_ENEMIES_AT_ALL_TIMES }
+	// the light side's, or in the same places the dark side's
+	custom setfp_absorb { label @MENUS0_FORCE_ABSORB ownerdraw UI_FORCE_RANK_ABSORB group lightpowers help @MENUS2_PROTECT_AGAINST_FORCE }
+	custom setfp_healself { label @MENUS0_FORCE_HEAL ownerdraw UI_FORCE_RANK_HEAL group lightpowers help @MENUS2_HEAL_YOUR_BODY_WITH_THE }
+	custom setfp_protect { label @MENUS0_FORCE_PROTECT ownerdraw UI_FORCE_RANK_PROTECT group lightpowers help @MENUS2_CREATE_AN_AURA_THAT_PROTECTS }
+	custom setfp_mindtrick { label @MENUS0_FORCE_MINDTRICK ownerdraw UI_FORCE_RANK_TELEPATHY group lightpowers help @MENUS2_RENDER_YOURSELF_INVISIBLE }
+	custom setfp_teamheal { label @MENUS0_FORCE_TEAM_HEAL ownerdraw UI_FORCE_RANK_TEAM_HEAL group lightpowers_team help @MENUS2_CHANNEL_THE_FORCE_TO }
+	custom setfp_grip { label @MENUS0_FORCE_GRIP ownerdraw UI_FORCE_RANK_GRIP group darkpowers help @MENUS2_IMMOBILIZE_OPPONENTS }
+	custom setfp_drain { label @MENUS0_FORCE_DRAIN ownerdraw UI_FORCE_RANK_DRAIN group darkpowers help @MENUS2_DRAIN_THE_FORCE_POWER }
+	custom setfp_lightning { label @MENUS0_FORCE_LIGHTNING ownerdraw UI_FORCE_RANK_LIGHTNING group darkpowers help @MENUS2_UNLEASH_DEADLY_ELECTRICAL }
+	custom setfp_rage { label @MENUS0_DARK_RAGE ownerdraw UI_FORCE_RANK_RAGE group darkpowers help @MENUS2_BECOME_A_NEARLY_UNSTOPPABLE }
+	custom setfp_powerother { label @MENUS0_FORCE_TEAM_REPLENISH ownerdraw UI_FORCE_RANK_TEAM_FORCE group darkpowers_team help @MENUS2_THE_FORCE_TO_BOOST_THE }
+	// the lightsaber's: defend and throw only with saber attack (else why not, in their place: ui_force.c)
+	custom setfp_saberattack { label @MENUS0_SABER_ATTACK ownerdraw UI_FORCE_RANK_SABERATTACK group playersettingforcegroup help @MENUS2_USE_MORE_POWERFUL_LIGHTSABER }
+	custom setfp_saberdefend { label @MENUS0_SABER_DEFEND ownerdraw UI_FORCE_RANK_SABERDEFEND help @MENUS2_USE_THE_LIGHTSABER_TO }
+	custom setfp_saberthrow { label @MENUS0_SABER_THROW ownerdraw UI_FORCE_RANK_SABERTHROW help @MENUS2_THROW_YOUR_LIGHTSABER }
+	text nosaber_1 { label @MENUS2_NO_LIGHTSABER group nosaber visible 0 }
+	text nosaber_2 { label @MENUS2__REQUIRES_SABER_ATTACK group nosaber visible 0 }
+	button doneText { role back label "DONE" help "Back, with these Force powers its own." do { close ai_padawan_force } }
 }

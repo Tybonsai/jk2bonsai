@@ -3,16 +3,17 @@
 //
 //  An AI Padawan's page, opened from its row in the AI Padawans' tab (uiScript ai_padawan page <n>, ui_ai_padawans.c).
 //  The engine fills it (client/cl_ai_padawan_train.cpp, Pad_ShowPage) while ui_ai_padawanPageId names it: its name,
-//  what it is doing (ui_ai_padawanPageState; ui_ai_padawanPageRun idle, wait or run says which buttons show), who it
-//  copies, its network, that network's grade (ui_ai_padawanPageGrade) and levels (ui_ai_padawanPageLevels), its teachers
-//  (ui_ai_padawanPageTeach), its League and Spawned statuses (ui_ai_padawanPageLeague, ...PageSpawned; SHARE:
-//  ai_padawan_public.txt; ui_ai_padawanPageRun retired once it is retired there); while it runs its progress
+//  what it is doing (ui_ai_padawanPageState; ui_ai_padawanPageRun idle, wait or run says which buttons show), and as a
+//  profile, a line each: its network's Self-Reported Grade (ui_ai_padawanPageGrade), its Bonsai Grade and rank
+//  (ui_ai_padawanPageBonsai), its Combat Level and Navigation Level (ui_ai_padawanPageCombat, ...PageNav). Its League and
+//  Spawned statuses are on its card in the Overview, not here (ui_ai_padawanPageRun is retired once it is retired in
+//  the league: ai_padawan_public.txt); while it runs its progress
 //  (ui_ai_padawanPageProg0-1) and a table of how it is improving (ownerdraw 322, special 0), else its networks as a
 //  list, the newest first, the one in use chosen (dropCvars ui_ai_padawanNet; choosing one puts it in use), with a
 //  comparison against the one in use while the mouse is over one (special 4) and a table of its networks' combat and
 //  navigation levels (special 5). Its picture is ownerdraw 319, special
-//  200; its title "<name> - AI Padawan" (ui_ai_padawanPageTitle, ui_ai_padawans.c). CUSTOMIZE opens Customize AI
-//  Padawan on it (ai_padawans.txt) (into the game and out of it: the icons of its row in the Overview); REFLECTION,
+//  200; its title "<name> - AI Padawan" (ui_ai_padawanPageTitle, ui_ai_padawans.c). Customize, share, spawn and remove
+//  are the icons of its card in the Overview (ui_ai_padawans.c, UI_AIPadawans_DrawCards); REFLECTION,
 //  COMBAT TRAINING and NAVIGATION TRAINING open their options (uiScript ai_padawan options train|practice|navigate);
 //  STOP, TAKE OUT and DELETE (asked first: ai_padawan_pagedelete) are uiScript ai_padawan run <what>. BACK goes back to the Overview (in JK2's look at the
 //  bottom right, DELETE at the left; the theme's the other way round, as its pages).
@@ -28,24 +29,16 @@ screen ai_padawan_page {
 	text name { cvar "ui_ai_padawanPageName" }
 	text state { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "wait" , "ask" } }
 	text stateBusy { cvar "ui_ai_padawanPageState" cvarTest "ui_ai_padawanPageRun" showCvar { "run" , "wait" , "ask" } }
-	text who { cvar "ui_ai_padawanPageWho" }
-	text net { cvar "ui_ai_padawanPageNet" }
 	// its Self-Reported Grade: the highest skill of the stock bots its network beat in the test a run ends with
 	text grade { cvar "ui_ai_padawanPageGrade" }
+	// its Bonsai Grade and rank in the duel server's league (ai_padawan_public.txt), or why it has none
+	text bonsai { cvar "ui_ai_padawanPageBonsai" }
 	// its Combat Level (the grade) and Navigation Level, tested after every run (trainer/grade.py)
-	text levels { cvar "ui_ai_padawanPageLevels" }
-	// its teachers (the options of REFLECTION and COMBAT TRAINING choose one); empty without one
-	text teach { cvar "ui_ai_padawanPageTeach" }
-	// its League status: private, or public in the duel server's league (ai_padawan_public.txt): its duels, its Bonsai
-	// Grade, or that it is retired
-	text public { cvar "ui_ai_padawanPageLeague" }
-	// its Spawned status: whether it is in the player's game
-	text spawned { cvar "ui_ai_padawanPageSpawned" }
-	button customizeText { label "CUSTOMIZE" help "Its name, character, lightsaber and style." do { open ai_padawans } }
+	text combat { cvar "ui_ai_padawanPageCombat" }
+	text nav { cvar "ui_ai_padawanPageNav" }
 	button trainText { label "REFLECTION" help "It learns again from what was recorded of its person: how they play, and when they fight." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options train } }
 	button practiceText { label "COMBAT TRAINING" help "Its fighting gets better in games of its own; how it plays outside fights stays as it is." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options practice } }
 	button navigationText { label "NAVIGATION TRAINING" help "Its getting about the maps gets better: hunting, escaping, items, high places; its fighting stays as it is." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options navigate } }
-	button shareText { label "SHARE" help "Makes it public: others can download it, and it duels for its Bonsai Grade." do { open ai_padawan_share } }
 	text retiredLine { label "Retired: it reflects and trains no more." cvarTest "ui_ai_padawanPageRun" showCvar { "retired" } }
 	button stopText { label "STOP" help "Stops its run: it keeps the network it had." cvarTest "ui_ai_padawanPageRun" showCvar { "run" } do { uiScript ai_padawan run stop } }
 	button takeoutText { label "TAKE OUT" help "Takes its run out of the queue." cvarTest "ui_ai_padawanPageRun" showCvar { "wait" } do { uiScript ai_padawan run takeout } }
@@ -56,7 +49,7 @@ screen ai_padawan_page {
 	custom liveTable { ownerdraw 322 special 0 decoration cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
 	// its networks, the newest first, the one in use chosen: choosing another puts it in use from its next game
 	// (no help line: while the list is open the comparison takes that place)
-	choice netPick { label "Its network:" cvar "ui_ai_padawanNetPick" dropCvars "ui_ai_padawanNet" 32 "l" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } do { uiScript ai_padawan run usepick } }
+	choice netPick { label "Active network:" cvar "ui_ai_padawanNetPick" dropCvars "ui_ai_padawanNet" 32 "l" dropBox cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } do { uiScript ai_padawan run usepick } }
 	// what changed its levels last
 	text levelsWhy { cvar "ui_ai_padawanPageLevelsWhy" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } }
 	// its networks' levels, the newest first (Pad_PastTables); while the mouse is over a network of the list, that

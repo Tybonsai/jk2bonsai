@@ -182,6 +182,7 @@ class Servers:
         self.maps, self.count, self.game_minutes, self.rng = maps, count, game_minutes, rng
         self.procs = []
         self.force = []                                     # (the Force Rules of its games: "+set" lines)
+        self.fp = ""                                        # (the padawan's own Force powers, its learners')
 
     def start(self, rnd, learners, stock, skill, league, drills=None):
         """Starts a round: count servers, each a game. learners: how many AI Padawans of the network being learned
@@ -191,17 +192,18 @@ class Servers:
         (self.work / "rounds").mkdir(parents=True, exist_ok=True)
         frames = int(self.game_minutes * 60 * 20)
         B = chr(92)
+        fp = ["fp", self.fp] if self.fp else []           # (its own Force powers: the games' Force Rules apply over them)
         for k in range(self.count):
             gmap = self.maps[int(self.rng.integers(len(self.maps)))]
             lines = [f"map {gmap}", "wait 20"]
             for j in range(learners[k]):
                 line = B.join(["", "n", f"Padawan {j + 1}", "m", "kyle/default", "c1", "4", "c2", "4", "s", "4",
-                               "id", f"learn{j}"])
+                               "id", f"learn{j}", *fp])
                 lines.append(f'ai_padawan_add "{line}"')
             if league[k]:                                   # (an older version of it, or another network of the player's)
                 line = B.join(["", "n", "Older Self" if league[k].startswith(("league_", "older_")) else "Public Padawan"
                                if league[k].startswith("public_") else "Other Padawan", "m", "kyle/default",
-                               "c1", "1", "c2", "1", "s", "4", "id", "league", "net", league[k]])
+                               "c1", "1", "c2", "1", "s", "4", "id", "league", "net", league[k], *fp])
                 lines.append(f'ai_padawan_add "{line}"')
             # each of the game's own bots once, in a random order; more than there are: round again
             drill = bool(drills and drills[k])
@@ -625,7 +627,10 @@ def practice(args, status):
         shutil.copy2(wm, walk_dir / wm.name)
     servers = Servers(args.engine, args.basepath, work, maps, count, args.game_minutes, rng)
     servers.force = ["+set", "g_forcePowerDisable", str(args.force_disable), "+set", "g_forcePowerFixed", fixed,
-                     "+set", "g_weaponDisable", str(SABER_ONLY if args.saber_only else 0)]
+                     "+set", "g_weaponDisable", str(SABER_ONLY if args.saber_only else 0),
+                     "+set", "g_maxForceRank", "7"]       # (a Jedi Master's points: what a padawan's own Force powers have)
+    fp = getattr(args, "fp", "") or ""
+    servers.fp = fp if re.fullmatch(r"[0-7]-[12]-[0-3]{18}", fp) else ""
     model = teacher = critic = opt = spec = None
     human, taught = [], []
     skill, perf = was["skill"], None
@@ -897,7 +902,8 @@ def practice(args, status):
               "options": {"maps": servers.maps, "stock": args.stock, "skill_fixed": bool(args.skill_fixed),
                           "vs_padawans": bool(args.vs_padawans), "older": bool(args.older), "others": bool(args.others),
                           "public": bool(getattr(args, "public", 1)),
-                          "force_disable": args.force_disable, "force_fixed": fixed, "saber_only": bool(args.saber_only)}}
+                          "force_disable": args.force_disable, "force_fixed": fixed, "saber_only": bool(args.saber_only),
+                          "fp": servers.fp}}
     if nav:
         hours = nav_tot["nav_steps"] * spec.step / 3600000
         report.pop("combat_share", None)

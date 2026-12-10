@@ -1045,6 +1045,7 @@ typedef struct dropDef_s {
 	int					numFolders;
 	qboolean			names;								// dropNames: a file's value is its name, not its path
 	qboolean			titles;								// dropTitles: a file that starts with title "<text>" shows the text
+	qboolean			box;								// dropBox: its value in a frame with an arrow down, plainly a list
 	qboolean			listed;								// its files were listed (before it first draws, and each time it opens)
 	const char			*cvarPrefix;						// dropCvars: the settings <prefix>0, <prefix>1, ...
 	const char			*cvarKey;							// the key of such a setting's value that is its label
@@ -1928,6 +1929,10 @@ qboolean ItemParse_dialogPart( itemDef_t *item, int handle ) {
 	if ( !PC_String_Parse( handle, &name ) ) {
 		return qfalse;
 	}
+	if ( !Q_stricmp( name, "none" ) ) {				// (a theme's: not a part, left as its rules make it)
+		item->dialogPart = 0;
+		return qtrue;
+	}
 	for ( i = 1; dialogPartNames[i]; i++ ) {
 		if ( !Q_stricmp( name, dialogPartNames[i] ) ) {
 			item->dialogPart = i;
@@ -2034,7 +2039,7 @@ static void Menu_ApplyDialogStyle( menuDef_t *menu, const menuDef_t *style ) {
 		const itemDef_t	*part = style->items[i];
 		rectDef_t		r;
 
-		if ( part->dialogPart == DIALOG_SCREEN || part->dialogPart == DIALOG_FRAME ) {
+		if ( ( part->dialogPart == DIALOG_SCREEN || part->dialogPart == DIALOG_FRAME ) && !menu->dialogPage ) {
 			DialogStyle_Place( part, menu, &r );
 			items[n++] = DialogStyle_Copy( part, menu, &r );
 		}
@@ -2050,7 +2055,7 @@ static void Menu_ApplyDialogStyle( menuDef_t *menu, const menuDef_t *style ) {
 		case DIALOG_BUTTONBACK:
 			continue;
 		case DIALOG_TITLE:
-			if ( title ) {
+			if ( title && !menu->dialogPage ) {
 				DialogStyle_Look( it, title );
 				DialogStyle_Place( title, menu, &it->window.rectClient );
 				it->textalignment = title->textalignment;
@@ -4155,6 +4160,9 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 			// a dropdown list's value that is not among its values now (a file that was not listed
 			// yet, or has gone): its name; nothing at all: its first value, the default
 			DC->getCVarString( item->cvar, buff, sizeof( buff ) );
+			if ( multiPtr->drop && multiPtr->drop->cvarPrefix && buff[0] && atoi( buff ) < 0 ) {
+				return "None";					// (dropCvars: its value a number, -1 none of them chosen)
+			}
 			if ( multiPtr->drop && !buff[0] && Multi_Count( multiPtr ) > 0 ) {
 				return Multi_Entry( multiPtr, 0, qtrue );
 			}
@@ -6111,7 +6119,34 @@ void Item_Multi_Paint(itemDef_t *item) {
 					parent->descColor, ">", 0, 0, item->textStyle, item->iMenuFont );
 			}
 		}
-		if ( multiPtr && multiPtr->drop && multiPtr->drop->cvarPrefix ) {	// (the profiles: players' names)
+		if ( multiPtr && multiPtr->drop && multiPtr->drop->box ) {
+			// a frame from the value to the item's right edge, an arrow down at its right
+			rectDef_t	*r = &item->window.rect;
+			float		bx = x - 5, bw = r->x + r->w - bx, arrow = r->h * 0.5f, ax = r->x + r->w - arrow - 5;
+			float		ay = r->y + ( r->h - arrow * 0.5f ) * 0.5f, scale = item->textscale, room = ax - 6 - x;
+			float		width = DC->textWidth( text, scale, item->iMenuFont ), y = item->textRect.y;
+			qboolean	over = (qboolean)( ( item->window.flags & WINDOW_HASFOCUS ) || Rect_ContainsPoint( r, DC->cursorx, DC->cursory ) );
+			vec4_t		back = { 0, 0, 0, 0.45f }, line;
+			int			i;
+
+			memcpy( line, parent->descColor, sizeof( line ) );
+			line[3] = over ? 1.0f : 0.6f;
+			DC->fillRect( bx, r->y, bw, r->h, back );
+			DC->drawRect( bx, r->y, bw, r->h, 1, line );
+			for ( i = 0; i < (int)( arrow * 0.5f + 0.5f ); i++ ) {		// a triangle, a row a pixel
+				DC->fillRect( ax + i, ay + i, arrow - 2 * i, 1, line );
+			}
+			if ( width > room && room > 8 ) {
+				float	fit = scale * room / width;
+
+				if ( fit < scale * 0.5f ) {
+					fit = scale * 0.5f;
+				}
+				y += ( DC->textHeight( text, scale, item->iMenuFont ) - DC->textHeight( text, fit, item->iMenuFont ) ) * 0.5f;
+				scale = fit;
+			}
+			DC->drawText( x, y, scale, newColor, text, 0, 0, item->textStyle, item->iMenuFont );
+		} else if ( multiPtr && multiPtr->drop && multiPtr->drop->cvarPrefix ) {	// (the profiles: players' names)
 			float	y, scale = Item_FitScale( item, x, text, &y );
 
 			DC->drawText( x, y, scale, newColor, text, 0, 0, item->textStyle, item->iMenuFont );
@@ -8715,6 +8750,17 @@ qboolean ItemParse_dropTitles( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
+// dropBox: the value shows in a frame, an arrow down at its right, so it plainly opens a list
+qboolean ItemParse_dropBox( itemDef_t *item, int handle ) {
+	dropDef_t *drop = Item_DropDef( item );
+
+	if ( !drop ) {
+		return qfalse;
+	}
+	drop->box = qtrue;
+	return qtrue;
+}
+
 qboolean ItemParse_cvarFloatList( itemDef_t *item, int handle ) 
 {
 	pc_token_t token;
@@ -8908,6 +8954,7 @@ static keywordHash_t itemParseKeywords[] = {
 	{"dropList",		ItemParse_dropList,			NULL	},
 	{"dropNames",		ItemParse_dropNames,		NULL	},
 	{"dropTitles",		ItemParse_dropTitles,		NULL	},
+	{"dropBox",			ItemParse_dropBox,			NULL	},
 	{"segmented",		ItemParse_segmented,		NULL	},
 	{"cvarTest",		ItemParse_cvarTest,			NULL	},
 	{"desctext",		ItemParse_descText,			NULL	},
@@ -9610,6 +9657,19 @@ qboolean ItemParse_focusPlate( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
+// dialogPage 1: an engine pop-up (role panel) that the theme shows as one of its pages: its dialogStyle
+// restyles the buttons, wells and text, but draws no backdrop or frame and leaves the title as the menu has it
+qboolean MenuParse_dialogPage( itemDef_t *item, int handle ) {
+	menuDef_t	*menu = (menuDef_t*)item;
+	int			on;
+
+	if ( !PC_Int_Parse( handle, &on ) ) {
+		return qfalse;
+	}
+	menu->dialogPage = (qboolean)( on != 0 );
+	return qtrue;
+}
+
 qboolean MenuParse_focusPlate( itemDef_t *item, int handle ) {
 	const char *buff;
 	menuDef_t *menu = (menuDef_t*)item;
@@ -9761,6 +9821,7 @@ static keywordHash_t menuParseKeywords[] = {
 	{"fadeCycle",			MenuParse_fadeCycle,	NULL	},
 	{"focuscolor",			MenuParse_focuscolor,	NULL	},
 	{"focusPlate",			MenuParse_focusPlate,	NULL	},
+	{"dialogPage",			MenuParse_dialogPage,	NULL	},
 	{"font",				MenuParse_font,			NULL	},
 	{"forecolor",			MenuParse_forecolor,	NULL	},
 	{"fullscreen",			MenuParse_fullscreen,	NULL	},

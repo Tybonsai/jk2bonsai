@@ -414,15 +414,15 @@ row aipracticemore {	// public AI Padawans downloaded from the registry (the Pub
 	cvar			"cl_ai_padawanPracticeVsPublic"
 }
 
-row aipracticemore {	// Force Rules: Host Game's, or its own (SET: the Force Rules pop-up for those)
+row aipracticemore {	// Force Rules: Host Game's, combat training's own, or the padawan's own Force powers (SET: what it says)
 	name			practiceforce
 	type			ITEM_TYPE_MULTI
 	text			"Force Rules:"
-	descText		"The Force in its games: as Host Game's Force Rules are, or rules of its own. SET changes them."
-	descTextLong	"Which force powers its games have, at which level, and whether only sabers are used: the same as Host Game's Force Rules, or rules of its own for combat training. SET opens the rules chosen here."
-	cvar			"cl_ai_padawanPracticeForce"
-	cvarFloatList	{ "Host Game's" 0 "Its Own" 1 }
-	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules ; ", "Opens the Force Rules chosen: Host Game's, or combat training's own."
+	descText		"Its Force powers: Host Game's rules, the training's own, or its own. SET changes them."
+	descTextLong	"Which force powers it has in its games, at which level, and whether only sabers are used: Host Game's Force Rules; the training's own rules (at first as our servers have them: Jump, Saber Attack and Saber Defence at 3, no other powers, sabers only); or its own Force powers, from its Customize page, with no power fixed or off. Whatever a rule leaves to a player's choice is its own. SET opens what is chosen here."
+	cvar			"cl_ai_padawanCombatForce"
+	cvarFloatList	{ "Host Game's" 0 "Training's Rules" 1 "Its Own Force Powers" 2 }
+	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules combat ; ", "Opens what is chosen: Host Game's Force Rules, combat training's own, or its Force powers."
 }
 
 // A Custom Padawan's navigation training options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_navigate:
@@ -472,6 +472,17 @@ row ainavigate {	// Custom: its own number
 	maxPaintChars	5
 	cvarTest		"cl_ai_padawanNavigateDrills"
 	showCvar		{ "-1" }
+}
+
+row ainavigate {	// Force Rules: Host Game's, navigation training's own, or the padawan's own Force powers (SET: what it says)
+	name			navigateforce
+	type			ITEM_TYPE_MULTI
+	text			"Force Rules:"
+	descText		"Its Force powers: Host Game's rules, the training's own, or its own. SET changes them."
+	descTextLong	"Which force powers it has in its games and drills, at which level, and whether only sabers are used: Host Game's Force Rules; the training's own rules (at first Jump, Saber Attack and Saber Defence at 3, no other powers, sabers only: Jump 3 reaches the high places); or its own Force powers, from its Customize page, with no power fixed or off. SET opens what is chosen here."
+	cvar			"cl_ai_padawanNavigateForce"
+	cvarFloatList	{ "Host Game's" 0 "Training's Rules" 1 "Its Own Force Powers" 2 }
+	rowButton		navigateforceset, "SET", "uiScript ai_padawan forceRules navigate ; ", "Opens what is chosen: Host Game's Force Rules, navigation training's own, or its Force powers."
 }
 
 // A Custom Padawan's reflection options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_trainopts: REFLECTION on its page;

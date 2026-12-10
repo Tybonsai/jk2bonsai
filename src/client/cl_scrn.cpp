@@ -3,6 +3,8 @@
 #include "client.h"
 #include "snd_public.h"
 #include <mv_setup.h>
+#include "../ghoul2/G2.h"
+#include "../ghoul2/G2_local.h"
 
 extern console_t con;
 qboolean	scr_initialized;		// ready to draw
@@ -448,6 +450,136 @@ SCR_DrawScreenField
 This will be called twice if rendering in stereo mode
 ==================
 */
+/*
+==================
+SCR_MakePortrait
+
+A portrait for a created character that has none kept here: another player's, or a public AI Padawan made
+on another PC (the creator keeps one only for the characters made on this PC: char_composite.cpp). Its
+head is drawn as the creator's portrait box draws it (ui_charcreator.c CC_DrawPortrait: the same wall,
+turn, distance and height), in the frame's top left corner before anything else, and captured the way
+the creator's is (tr_backend.cpp RB_CC_Portrait: kept in the home folder, and the picture already loaded
+shows it at once). Everything the frame draws after it covers it: only while a game's view or a
+full-screen menu will. One a frame; the parts must be here (an engine without them makes none).
+==================
+*/
+#define SCR_PORTRAIT_YAW		158.0f
+#define SCR_PORTRAIT_RANGE		44.0f
+#define SCR_PORTRAIT_HEIGHT		31.6f
+
+static g2handle_t	scrPortraitG2;
+
+// the idle the creator's preview stands in: its first frame (the humanoid skeleton's animation.cfg)
+static void SCR_PortraitIdle( int *first, int *count, float *fps ) {
+	static int		idleFirst = -2, idleCount = 1;
+	static float	idleFps = 20;
+
+	if ( idleFirst == -2 ) {
+		char		*buf = NULL;
+		const char	*names[] = { "NEW_BOTH_STAND1", "BOTH_STAND1" };
+
+		idleFirst = -1;
+		if ( FS_ReadFile( "models/players/_humanoid/animation.cfg", (void **)&buf ) > 0 && buf ) {
+			for ( int n = 0; n < 2 && idleFirst < 0; n++ ) {
+				size_t		len = strlen( names[n] );
+
+				for ( const char *p = buf; ( p = strstr( p, names[n] ) ) != NULL; p += len ) {
+					int a, b, c, d;
+
+					if ( ( p == buf || p[-1] == '\n' || p[-1] == ' ' || p[-1] == '\t' ) && ( p[len] == ' ' || p[len] == '\t' )
+						&& sscanf( p + len, "%i %i %i %i", &a, &b, &c, &d ) == 4 && b > 0 ) {
+						idleFirst = a;
+						idleCount = b;
+						idleFps = d ? (float)abs( d ) : 20.0f;
+						break;
+					}
+				}
+			}
+		}
+		if ( buf ) {
+			FS_FreeFile( buf );
+		}
+	}
+	*first = idleFirst;
+	*count = idleCount;
+	*fps = idleFps;
+}
+
+static void SCR_MakePortrait( void ) {
+	char		model[MAX_QPATH], path[MAX_QPATH];
+	const char	*slash, *skin;
+	qhandle_t	skinHandle;
+	refdef_t	refdef;
+	refEntity_t	ent;
+	vec3_t		angles;
+	int			side, first, count;
+	float		fps;
+
+	if ( scrPortraitG2 ) {
+		G2API_CleanGhoul2Models( &scrPortraitG2 );		// (the last one's: drawn and captured by now)
+		scrPortraitG2 = 0;
+	}
+	if ( cls.state != CA_ACTIVE && !VM_Call( uivm, UI_IS_FULLSCREEN ) ) {
+		return;
+	}
+	if ( !re.CC_CapturePortrait || !CC_WantedPortrait( model, sizeof( model ) ) ) {
+		return;
+	}
+	slash = strchr( model, '/' );
+	if ( !slash || Q_stricmpn( model, "cc_", 3 ) ) {
+		return;
+	}
+	skin = slash + 1;
+	if ( !Q_stricmp( skin, "default" ) || !Q_stricmp( skin, "red" ) || !Q_stricmp( skin, "blue" ) ) {
+		Com_sprintf( path, sizeof( path ), "models/players/%.*s/model_%s.skin", (int)( slash - model ), model, skin );
+	} else {
+		Com_sprintf( path, sizeof( path ), "models/players/_cc/%s.skin", skin );	// (its colours: bg_misc.c BG_PlayerSkinPath)
+	}
+	skinHandle = re.RegisterSkin( path );
+	Com_sprintf( path, sizeof( path ), "models/players/%.*s/model.glm", (int)( slash - model ), model );
+	if ( G2API_InitGhoul2Model( &scrPortraitG2, path, 0, skinHandle, 0, 0, 0 ) < 0 || !scrPortraitG2 ) {
+		if ( scrPortraitG2 ) {
+			G2API_CleanGhoul2Models( &scrPortraitG2 );
+			scrPortraitG2 = 0;
+		}
+		Com_DPrintf( "Character creator: no portrait for %s (its parts are not here)\n", model );
+		return;
+	}
+	SCR_PortraitIdle( &first, &count, &fps );
+	if ( first >= 0 ) {
+		G2API_SetBoneAnim( scrPortraitG2, 0, "model_root", first, first + count, BONE_ANIM_OVERRIDE_LOOP, fps / 20.0f,
+			cls.realtime, -1, 0 );
+	}
+
+	side = cls.glconfig.vidHeight / 2 < 256 ? cls.glconfig.vidHeight / 2 : 256;	// (pixels: the capture makes it 128)
+	re.DrawStretchPic( 0, 0, side * 640.0f / cls.glconfig.vidWidth, side * 480.0f / cls.glconfig.vidHeight, 0, 0, 1, 1,
+		re.RegisterShaderNoMip( "models/players/_ccparts/portrait_bg" ), 1, 1 );
+	memset( &refdef, 0, sizeof( refdef ) );
+	refdef.rdflags = RDF_NOWORLDMODEL;
+	AxisClear( refdef.viewaxis );
+	refdef.width = refdef.height = side;
+	refdef.fov_x = refdef.fov_y = 20;
+	refdef.time = cls.realtime;
+	re.ClearScene();
+	memset( &ent, 0, sizeof( ent ) );
+	VectorSet( angles, 0, SCR_PORTRAIT_YAW, 0 );
+	AnglesToAxis( angles, ent.axis );
+	VectorCopy( angles, ent.angles );
+	VectorSet( ent.origin, SCR_PORTRAIT_RANGE, 0, -SCR_PORTRAIT_HEIGHT );
+	VectorCopy( ent.origin, ent.lightingOrigin );
+	VectorCopy( ent.origin, ent.oldorigin );
+	ent.ghoul2 = scrPortraitG2;
+	ent.customSkin = skinHandle;
+	ent.radius = 64;
+	ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
+	ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = ent.shaderRGBA[3] = 255;
+	re.AddRefEntityToScene( &ent, qfalse );
+	re.RenderScene( &refdef );
+	re.CC_CapturePortrait( 0, 0, side, side, model );
+	re.ClearScene();
+	Com_DPrintf( "Character creator: a portrait of %s made here\n", model );
+}
+
 void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	qboolean skipBackend = (qboolean)(com_minimized->integer && !CL_VideoRecording());
 
@@ -456,6 +588,10 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	if ( !uivm ) {
 		Com_DPrintf("draw screen without UI loaded\n");
 		return;
+	}
+
+	if ( !skipBackend && stereoFrame != STEREO_RIGHT ) {
+		SCR_MakePortrait();		// (under what the frame draws next)
 	}
 
 	// if the menu is going to cover the entire screen, we

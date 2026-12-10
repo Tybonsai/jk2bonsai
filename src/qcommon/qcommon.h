@@ -689,6 +689,7 @@ int		FS_ReadFileSkipJKA( const char *qpath, void **buffer );
 int		CC_ReadFile( const char *qpath, void **buffer );
 void	CC_SavePortrait( const char *model, const byte *jpg, int len );
 qboolean CC_IconName( const char *name, char *out, int outSize );
+qboolean CC_WantedPortrait( char *model, int size );
 qboolean CC_RedirectPath( const char *qpath, char *out, int outSize );
 
 void	FS_ForceFlush( fileHandle_t f, module_t module = MODULE_MAIN );

@@ -907,6 +907,7 @@ void Svcmd_AIPadawanAddFor_f( void );
 void Svcmd_AIPadawanRefused_f( void );
 void G_AIPadawan_OwnerLeft( int clientNum );
 qboolean AIPadawan_NetDriven( int clientNum );
+qboolean AIPadawan_ForceString( const char *s );
 void BotInterbreedEndMatch( void );
 qboolean G_DoesMapSupportGametype(const char *mapname, int gametype);
 const char *G_RefreshNextMap(int gametype, qboolean forced);

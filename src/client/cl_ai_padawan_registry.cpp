@@ -916,7 +916,8 @@ static void Reg_Publish( int n, bool quiet ) {
 	job.info["net"] = net;
 	job.info["name"] = clean;
 	job.what = "\"name\":" + Reg_Json( name ) + ",\"looks\":{\"m\":" + Reg_Json( Reg_PadValue( n, "m" ) ) + ",\"c1\":" + Reg_Json( Reg_PadValue( n, "c1" ) )
-		+ ",\"c2\":" + Reg_Json( Reg_PadValue( n, "c2" ) ) + ",\"s\":" + Reg_Json( Reg_PadValue( n, "s" ) ) + "},\"record\":{\"kind\":" + Reg_Json( kind )
+		+ ",\"c2\":" + Reg_Json( Reg_PadValue( n, "c2" ) ) + ",\"s\":" + Reg_Json( Reg_PadValue( n, "s" ) )
+		+ ",\"fp\":" + Reg_Json( Reg_PadValue( n, "fp" ) ) + "},\"record\":{\"kind\":" + Reg_Json( kind )
 		+ ( grade >= 0 ? ",\"self_grade\":" + std::to_string( grade ) : std::string() ) + ",\"teachers\":[" + teachers + "]}";
 	if ( Reg_IsPid( pid ) ) {
 		job.what += ",\"pid\":" + Reg_Json( pid );
@@ -1624,6 +1625,26 @@ const char *CL_AIPadawanRegistry_Words( const char *id, qboolean shortly ) {
 	return out;
 }
 
+// A padawan's Bonsai Grade, for its page: "Bonsai Grade: Jedi Knight, rank 2 of 9", or why it has none
+const char *CL_AIPadawanRegistry_Bonsai( const char *id ) {
+	static char	out[160];
+	int			n = Reg_PadFind( id );
+
+	Reg_Load();
+	if ( n < 0 || !Reg_IsPid( Reg_PadValue( n, "pub" ) ) ) {
+		Q_strncpyz( out, "Bonsai Grade: none; it is private (SHARE, on its card, makes it public: it duels for one)", sizeof( out ) );
+		return out;
+	}
+	auto it = rg.own.find( id );
+
+	if ( it == rg.own.end() || Reg_Get( it->second, "bg" ).empty() ) {
+		Q_strncpyz( out, "Bonsai Grade: not known yet (the registry has not been asked)", sizeof( out ) );
+	} else {
+		Q_strncpyz( out, Reg_Bonsai( it->second, Reg_PadValue( n, "pst" ) == "r", true ).c_str(), sizeof( out ) );
+	}
+	return out;
+}
+
 // A public padawan's duelling, for its row in the Overview: "" when it is not public; *bonsai its Bonsai Grade, 1 to 5
 // (0: none yet, or below the weakest stock bot). Duelling now while the duel server has it in a duel (the registry's
 // dl), else its placement duels, else its grade and rank.
@@ -1917,6 +1938,9 @@ static void CL_AIPadawanRegistry_f( void ) {
 			line["c2"] = Reg_Get( g, "c2" );
 			line["id"] = "pub" + pid;
 			line["net"] = Reg_Get( g, "net" );
+			if ( !Reg_Get( g, "fp" ).empty() ) {
+				line["fp"] = Reg_Get( g, "fp" );			// (its side and Force powers, as its owner set them)
+			}
 			Cbuf_AddText( va( "ai_padawan spawn \"%s\"\n", Reg_Text( line ).c_str() ) );
 			Reg_Say( Reg_Clean( Reg_Get( g, "n" ) ) + " was asked into the game." );
 		}
@@ -1927,8 +1951,8 @@ static void CL_AIPadawanRegistry_f( void ) {
 		std::string	pid = n >= 0 ? Reg_PadValue( n, "pub" ) : "";
 
 		if ( !Reg_IsPid( pid ) ) {
-			Reg_Say( "Only your own public AI Padawans can join this server: SHARE it first, on its page." );
-			CL_AIPadawanTrain_Refused( Reg_Get( line, "id" ).c_str(), "only public AI Padawans join this server (SHARE on its page)" );
+			Reg_Say( "Only your own public AI Padawans can join this server: SHARE it first, on its card." );
+			CL_AIPadawanTrain_Refused( Reg_Get( line, "id" ).c_str(), "only public AI Padawans join this server (SHARE, on its card)" );
 		} else if ( Reg_Ready() ) {
 			regJob_t job;
 

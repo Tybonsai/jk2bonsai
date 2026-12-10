@@ -842,11 +842,39 @@ static void Pad_TakeTeacher( int n ) {
 	tr.teachShare = share;
 }
 
+// a training's Force Rules (its options' Force Rules row: cl_ai_padawanCombatForce, cl_ai_padawanNavigateForce) as
+// train.py takes them: Host Game's (0: Force Rules there, g_forcePowerDisable, g_forcePowerFixed, g_weaponDisable), the
+// training's own (1, the default: as our servers, Jump, Saber Attack and Saber Defence at 3, every other power off,
+// sabers only), or the padawan's own Force powers (2: no power fixed or off; sabers only as the training's own rules
+// say). Its own Force powers (fp in its line) go along each time: what a rule leaves to a player's choice is its own.
+static std::string Pad_ForceArgs( int n, const char *kind ) {
+	std::string	fixed, fp = Pad_Value( n, "fp" );
+	int			mode = Cvar_VariableIntegerValue( va( "cl_ai_padawan%sForce", kind ) ), disabled = 0, saber;
+
+	saber = Cvar_VariableIntegerValue( va( "cl_ai_padawan%sSaberOnly", kind ) ) != 0;
+	if ( mode == 0 ) {
+		disabled = Cvar_VariableIntegerValue( "g_forcePowerDisable" );
+		fixed = Cvar_VariableString( "g_forcePowerFixed" );
+		saber = Cvar_VariableIntegerValue( "g_weaponDisable" ) != 0;
+	} else if ( mode == 1 ) {
+		disabled = Cvar_VariableIntegerValue( va( "cl_ai_padawan%sForceDisable", kind ) );
+		fixed = Cvar_VariableString( va( "cl_ai_padawan%sForceFixed", kind ) );
+	}
+	if ( fixed.empty() || fixed.find_first_not_of( "0123" ) != std::string::npos ) {
+		fixed = "0";
+	}
+	std::string a = va( " --force-disable %i --force-fixed %s --saber-only %i", disabled, fixed.c_str(), saber );
+	if ( !fp.empty() && fp.size() < 32 && fp.find_first_not_of( "0123456789-" ) == std::string::npos ) {
+		a += " --fp " + fp;
+	}
+	return a;
+}
+
 // a padawan's practice options (the practice pop-up, ui/jk2mv/model/ai_padawan_options.txt: the settings list's page
-// aipractice) as train.py takes them (trainer/practice.py): where, the stock bots, its partners, the Force Rules
+// aipractice) as train.py takes them (trainer/practice.py): where, the stock bots, its partners (the Force Rules:
+// Pad_ForceArgs)
 static std::string Pad_PracticeArgs( void ) {
-	std::string	mode = Cvar_VariableString( "cl_ai_padawanPracticeMaps" ), maps, fixed;
-	int			disabled, saber;
+	std::string	mode = Cvar_VariableString( "cl_ai_padawanPracticeMaps" ), maps;
 
 	if ( mode == "one" ) {
 		maps = Pad_Clean( Cvar_VariableString( "cl_ai_padawanPracticeMap" ) );
@@ -858,19 +886,6 @@ static std::string Pad_PracticeArgs( void ) {
 	if ( maps.empty() || maps.find_first_not_of( ",*" ) == std::string::npos ) {
 		maps = "*played";			// (the maps of its person's recorded play)
 	}
-	// Force Rules: Host Game's (Force Rules there: g_forcePowerDisable, g_forcePowerFixed, g_weaponDisable), or its own
-	if ( Cvar_VariableIntegerValue( "cl_ai_padawanPracticeForce" ) ) {
-		disabled = Cvar_VariableIntegerValue( "cl_ai_padawanPracticeForceDisable" );
-		fixed = Cvar_VariableString( "cl_ai_padawanPracticeForceFixed" );
-		saber = Cvar_VariableIntegerValue( "cl_ai_padawanPracticeSaberOnly" ) != 0;
-	} else {
-		disabled = Cvar_VariableIntegerValue( "g_forcePowerDisable" );
-		fixed = Cvar_VariableString( "g_forcePowerFixed" );
-		saber = Cvar_VariableIntegerValue( "g_weaponDisable" ) != 0;
-	}
-	if ( fixed.empty() || fixed.find_first_not_of( "0123" ) != std::string::npos ) {
-		fixed = "0";
-	}
 	std::string a = va( "--maps %s --stock %i", maps.c_str(), Pad_Choice( "cl_ai_padawanPracticeStock", "cl_ai_padawanPracticeStockCustom", 0, 12 ) );
 	if ( Cvar_VariableIntegerValue( "cl_ai_padawanPracticeSkill" ) > 0 ) {
 		a += va( " --skill %i --skill-fixed", Pad_Clamp( "cl_ai_padawanPracticeSkill", 1, 5 ) );
@@ -878,21 +893,20 @@ static std::string Pad_PracticeArgs( void ) {
 	a += va( " --vs-padawans %i --older %i --others %i", Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsPadawans" ) != 0,
 		Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsOlder" ) != 0, Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsNetworks" ) != 0 );
 	a += va( " --public %i", Cvar_VariableIntegerValue( "cl_ai_padawanPracticeVsPublic" ) != 0 );
-	a += va( " --force-disable %i --force-fixed %s --saber-only %i", disabled, fixed.c_str(), saber );
 	return a;
 }
 
 // a padawan's navigation training options (the pop-up NAVIGATION TRAINING opens, the settings list's pages ainavigate and
-// aimaps): where (combat training's rows), the share of drills; the stock bots of its ordinary games and the Force Rules
-// are combat training's, no training partners (its games are for getting about)
+// aimaps): where (combat training's rows), the share of drills; the stock bots of its ordinary games are combat
+// training's, no training partners (its games are for getting about); its own Force Rules (Pad_ForceArgs)
 static std::string Pad_NavigateArgs( void ) {
 	std::string a = Pad_PracticeArgs();
-	size_t		cut = a.find( " --skill" ), force = a.find( " --force-disable" );
+	size_t		cut = a.find( " --skill" );
 
 	if ( cut == std::string::npos ) {
 		cut = a.find( " --vs-padawans" );
 	}
-	return a.substr( 0, cut ) + " --vs-padawans 0 --older 0 --others 0 --public 0" + a.substr( force )
+	return a.substr( 0, cut ) + " --vs-padawans 0 --older 0 --others 0 --public 0"
 		+ va( " --drills %g", Pad_Choice( "cl_ai_padawanNavigateDrills", "cl_ai_padawanNavigateDrillsCustom", 0, 100 ) / 100.0 );
 }
 
@@ -938,8 +952,8 @@ static void Pad_Run( int n, int run ) {
 	if ( !net.empty() ) {
 		line += " --from " + net;
 	}
-	line += " --args \"" + ( run == RUN_COMBAT ? Pad_PracticeArgs() : run == RUN_NAVIGATE ? Pad_NavigateArgs() : Pad_TrainArgs() )
-		+ Pad_TeachArgs( n ) + "\"";
+	line += " --args \"" + ( run == RUN_COMBAT ? Pad_PracticeArgs() + Pad_ForceArgs( n, "Combat" )
+		: run == RUN_NAVIGATE ? Pad_NavigateArgs() + Pad_ForceArgs( n, "Navigate" ) : Pad_TrainArgs() ) + Pad_TeachArgs( n ) + "\"";
 	if ( run != RUN_REFLECT ) {
 		Pad_WriteMaps();
 	}
@@ -1663,6 +1677,16 @@ static void Pad_ShowLevels( const std::string &net ) {
 	Train_Set( "ui_ai_padawanPageLevels", l.combat < 0 ? "Combat Level and Navigation Level: not tested yet (its next run tests them)."
 		: va( "Combat Level: %s (%i of 5)    Navigation Level: %s", l.combat ? Pad_GradeName( l.combat ) : "none yet", l.combat,
 			l.nav < 0 ? "not tested yet" : va( "%s (%i of 5)", navNames[l.nav], l.nav ) ) );
+	// (each on a line of its own on the page)
+	{
+		std::string	combat = l.combat < 0 ? std::string( "not tested yet (its next run tests it)" )
+			: std::string( l.combat ? Pad_GradeName( l.combat ) : "none yet" ) + " (" + std::to_string( l.combat ) + " of 5)";
+		std::string	nav = l.nav < 0 ? std::string( "not tested yet (its next run tests it)" )
+			: std::string( navNames[l.nav] ) + " (" + std::to_string( l.nav ) + " of 5)";
+
+		Train_Set( "ui_ai_padawanPageCombat", ( "Combat Level: " + combat ).c_str() );
+		Train_Set( "ui_ai_padawanPageNav", ( "Navigation Level: " + nav ).c_str() );
+	}
 	if ( !from.empty() && Pad_NetThere( from ) && l.combat >= 0 ) {
 		padLevels_t	was = Pad_NetLevels( from );
 		std::string	parts;
@@ -1823,6 +1847,7 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	Pad_ShowLevels( net );
 	Train_Set( "ui_ai_padawanPageTeach", Pad_TeachWords( n ).c_str() );
 	Train_Set( "ui_ai_padawanPagePublic", CL_AIPadawanRegistry_Words( id.c_str(), qfalse ) );
+	Train_Set( "ui_ai_padawanPageBonsai", CL_AIPadawanRegistry_Bonsai( id.c_str() ) );
 	{
 		int grade = Pad_NetThere( net ) ? Pad_NetGrade( net ) : -1;
 
@@ -1992,7 +2017,7 @@ static std::string Pad_SpawnedText( const std::string &id, int rule, bool in ) {
 static std::string Pad_LeagueText( const std::string &id, int *bonsai ) {
 	std::string	duel = CL_AIPadawanRegistry_Duel( id.c_str(), bonsai );
 
-	return duel.empty() ? "Private: not in the league (SHARE on its page)" : duel == "Public" ? "Public: waiting for duels" : duel;
+	return duel.empty() ? "Private: not in the league (SHARE, on its card)" : duel == "Public" ? "Public: waiting for duels" : duel;
 }
 
 static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
@@ -2563,10 +2588,14 @@ void CL_AIPadawanTrain_Init( void ) {
 	Cvar_Get( "cl_ai_padawanPracticeVsOlder", "1", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeVsNetworks", "1", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeVsPublic", "1", CVAR_ARCHIVE );
-	Cvar_Get( "cl_ai_padawanPracticeForce", "0", CVAR_ARCHIVE );
-	Cvar_Get( "cl_ai_padawanPracticeForceDisable", "0", CVAR_ARCHIVE );
-	Cvar_Get( "cl_ai_padawanPracticeForceFixed", "0", CVAR_ARCHIVE );
-	Cvar_Get( "cl_ai_padawanPracticeSaberOnly", "0", CVAR_ARCHIVE );
+	// each training's Force Rules (Pad_ForceArgs): 0 Host Game's, 1 the training's own (as our servers: Jump, Saber
+	// Attack and Saber Defence fixed at 3, every other power off, sabers only), 2 the padawan's own Force powers
+	for ( const char *kind : { "Combat", "Navigate" } ) {
+		Cvar_Get( va( "cl_ai_padawan%sForce", kind ), "1", CVAR_ARCHIVE );
+		Cvar_Get( va( "cl_ai_padawan%sForceDisable", kind ), "163837", CVAR_ARCHIVE );
+		Cvar_Get( va( "cl_ai_padawan%sForceFixed", kind ), "030000000000000330", CVAR_ARCHIVE );
+		Cvar_Get( va( "cl_ai_padawan%sSaberOnly", kind ), "1", CVAR_ARCHIVE );
+	}
 	Cvar_Get( "cl_ai_padawanTrainPatience", "3", CVAR_ARCHIVE );
 	// (the options' Custom values: a choice of -1 takes these)
 	Cvar_Get( "cl_ai_padawanTrainPatienceCustom", "15", CVAR_ARCHIVE );
@@ -2595,7 +2624,10 @@ void CL_AIPadawanTrain_Init( void ) {
 		Cvar_Get( va( "ui_ai_padawanStart%i", i ), "", CVAR_TEMP );
 	}
 	Cvar_Get( "ui_ai_padawanPageId", "", CVAR_TEMP );		// the padawan's page (Pad_ShowPage)
-	Cvar_Get( "ui_ai_padawanPageGrade", "", CVAR_TEMP );	// its network's Self-Reported Grade, in words
+	Cvar_Get( "ui_ai_padawanPageGrade", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanPageBonsai", "", CVAR_TEMP );	// its Bonsai Grade and rank, or why it has none
+	Cvar_Get( "ui_ai_padawanPageCombat", "", CVAR_TEMP );	// its Combat Level, a line of its own
+	Cvar_Get( "ui_ai_padawanPageNav", "", CVAR_TEMP );		// its Navigation Level	// its network's Self-Reported Grade, in words
 	Cvar_Get( "ui_ai_padawanPageTeach", "", CVAR_TEMP );	// its teachers, in words
 	Cvar_Get( "ui_ai_padawanPagePublic", "", CVAR_TEMP );	// its standing in the registry, in words
 	Cvar_Get( "ui_ai_padawanTeachPick", "0", CVAR_TEMP );	// the options' Teacher rows (Pad_ShowTeachers)

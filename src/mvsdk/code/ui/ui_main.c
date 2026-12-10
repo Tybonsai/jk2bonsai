@@ -873,7 +873,7 @@ void _UI_Refresh( int realtime )
 	}
 #endif
 
-	if (ui_rankChange.integer)
+	if (ui_rankChange.integer && !uiForcePadawan)	// (an AI Padawan's page open: after it)
 	{
 		FPMessageTime = realtime + 3000;
 
@@ -1738,7 +1738,7 @@ static void UI_DrawForceSide(rectDef_t *rect, float scale, vec4_t color, int tex
 		color[1] = 0.2f;
 		color[2] = 0.2f;
 	}
-	else if (atoi( Info_ValueForKey( info, "g_forceBasedTeams" ) ))
+	else if (!uiForcePadawan && atoi( Info_ValueForKey( info, "g_forceBasedTeams" ) ))
 	{
 		switch((int)(trap_Cvar_VariableValue("ui_myteam")))
 		{
@@ -1781,6 +1781,15 @@ static void UI_DrawForceSide(rectDef_t *rect, float scale, vec4_t color, int tex
 
 			Menu_ShowItemByName(menu, "lightpowers_team", qtrue);//(ui_gameType.integer >= GT_TEAM));
 		}
+		menu = Menus_FindByName("ai_padawan_force"	/* (an AI Padawan's Force powers page) */);
+		if (menu)
+		{
+			Menu_ShowItemByName(menu, "lightpowers", qtrue);
+			Menu_ShowItemByName(menu, "darkpowers", qfalse);
+			Menu_ShowItemByName(menu, "darkpowers_team", qfalse);
+
+			Menu_ShowItemByName(menu, "lightpowers_team", qtrue);//(ui_gameType.integer >= GT_TEAM));
+		}
 	}
 	else
 	{
@@ -1795,6 +1804,15 @@ static void UI_DrawForceSide(rectDef_t *rect, float scale, vec4_t color, int tex
 			Menu_ShowItemByName(menu, "darkpowers_team", qtrue);//(ui_gameType.integer >= GT_TEAM));
 		}
 		menu = Menus_FindByName("ingame_playerforce");
+		if (menu)
+		{
+			Menu_ShowItemByName(menu, "lightpowers", qfalse);
+			Menu_ShowItemByName(menu, "lightpowers_team", qfalse);
+			Menu_ShowItemByName(menu, "darkpowers", qtrue);
+
+			Menu_ShowItemByName(menu, "darkpowers_team", qtrue);//(ui_gameType.integer >= GT_TEAM));
+		}
+		menu = Menus_FindByName("ai_padawan_force");
 		if (menu)
 		{
 			Menu_ShowItemByName(menu, "lightpowers", qfalse);
@@ -2325,6 +2343,10 @@ static void UI_SetForceDisabled(int force)
 {
 	int i = 0;
 
+	if (uiForcePadawan)
+	{	// an AI Padawan's Force powers are on the page: the server's rules are not theirs
+		return;
+	}
 	if (force)
 	{
 		while (i < NUM_FORCE_POWERS)
@@ -5152,10 +5174,11 @@ Sabers Only, ui_forceRulesSaberOnly. Under them the server's settings: g_forcePo
 off), g_forcePowerFixed (a digit a power, bg_misc.c BG_ForcePowerFixed) and g_weaponDisable
 (g_duelWeaponDisable in a duel; BEGIN's weaponDisable script makes it every weapon but the saber).
 "get" reads the settings into the choices, "set" writes them back, "reset" makes every power each
-player's own choice again. With ui_forceRulesFor "practice" (the AI Padawans' practice options' SET,
-ui_ai_padawans.c) they are the practice's own instead: cl_ai_padawanPracticeForceDisable,
-cl_ai_padawanPracticeForceFixed and cl_ai_padawanPracticeSaberOnly (the engine's client/cl_ai_padawan_train.cpp
-passes them to the practice games); "set" makes them Host Game's again for the next time.
+player's own choice again. With ui_forceRulesFor "combat" or "navigate" (an AI Padawan's combat or navigation
+training options' SET, when their Force Rules row says Training's Rules: ui_ai_padawans.c) they are that training's
+own instead: cl_ai_padawan<Combat|Navigate>ForceDisable, ...ForceFixed and ...SaberOnly (the engine's
+client/cl_ai_padawan_train.cpp, Pad_ForceArgs, passes them to its games); "set" makes them Host Game's again for the
+next time.
 */
 // Force Rules' sides: each one's row sets all its powers at once (forcerules.menu: ui_forceRuleAll<side>)
 static const struct {
@@ -5197,13 +5220,15 @@ static void UI_ForceRulesScript(const char **args)
 	char		buf[64];
 	char		fixed[NUM_FORCE_POWERS + 1];
 	int			i;
+	qboolean	training = qfalse;
 
 	trap_Cvar_VariableStringBuffer( "ui_forceRulesFor", buf, sizeof( buf ) );
-	if ( !Q_stricmp( buf, "practice" ) )
-	{
-		weapons = "cl_ai_padawanPracticeSaberOnly";
-		disableCvar = "cl_ai_padawanPracticeForceDisable";
-		fixedCvar = "cl_ai_padawanPracticeForceFixed";
+	if ( !Q_stricmp( buf, "combat" ) || !Q_stricmp( buf, "navigate" ) )
+	{	// (a training's own: the names stay as long as the script, va's buffers do not)
+		training = qtrue;
+		weapons = !Q_stricmp( buf, "combat" ) ? "cl_ai_padawanCombatSaberOnly" : "cl_ai_padawanNavigateSaberOnly";
+		disableCvar = !Q_stricmp( buf, "combat" ) ? "cl_ai_padawanCombatForceDisable" : "cl_ai_padawanNavigateForceDisable";
+		fixedCvar = !Q_stricmp( buf, "combat" ) ? "cl_ai_padawanCombatForceFixed" : "cl_ai_padawanNavigateForceFixed";
 	}
 	String_Parse( args, &arg );
 	if ( !Q_stricmp( arg, "get" ) )
@@ -5279,7 +5304,7 @@ static void UI_ForceRulesScript(const char **args)
 		trap_Cvar_Set( disableCvar, va( "%i", disabled ) );
 		trap_Cvar_Set( fixedCvar, any ? fixed : "0" );
 		// Sabers Only shows only for practice's own rules: Host Game has its own Lightsaber Only, left as it is
-		if ( !Q_stricmp( disableCvar, "cl_ai_padawanPracticeForceDisable" ) )
+		if ( training )
 		{
 			if ( trap_Cvar_VariableValue( "ui_forceRulesSaberOnly" ) )
 			{
@@ -8686,6 +8711,9 @@ void UI_UpdateForce( qboolean update ) {
 
 	// As workaround we don't update our force powers until the first time we open some of the ingame menus, hoping
 	// that we have all the information by that time (at that time we need SOMETHING, so we can't wait anylonger anyway).
+	if ( uiForcePadawan ) {
+		return;									// (an AI Padawan's Force powers are on the page: the player's after it)
+	}
 	if ( !forceInitialized ) {
 		forceInitialized = 1;
 		UI_UpdateForcePowers();

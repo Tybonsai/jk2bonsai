@@ -40,6 +40,10 @@ the map. When its owner leaves, it leaves too.
 #define AI_PADAWAN_ID			16
 #define AI_PADAWAN_PERSONALITY	"botfiles/default.jkb"
 #define AI_PADAWAN_NET			64
+#define AI_PADAWAN_FORCE		32
+// the Force powers of one that has none of its own (a line from before it had them): JK2's own default for a
+// player, a light side Jedi Master with Jump, Push, Pull, Speed and the saber powers
+#define AI_PADAWAN_FORCE_DEFAULT	"7-1-032330000000001333"
 #define AI_PADAWAN_PASS			33
 
 char *ConcatArgs( int start );		// (g_cmds.c)
@@ -70,6 +74,33 @@ static void AIPadawan_CleanNet( char *net ) {
 		}
 	}
 	*out = 0;
+}
+
+/*
+Whether s is Force powers as a player's forcepowers has them: "<rank>-<side>-" and a level 0-3 for each power.
+*/
+qboolean AIPadawan_ForceString( const char *s ) {
+	int		i, dashes = 0, digits = 0;
+
+	for ( i = 0; s[i]; i++ ) {
+		if ( s[i] == '-' ) {
+			if ( !digits || ++dashes > 2 ) {
+				return qfalse;
+			}
+			digits = 0;
+		} else if ( s[i] >= '0' && s[i] <= '9' ) {
+			if ( dashes == 1 && ( digits || ( s[i] != '1' && s[i] != '2' ) ) ) {
+				return qfalse;					// (the side: 1 light, 2 dark)
+			}
+			if ( dashes == 2 && s[i] > '3' ) {
+				return qfalse;
+			}
+			digits++;
+		} else {
+			return qfalse;
+		}
+	}
+	return (qboolean)( dashes == 2 && digits == NUM_FORCE_POWERS && i < AI_PADAWAN_FORCE );
 }
 
 static void AIPadawan_CleanId( char *id ) {
@@ -154,8 +185,8 @@ The character of a line joins. owner: the player it is for, NULL for the server'
 */
 static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *team ) {
 	char	name[MAX_NETNAME * 2], model[MAX_QPATH * 2], c1[32], c2[32], id[AI_PADAWAN_ID], other[AI_PADAWAN_ID];
-	char	botinfo[MAX_INFO_STRING], extra[128 + AI_PADAWAN_NET];
-	char	net[AI_PADAWAN_NET];
+	char	botinfo[MAX_INFO_STRING], extra[MAX_INFO_STRING / 4];
+	char	net[AI_PADAWAN_NET], fp[AI_PADAWAN_FORCE];
 	int		ownerNum = owner ? (int)( owner - g_entities ) : -1;
 	int		i, who, count = 0;
 	float	skill;
@@ -176,6 +207,10 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	AIPadawan_CleanId( id );
 	AIPadawan_Value( line, "net", net, sizeof( net ) );
 	AIPadawan_CleanNet( net );
+	AIPadawan_Value( line, "fp", fp, sizeof( fp ) );
+	if ( !AIPadawan_ForceString( fp ) ) {
+		Q_strncpyz( fp, AI_PADAWAN_FORCE_DEFAULT, sizeof( fp ) );
+	}
 	skill = atof( Info_ValueForKey( line, "s" ) );
 	if ( skill < 1 || skill > 5 ) {
 		skill = 4;
@@ -204,7 +239,9 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	Info_SetValueForKey( botinfo, "color1", c1[0] ? c1 : "4" );
 	Info_SetValueForKey( botinfo, "color2", c2[0] ? c2 : "4" );
 	Info_SetValueForKey( botinfo, "personality", AI_PADAWAN_PERSONALITY );
-	Com_sprintf( extra, sizeof( extra ), "\\ai_padawan\\%s\\ai_padawan_owner\\%i%s%s", id, ownerNum,
+	// its own Force powers (side, rank and levels), as a player's forcepowers: the game reads them for it
+	// (w_force.c WP_InitForcePowers), and the server's Force Rules and rank apply to them as to a player's
+	Com_sprintf( extra, sizeof( extra ), "\\ai_padawan\\%s\\ai_padawan_owner\\%i\\forcepowers\\%s%s%s", id, ownerNum, fp,
 		net[0] ? "\\ai_padawan_net\\" : "", net );
 	if ( G_AddBotFromInfo( botinfo, skill, team, 0, NULL, extra ) < 0 ) {
 		return;

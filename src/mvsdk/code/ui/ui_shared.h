@@ -329,6 +329,7 @@ typedef struct {
 	void		*plateItem;					// the item the plate was last drawn for, and since when (its fade)
 	int			plateTime;
 	qboolean	modelDefaultLook;			// a menu model screen in the default look: no legacy theme's dialog style
+	qboolean	dialogPage;					// dialogPage 1: a pop-up the theme shows as a page (no frame, its title its own)
 } menuDef_t;
 
 typedef struct {
