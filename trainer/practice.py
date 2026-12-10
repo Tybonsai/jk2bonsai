@@ -225,7 +225,7 @@ class Servers:
         cmd = [str(self.engine), "+set", "dedicated", "1", "+set", "com_consoleWindow", "0", "+set", "fs_aiPadawanMigrate", "0",
                "+set", "fs_basepath", str(self.basepath), "+set", "fs_homepath", str(home),
                "+set", "fs_aiPadawanPath", str(self.work), "+set", "logfile", "2", "+set", "net_port", str(29300 + k),
-               "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "10",
+               "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "20",
                "+set", "g_gametype", "0", "+set", "fraglimit", "0", "+set", "timelimit", "0", "+set", "sv_gameRecord", "0",
                "+set", "sv_ai_padawanNet", "current", "+set", "sv_ai_padawanTemp", "1", "+set", "sv_ai_padawanObs", "2",
                "+set", "sv_ai_padawanObsFile", obs, *self.force, *extra, "+exec", "practice"]
@@ -822,6 +822,7 @@ def practice(args, status):
                 f"(score {score:+.2f}/min, avg {perf:+.2f}), dealt {row['dealt_per_min']}/min, KL {stats['kl']:.3f}, "
                 f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
         report_rounds.append(row)
+        status.round(kind="navigation" if nav else "combat", **row)
         # the best so far: the highest skill, then the best average at it (after a few rounds there)
         at_skill = [r for r in report_rounds if r["skill"] == skill]
         if len(at_skill) >= 3 and (best is None or skill > best["skill"] or (skill == best["skill"] and perf > best["avg"])):

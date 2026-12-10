@@ -4,8 +4,13 @@
 //  An AI Padawan's page, opened from its row in the AI Padawans' tab (uiScript ai_padawan page <n>, ui_ai_padawans.c).
 //  The engine fills it (client/cl_ai_padawan_train.cpp, Pad_ShowPage) while ui_ai_padawanPageId names it: its name,
 //  what it is doing (ui_ai_padawanPageState; ui_ai_padawanPageRun idle, wait or run says which buttons show), who it
-//  copies, its network, that network's grade (ui_ai_padawanPageGrade), its teachers (ui_ai_padawanPageTeach) and its standing in the registry (ui_ai_padawanPagePublic; SHARE: ai_padawan_public.txt; ui_ai_padawanPageRun retired once it is retired there); while it runs its progress (ui_ai_padawanPageProg<i>), else its networks, the newest first, with
-//  USE for those not in use (ui_ai_padawanHist<i>, ...HistRow<i>, ...HistUse<i>). Its picture is ownerdraw 319, special
+//  copies, its network, that network's grade (ui_ai_padawanPageGrade) and levels (ui_ai_padawanPageLevels), its teachers
+//  (ui_ai_padawanPageTeach), its League and Spawned statuses (ui_ai_padawanPageLeague, ...PageSpawned; SHARE:
+//  ai_padawan_public.txt; ui_ai_padawanPageRun retired once it is retired there); while it runs its progress
+//  (ui_ai_padawanPageProg0-1) and a table of how it is improving (ownerdraw 322, special 0), else its networks as a
+//  list, the newest first, the one in use chosen (dropCvars ui_ai_padawanNet; choosing one puts it in use), with a
+//  comparison against the one in use while the mouse is over one (special 4) and a table of its networks' combat and
+//  navigation levels (special 5). Its picture is ownerdraw 319, special
 //  200; its title "<name> - AI Padawan" (ui_ai_padawanPageTitle, ui_ai_padawans.c). CUSTOMIZE opens Customize AI
 //  Padawan on it (ai_padawans.txt) (into the game and out of it: the icons of its row in the Overview); REFLECTION,
 //  COMBAT TRAINING and NAVIGATION TRAINING open their options (uiScript ai_padawan options train|practice|navigate);
@@ -27,10 +32,15 @@ screen ai_padawan_page {
 	text net { cvar "ui_ai_padawanPageNet" }
 	// its Self-Reported Grade: the highest skill of the stock bots its network beat in the test a run ends with
 	text grade { cvar "ui_ai_padawanPageGrade" }
+	// its Combat Level (the grade) and Navigation Level, tested after every run (trainer/grade.py)
+	text levels { cvar "ui_ai_padawanPageLevels" }
 	// its teachers (the options of REFLECTION and COMBAT TRAINING choose one); empty without one
 	text teach { cvar "ui_ai_padawanPageTeach" }
-	// its standing in the registry, once it is public (ai_padawan_public.txt): its Bonsai Grade, or that it is retired
-	text public { cvar "ui_ai_padawanPagePublic" }
+	// its League status: private, or public in the duel server's league (ai_padawan_public.txt): its duels, its Bonsai
+	// Grade, or that it is retired
+	text public { cvar "ui_ai_padawanPageLeague" }
+	// its Spawned status: whether it is in the player's game
+	text spawned { cvar "ui_ai_padawanPageSpawned" }
 	button customizeText { label "CUSTOMIZE" help "Its name, character, lightsaber and style." do { open ai_padawans } }
 	button trainText { label "REFLECTION" help "It learns again from what was recorded of its person: how they play, and when they fight." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options train } }
 	button practiceText { label "COMBAT TRAINING" help "Its fighting gets better in games of its own; how it plays outside fights stays as it is." cvarTest "ui_ai_padawanPageRun" showCvar { "idle" } do { uiScript ai_padawan options practice } }
@@ -39,30 +49,25 @@ screen ai_padawan_page {
 	text retiredLine { label "Retired: it reflects and trains no more." cvarTest "ui_ai_padawanPageRun" showCvar { "retired" } }
 	button stopText { label "STOP" help "Stops its run: it keeps the network it had." cvarTest "ui_ai_padawanPageRun" showCvar { "run" } do { uiScript ai_padawan run stop } }
 	button takeoutText { label "TAKE OUT" help "Takes its run out of the queue." cvarTest "ui_ai_padawanPageRun" showCvar { "wait" } do { uiScript ai_padawan run takeout } }
-	text progHead { label "Its progress" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
-	text histHead { label "Its networks, the newest first" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } }
 	text prog0 { cvar "ui_ai_padawanPageProg0" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
 	text prog1 { cvar "ui_ai_padawanPageProg1" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
-	text prog2 { cvar "ui_ai_padawanPageProg2" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
-	text prog3 { cvar "ui_ai_padawanPageProg3" cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
-	text hist0 { cvar "ui_ai_padawanHist0" cvarTest "ui_ai_padawanHistRow0" showCvar { "1" } }
-	button use0Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse0" showCvar { "1" } do { uiScript ai_padawan run use 0 } }
-	text hist1 { cvar "ui_ai_padawanHist1" cvarTest "ui_ai_padawanHistRow1" showCvar { "1" } }
-	button use1Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse1" showCvar { "1" } do { uiScript ai_padawan run use 1 } }
-	text hist2 { cvar "ui_ai_padawanHist2" cvarTest "ui_ai_padawanHistRow2" showCvar { "1" } }
-	button use2Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse2" showCvar { "1" } do { uiScript ai_padawan run use 2 } }
-	text hist3 { cvar "ui_ai_padawanHist3" cvarTest "ui_ai_padawanHistRow3" showCvar { "1" } }
-	button use3Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse3" showCvar { "1" } do { uiScript ai_padawan run use 3 } }
-	text hist4 { cvar "ui_ai_padawanHist4" cvarTest "ui_ai_padawanHistRow4" showCvar { "1" } }
-	button use4Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse4" showCvar { "1" } do { uiScript ai_padawan run use 4 } }
-	text hist5 { cvar "ui_ai_padawanHist5" cvarTest "ui_ai_padawanHistRow5" showCvar { "1" } }
-	button use5Text { label "USE" help "Puts this network back in use: it plays with it from its next game." cvarTest "ui_ai_padawanHistUse5" showCvar { "1" } do { uiScript ai_padawan run use 5 } }
+	// how its run is improving: each number at its start, now and its best, and its trend (client/cl_ai_padawan_train.cpp,
+	// Pad_LiveTable)
+	custom liveTable { ownerdraw 322 special 0 decoration cvarTest "ui_ai_padawanPageRun" showCvar { "run" } }
+	// its networks, the newest first, the one in use chosen: choosing another puts it in use from its next game
+	// (no help line: while the list is open the comparison takes that place)
+	choice netPick { label "Its network:" cvar "ui_ai_padawanNetPick" dropCvars "ui_ai_padawanNet" 32 "l" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } do { uiScript ai_padawan run usepick } }
+	// what changed its levels last
+	text levelsWhy { cvar "ui_ai_padawanPageLevelsWhy" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } }
+	// its networks' levels, the newest first (Pad_PastTables); while the mouse is over a network of the list, that
+	// network against the one in use instead (Pad_CmpTable)
+	custom levelsTable { ownerdraw 322 special 5 decoration cvarTest "ui_ai_padawanPageRun" hideCvar { "run" , "ask" } hideWhen "ui_ai_padawanCmpShow" { "1" } }
+	custom cmpTable { ownerdraw 322 special 4 decoration cvarTest "ui_ai_padawanCmpShow" showCvar { "1" } }
 	text askLine { cvar "ui_ai_padawanTrain" cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" , "asknv" } }
 	button downloadText { label "DOWNLOAD" help "Downloads the trainer once, then the run starts." cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" } do { uiScript ai_padawan run cpu } }
 	button processorText { label "PROCESSOR" help "Downloads the trainer for the processor." cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { uiScript ai_padawan run cpu } }
 	button nvidiaText { label "NVIDIA CARD" help "Downloads the trainer for the graphics card." cvarTest "ui_ai_padawanTrainMode" showCvar { "asknv" } do { uiScript ai_padawan run cuda } }
 	button askcancelText { label "CANCEL" help "Nothing is downloaded; the runs asked for are taken out." cvarTest "ui_ai_padawanTrainMode" showCvar { "ask" , "asknv" } do { uiScript ai_padawan run cancel } }
-	text histMore { cvar "ui_ai_padawanHistMore" cvarTest "ui_ai_padawanPageRun" hideCvar { "run" } }
 	// what was asked of the server last
 	text status { cvar "ui_ai_padawanStatus" }
 	button deleteText { label "DELETE" help "Deletes it; its networks go to the Recycle Bin (asked first)." cvarTest "ui_ai_padawanPageRun" hideCvar { "run" } do { open ai_padawan_pagedelete } }

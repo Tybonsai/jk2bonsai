@@ -1,6 +1,6 @@
 /*
 ===========================================================================
-The AI Padawans' networks: the list in the Training part's NETWORKS pop-up (ai_padawan_networks.txt,
+The AI Padawans' networks: the list in the MY PLAY DATA part's NETWORKS pop-up (ai_padawan_networks.txt,
 menu ai_padawan_networks), to pick the one that plays them, delete one, or prune old ones.
 
 Every network the trainer made is in the AI Padawans' folder, networks/<name>.jkpn, with its report

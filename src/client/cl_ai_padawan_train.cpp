@@ -7,7 +7,7 @@ the trainer runs on the first time (Python and PyTorch, on the player's yes), ru
 on the AI Padawans' folder and shows an icon by the clock until it is done, so a run goes on after
 the game is closed. Both say how far it is in the folder's training/status.txt ("key value"
 lines: state, elapsed, minutes, right, out, message, pid), which the game reads twice a second:
-the Training part shows it (ui_ai_padawanTrain, and ui_ai_padawanTrainMode for its buttons). When a
+the MY PLAY DATA part shows it (ui_ai_padawanTrain, and ui_ai_padawanTrainMode for its buttons). When a
 run is done, its network plays AI Padawans from the next map (sv_ai_padawanNet), told once on the
 screen; a run that ended after the game was closed is taken up at the next start.
 
@@ -60,7 +60,9 @@ there), for the AI Padawans tab's list.
 #include "client.h"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -87,6 +89,7 @@ there), for the AI Padawans tab's list.
 #define TRAIN_SHOW_FADE	800
 
 static cvar_t	*cl_ai_padawanTrainAfterGame;
+static cvar_t	*cl_ai_padawanReflectPadawans;	// REFLECT NOW then reflects the padawans that copy you (each keeps its training)
 static cvar_t	*cl_ai_padawanTrainPause;
 static cvar_t	*cl_ai_padawanTrainMinutes;
 static cvar_t	*cl_ai_padawanPracticeMinutes;
@@ -401,7 +404,7 @@ static qboolean Train_Queue( const std::string &line, int run, const char *what 
 	return qtrue;
 }
 
-// TRAIN or PRACTICE of the base network (the Training part): practice carries on from the network in use
+// TRAIN or PRACTICE of the base network (MY PLAY DATA's REFLECT NOW; practice from the console): practice carries on from the network in use
 static qboolean Train_Start( qboolean practice ) {
 	const char	*net = Cvar_VariableString( "sv_ai_padawanNet" );
 	const int	run = practice ? RUN_COMBAT : RUN_REFLECT;
@@ -577,6 +580,12 @@ static int Pad_Clamp( const char *cvar, int low, int high ) {
 	int v = Cvar_VariableIntegerValue( cvar );
 
 	return v < low ? low : v > high ? high : v;
+}
+
+// an option with a Custom choice (-1): its own number then, low to high; a value of the list as it is (0 to high:
+// Never, None)
+static int Pad_Choice( const char *cvar, const char *custom, int low, int high ) {
+	return Cvar_VariableValue( cvar ) < 0 ? Pad_Clamp( custom, low, high ) : Pad_Clamp( cvar, 0, high );
 }
 
 // The game's maps, for a practice to choose from (trainer/practice.py, game_maps: the trainer sees only the game's
@@ -805,10 +814,11 @@ static void Pad_ShowTeachers( int n ) {
 	for ( i = (int)tr.teachWho.size(); i < PAD_TEACH_LIST; i++ ) {
 		Train_Set( va( "ui_ai_padawanTeach%i", i ), "" );
 	}
-	// (the shares the row offers: 20, 40, 60, 80, 100)
-	tr.teachShare = tr.teachPick ? Com_Clampi( 1, 5, ( now[0].share + 10 ) / 20 ) * 20 : 40;
+	// (the shares the row offers: 20, 40, 60, 80, 100, and Custom: -1, its own percent)
+	tr.teachShare = tr.teachPick ? Com_Clampi( 1, 100, now[0].share ) : 40;
 	Cvar_Set( "ui_ai_padawanTeachPick", va( "%i", tr.teachPick ) );
-	Cvar_Set( "ui_ai_padawanTeachShare", va( "%i", tr.teachShare ) );
+	Cvar_Set( "ui_ai_padawanTeachShare", tr.teachShare % 20 ? "-1" : va( "%i", tr.teachShare ) );
+	Cvar_Set( "ui_ai_padawanTeachShareCustom", va( "%i", tr.teachShare ) );
 	tr.teachFor = Pad_Value( n, "id" );
 }
 
@@ -816,7 +826,7 @@ static void Pad_ShowTeachers( int n ) {
 // set another way, several or a share between the row's, stay while the rows are left as they were)
 static void Pad_TakeTeacher( int n ) {
 	int pick = Cvar_VariableIntegerValue( "ui_ai_padawanTeachPick" );
-	int share = Com_Clampi( 1, 100, Cvar_VariableIntegerValue( "ui_ai_padawanTeachShare" ) );
+	int share = Pad_Choice( "ui_ai_padawanTeachShare", "ui_ai_padawanTeachShareCustom", 1, 100 );
 
 	if ( tr.teachFor.empty() || Q_stricmp( tr.teachFor.c_str(), Pad_Value( n, "id" ).c_str() ) ) {
 		return;
@@ -861,7 +871,7 @@ static std::string Pad_PracticeArgs( void ) {
 	if ( fixed.empty() || fixed.find_first_not_of( "0123" ) != std::string::npos ) {
 		fixed = "0";
 	}
-	std::string a = va( "--maps %s --stock %i", maps.c_str(), Pad_Clamp( "cl_ai_padawanPracticeStock", 0, 6 ) );
+	std::string a = va( "--maps %s --stock %i", maps.c_str(), Pad_Choice( "cl_ai_padawanPracticeStock", "cl_ai_padawanPracticeStockCustom", 0, 12 ) );
 	if ( Cvar_VariableIntegerValue( "cl_ai_padawanPracticeSkill" ) > 0 ) {
 		a += va( " --skill %i --skill-fixed", Pad_Clamp( "cl_ai_padawanPracticeSkill", 1, 5 ) );
 	}
@@ -883,13 +893,13 @@ static std::string Pad_NavigateArgs( void ) {
 		cut = a.find( " --vs-padawans" );
 	}
 	return a.substr( 0, cut ) + " --vs-padawans 0 --older 0 --others 0 --public 0" + a.substr( force )
-		+ va( " --drills %g", Pad_Clamp( "cl_ai_padawanNavigateDrills", 0, 100 ) / 100.0 );
+		+ va( " --drills %g", Pad_Choice( "cl_ai_padawanNavigateDrills", "cl_ai_padawanNavigateDrillsCustom", 0, 100 ) / 100.0 );
 }
 
 // a padawan's training options (the train pop-up: the settings list's page aitrain) as train.py takes them: when it
 // stops (what it learns from is its person's play, the player's own, and its teachers')
 static std::string Pad_TrainArgs( void ) {
-	return va( "--patience %i", Pad_Clamp( "cl_ai_padawanTrainPatience", 0, 60 ) );
+	return va( "--patience %i", Pad_Choice( "cl_ai_padawanTrainPatience", "cl_ai_padawanTrainPatienceCustom", 1, 120 ) );
 }
 
 // a padawan's run into the queue: REFLECTION carries on from its own network toward the player it copies, COMBAT
@@ -1243,6 +1253,484 @@ static std::string Pad_NetParts( const std::string &name ) {
 		navigation ? ", navigation specialist" : "" );
 }
 
+// a top-level text of a network's report (networks/<name>.json): "kind", "from"; "" if none
+static std::string Pad_ReportText( const std::string &name, const char *key ) {
+	fileHandle_t	f;
+	int				len = name.empty() ? -1 : FS_AIPadawanOpenRead( va( "networks/%s.json", name.c_str() ), &f );
+	std::string		text;
+	size_t			at;
+
+	if ( len < 0 || !f ) {
+		return "";
+	}
+	if ( len > 0 && len < 1 << 20 ) {
+		text.resize( len );
+		FS_Read( &text[0], len, f );
+	}
+	FS_FCloseFile( f );
+	at = text.find( va( "\"%s\"", key ) );
+	if ( at == std::string::npos || ( at = text.find( ':', at ) ) == std::string::npos
+		|| ( at = text.find_first_not_of( " \t\r\n", at + 1 ) ) == std::string::npos || text[at] != '"' ) {
+		return "";
+	}
+	std::string	value = text.substr( at + 1, text.find( '"', at + 1 ) - at - 1 );
+	size_t		slash = value.find_last_of( "/\\" );
+
+	if ( slash != std::string::npos ) {
+		value = value.substr( slash + 1 );
+	}
+	if ( value.size() > 5 && !Q_stricmp( value.c_str() + value.size() - 5, ".jkpn" ) ) {
+		value.resize( value.size() - 5 );
+	}
+	return value;
+}
+
+// the run that made a network's specialist (kind "combat" or "navigation"), or its copy's whole-network practice
+// ("practice"): followed back through the runs that keep it (reflection, the other training); "" if none
+static std::string Pad_MadeBy( const std::string &net, const char *kind ) {
+	std::string	at = net;
+
+	for ( int depth = 0; depth < 32 && !at.empty(); depth++ ) {
+		std::string	k = Pad_ReportText( at, "kind" );
+
+		if ( k == kind ) {
+			return at;
+		}
+		if ( k != "combat" && k != "navigation" && k != "copy" ) {
+			return "";
+		}
+		at = Pad_ReportText( at, "from" );
+	}
+	return "";
+}
+
+// what REFLECTION does to a padawan's network: what it learns again from its person's play, what it keeps
+static std::string Pad_ReflectKeeps( const std::string &net ) {
+	std::string	parts = Pad_NetParts( net ), kept, day;
+	qboolean	combat = (qboolean)( parts.find( "combat specialist" ) != std::string::npos );
+	qboolean	navigation = (qboolean)( parts.find( "navigation specialist" ) != std::string::npos );
+	std::string	practised = combat ? "" : Pad_MadeBy( net, "practice" );
+	auto		when = [&]( const std::string &made ) {
+		std::string	d = made.empty() ? "" : Pad_NetDate( made );
+		size_t		comma = d.find( ',' );
+		return d.empty() || d == made ? std::string() : " (" + d.substr( 0, comma ) + ")";
+	};
+
+	if ( combat ) {
+		kept = "its combat specialist" + when( Pad_MadeBy( net, "combat" ) );
+	}
+	if ( !practised.empty() ) {
+		kept = "its combat training" + when( practised ) + ", which becomes its combat specialist";
+	}
+	if ( navigation ) {
+		kept += ( kept.empty() ? "" : " and " ) + std::string( "its navigation specialist" ) + when( Pad_MadeBy( net, "navigation" ) );
+	}
+	return "It learns its copy, when it fights and where it goes again from your play. "
+		+ ( kept.empty() ? std::string( "It has no combat or navigation training to keep." ) : "It keeps " + kept + "." );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The stats tables (the menu module draws them: ownerdraw UI_AIP_TABLE, ui_ai_padawans.c). A table is cvars:
+// <prefix>Head, its columns "<name>@<width>|..." (width 0: what the others leave), and <prefix>0 to <prefix>7, a row
+// each, its cells "|" apart. A cell ending ~u is better than the row it is compared with (green, an arrow up), ~d
+// worse (red, down), ~s the same; a cell starting # is a little chart of the values after it (0 to 99, "," apart).
+//   ui_ai_padawanLive     its run as it goes (the page): each number at the start, now and its best, and its trend
+//   ui_ai_padawanPastR    its last reflections (the REFLECTION pop-up)
+//   ui_ai_padawanPastC    its last combat trainings (the COMBAT TRAINING pop-up)
+//   ui_ai_padawanPastN    its last navigation trainings (the NAVIGATION TRAINING pop-up)
+//   ui_ai_padawanLevels   its networks' combat and navigation levels, the newest first (the page)
+//   ui_ai_padawanCmp      a network against the one in use (the page's networks list, as the mouse is over one)
+
+#define TABLE_ROWS		8
+
+static std::string Pad_ReadText( const char *path ) {
+	fileHandle_t	f;
+	int				len = FS_AIPadawanOpenRead( path, &f );
+	std::string		text;
+
+	if ( len < 0 || !f ) {
+		return "";
+	}
+	if ( len > 0 && len < 1 << 20 ) {
+		text.resize( len );
+		FS_Read( &text[0], len, f );
+	}
+	FS_FCloseFile( f );
+	return text;
+}
+
+// where the value of "key": starts in a JSON text (the first such key: a string "key" that is a value is passed by), or npos
+static size_t Json_Value( const std::string &t, const char *key ) {
+	std::string	quoted = va( "\"%s\"", key );
+	size_t		at = 0;
+
+	while ( ( at = t.find( quoted, at ) ) != std::string::npos ) {
+		size_t colon = t.find_first_not_of( " \t\r\n", at + quoted.size() );
+
+		if ( colon != std::string::npos && t[colon] == ':' ) {
+			return t.find_first_not_of( " \t\r\n", colon + 1 );
+		}
+		at += quoted.size();
+	}
+	return std::string::npos;
+}
+
+// the number after "key": in a JSON text, false if there is none (or null)
+static bool Json_Num( const std::string &t, const char *key, double *out ) {
+	size_t at = Json_Value( t, key );
+
+	if ( at == std::string::npos
+		|| !( ( t[at] >= '0' && t[at] <= '9' ) || t[at] == '-' || t[at] == '.' ) ) {
+		return false;
+	}
+	*out = atof( t.c_str() + at );
+	return true;
+}
+
+// the object after "key": in a JSON text ("{...}"), "" if none
+static std::string Json_Obj( const std::string &t, const char *key ) {
+	size_t	at = Json_Value( t, key ), i;
+	int		depth = 0;
+	bool	quoted = false;
+
+	if ( at == std::string::npos || t[at] != '{' ) {
+		return "";
+	}
+	for ( i = at; i < t.size(); i++ ) {
+		if ( quoted ) {
+			quoted = !( t[i] == '"' && t[i - 1] != '\\' );
+		} else if ( t[i] == '"' ) {
+			quoted = true;
+		} else if ( t[i] == '{' ) {
+			depth++;
+		} else if ( t[i] == '}' && --depth == 0 ) {
+			return t.substr( at, i - at + 1 );
+		}
+	}
+	return "";
+}
+
+// a network's levels, from the test every run ends with (its report's "grade": grade.py): -1 untested
+struct padLevels_t {
+	int		combat = -1, nav = -1;
+	double	kills = -1, deaths = -1, dealt = -1, places = -1, toTarget = -1, stuck = -1, falls = -1;
+};
+
+static padLevels_t Pad_NetLevels( const std::string &net ) {
+	static std::map<std::string, std::pair<int, padLevels_t>>	known;		// name: (when read, its levels)
+	padLevels_t	l;
+	double		v;
+
+	auto it = known.find( net );
+	if ( it != known.end() && cls.realtime - it->second.first < 5000 && cls.realtime >= it->second.first ) {
+		return it->second.second;
+	}
+	std::string grade = Json_Obj( Pad_ReadText( va( "networks/%s.json", net.c_str() ) ), "grade" );
+
+	if ( !grade.empty() && Json_Num( grade, "grade", &v ) ) {
+		std::string	combat = Json_Obj( grade, "combat" ), nav = Json_Obj( grade, "navigation" );
+
+		l.combat = Com_Clampi( 0, 5, (int)v );
+		if ( !combat.empty() ) {
+			Json_Num( combat, "kills_per_game", &l.kills );
+			Json_Num( combat, "deaths_per_game", &l.deaths );
+			Json_Num( combat, "dealt_per_min", &l.dealt );
+		}
+		if ( !nav.empty() && Json_Num( nav, "level", &v ) ) {
+			l.nav = Com_Clampi( 0, 5, (int)v );
+			Json_Num( nav, "arrivals_per_min", &l.places );
+			Json_Num( nav, "seconds_to_target", &l.toTarget );
+			Json_Num( nav, "stucks_per_hour", &l.stuck );
+			Json_Num( nav, "falls_per_hour", &l.falls );
+		}
+	}
+	if ( known.size() > 256 ) {
+		known.clear();
+	}
+	known[net] = std::make_pair( cls.realtime, l );
+	return l;
+}
+
+static std::string Pad_Num( double v, int decimals ) {
+	return v < -0.5 && decimals >= 0 ? "-" : va( "%.*f", decimals < 0 ? -decimals : decimals, v );
+}
+
+// a number a run measured, which can be below zero (a score): never "-"
+static std::string Pad_Measured( double v, int decimals ) {
+	return va( "%.*f", decimals < 0 ? -decimals : decimals, v );
+}
+
+// ~u better, ~d worse, ~s the same (by a hair: the same)
+static const char *Pad_Dir( double now, double then, bool higherBetter ) {
+	double	scale = fabs( then ) > 1 ? fabs( then ) : 1;
+
+	if ( fabs( now - then ) < 0.005 * scale ) {
+		return "~s";
+	}
+	return ( now > then ) == higherBetter ? "~u" : "~d";
+}
+
+// a little chart of the last values, each 0 to 99 between their least and most
+static std::string Pad_Spark( const std::vector<double> &vals ) {
+	size_t		first = vals.size() > 30 ? vals.size() - 30 : 0;
+	double		lo = 1e30, hi = -1e30;
+	std::string	out = "#";
+
+	for ( size_t i = first; i < vals.size(); i++ ) {
+		lo = vals[i] < lo ? vals[i] : lo;
+		hi = vals[i] > hi ? vals[i] : hi;
+	}
+	for ( size_t i = first; i < vals.size(); i++ ) {
+		out += va( "%s%i", i == first ? "" : ",", hi > lo ? (int)( ( vals[i] - lo ) / ( hi - lo ) * 99 + 0.5 ) : 50 );
+	}
+	return out;
+}
+
+static void Pad_Table( const char *prefix, const std::string &head, const std::vector<std::string> &rows ) {
+	Train_Set( va( "%sHead", prefix ), rows.empty() ? "" : head.c_str() );
+	for ( int i = 0; i < TABLE_ROWS; i++ ) {
+		Train_Set( va( "%s%i", prefix, i ), i < (int)rows.size() ? rows[i].c_str() : "" );
+	}
+}
+
+// the run going now, from training/rounds.jsonl (train.py's Status.round): a row a number it is judged by
+static void Pad_LiveTable( const std::string &kind ) {
+	struct metric_t { const char *label, *unit; int decimals; bool higher; std::function<double( const std::string & )> get; };
+	auto num = []( const std::string &l, const char *k ) { double v = 0; Json_Num( l, k, &v ); return v; };
+	auto per = [num]( const std::string &l, const char *k, double scale ) {
+		double m = num( l, "minutes" );
+		return m > 0 ? num( l, k ) / m * scale : 0.0;
+	};
+	std::vector<metric_t>	metrics;
+	std::string				text = Pad_ReadText( "training/rounds.jsonl" ), want = kind == "practice" ? "combat" : kind;
+	std::vector<std::string> lines, rows;
+	size_t					at = 0, end;
+
+	while ( ( end = text.find( '\n', at ) ) != std::string::npos ) {
+		std::string l = text.substr( at, end - at );
+
+		if ( l.find( va( "\"kind\": \"%s\"", want.c_str() ) ) != std::string::npos ) {
+			lines.push_back( l );
+		}
+		at = end + 1;
+	}
+	if ( want == "combat" ) {
+		metrics = {
+			{ "Score a minute", "", 2, true, [num]( const std::string &l ) { return num( l, "score" ); } },
+			{ "Kills a minute", "", 2, true, [per]( const std::string &l ) { return per( l, "kills", 1 ); } },
+			{ "Deaths a minute", "", 2, false, [per]( const std::string &l ) { return per( l, "deaths", 1 ); } },
+			{ "Damage a minute", "", 0, true, [num]( const std::string &l ) { return num( l, "dealt_per_min" ); } },
+			{ "Stock bots' skill", "", 0, true, [num]( const std::string &l ) { return num( l, "skill" ); } } };
+	} else if ( want == "navigation" ) {
+		metrics = {
+			{ "Getting about", "", 2, true, [num]( const std::string &l ) { return num( l, "score" ); } },
+			{ "Places reached a minute", "", 2, true, [per]( const std::string &l ) { return per( l, "arrivals", 1 ); } },
+			{ "Stuck an hour", "", 0, false, [per]( const std::string &l ) { return per( l, "stucks", 60 ); } },
+			{ "Falls an hour", "", 0, false, [per]( const std::string &l ) { return per( l, "falls", 60 ); } },
+			{ "New places a round", "", 0, true, [num]( const std::string &l ) { return num( l, "explored" ); } } };
+	} else {
+		metrics = {
+			{ "Chooses as you do", "%", 1, true, [num]( const std::string &l ) { return num( l, "right" ) * 100; } },
+			{ "Error on play it has not seen", "", 3, false, [num]( const std::string &l ) { return num( l, "loss" ); } } };
+	}
+	if ( lines.empty() ) {
+		Pad_Table( "ui_ai_padawanLive", "", rows );
+		return;
+	}
+	for ( const metric_t &m : metrics ) {
+		std::vector<double>	vals;
+		double				best, now = 0;
+		size_t				last = lines.size() > 3 ? 3 : lines.size();
+
+		for ( const std::string &l : lines ) {
+			vals.push_back( m.get( l ) );
+		}
+		best = vals[0];
+		for ( double v : vals ) {
+			best = ( v > best ) == m.higher ? v : best;
+		}
+		for ( size_t i = vals.size() - last; i < vals.size(); i++ ) {
+			now += vals[i] / last;			// (the last three rounds: one round alone jumps about)
+		}
+		rows.push_back( va( "%s|%s%s|%s%s%s|%s%s|%s", m.label, Pad_Measured( vals[0], m.decimals ).c_str(), m.unit,
+			Pad_Measured( now, m.decimals ).c_str(), m.unit, vals.size() > 1 ? Pad_Dir( now, vals[0], m.higher ) : "",
+			Pad_Measured( best, m.decimals ).c_str(), m.unit, Pad_Spark( vals ).c_str() ) );
+	}
+	if ( want == "copy" ) {
+		double since = 0;
+
+		Json_Num( lines.back(), "since_best", &since );
+		rows.push_back( since < 60 ? "Still improving|||yes~u|" : va( "Still improving|||no better for %i min~s|", (int)( since / 60 ) ) );
+	}
+	Pad_Table( "ui_ai_padawanLive", va( "%s@0|Start@54|Now@66|Best@54|Trend@84",
+		want == "combat" ? "Combat training" : want == "navigation" ? "Navigation training" : "Reflection" ), rows );
+}
+
+// "10 Dec 13:10" of a network's name
+static std::string Pad_ShortDate( const std::string &net ) {
+	std::string	d = Pad_NetDate( net );
+	size_t		year = d.find( ' ', d.find( ' ' ) + 1 ), comma = d.find( ',' );
+
+	return year == std::string::npos || comma == std::string::npos ? d : d.substr( 0, year ) + d.substr( comma + 1 );
+}
+
+static std::string Pad_LevelCell( int level ) {
+	return level < 0 ? "-" : va( "%i", level );
+}
+
+// its last runs of each kind (the options' pop-ups) and its networks' levels (the page), from their reports
+static void Pad_PastTables( int n ) {
+	std::vector<std::string>	nets = Pad_Networks( va( "pad_%s_", Pad_Value( n, "id" ).c_str() ) ), r, c, nv, lv;
+	struct past_t { std::string net, report; padLevels_t lv; };
+	std::vector<past_t>			copies, combats, navs, all;
+
+	for ( const std::string &net : nets ) {
+		past_t		p = { net, Pad_ReadText( va( "networks/%s.json", net.c_str() ) ), Pad_NetLevels( net ) };
+		std::string	kind = Pad_ReportText( net, "kind" );
+
+		if ( kind == "copy" && copies.size() < 6 ) {
+			copies.push_back( p );
+		} else if ( ( kind == "combat" || kind == "practice" ) && combats.size() < 6 ) {
+			combats.push_back( p );
+		} else if ( kind == "navigation" && navs.size() < 6 ) {
+			navs.push_back( p );
+		}
+		if ( all.size() < 7 ) {
+			all.push_back( p );
+		}
+	}
+	auto dir = []( const std::vector<past_t> &list, size_t i, std::function<double( const past_t & )> get, bool higher ) {
+		double now = get( list[i] ), then;
+
+		if ( i + 1 >= list.size() || now < -900 || ( then = get( list[i + 1] ) ) < -900 ) {		// (-999: not in its report)
+			return "";
+		}
+		return Pad_Dir( now, then, higher );
+	};
+	auto num = []( const past_t &p, const char *k ) { double v = -999; Json_Num( p.report, k, &v ); return v; };
+	auto combatLv = []( const past_t &p ) { return p.lv.combat < 0 ? -999.0 : (double)p.lv.combat; };
+	auto navLv = []( const past_t &p ) { return p.lv.nav < 0 ? -999.0 : (double)p.lv.nav; };
+
+	for ( size_t i = 0; i < copies.size() && i < 5; i++ ) {
+		auto right = [num]( const past_t &p ) { double v = num( p, "held_right" ); return v < 0 ? -999 : v * 100; };
+
+		r.push_back( va( "%s|%s%%%s|%s%s|%s%s", Pad_ShortDate( copies[i].net ).c_str(), Pad_Num( right( copies[i] ), 1 ).c_str(),
+			dir( copies, i, right, true ), Pad_LevelCell( copies[i].lv.combat ).c_str(), dir( copies, i, combatLv, true ),
+			Pad_LevelCell( copies[i].lv.nav ).c_str(), dir( copies, i, navLv, true ) ) );
+	}
+	for ( size_t i = 0; i < combats.size() && i < 5; i++ ) {
+		auto score = [num]( const past_t &p ) { return num( p, "kept_score" ); };
+		auto skill = [num]( const past_t &p ) { return num( p, "kept_skill" ); };
+
+		// (each cell its own string first: va's buffers are few, and the lookups here use them too)
+		std::string	scoreCell = score( combats[i] ) < -900 ? std::string( "-" ) : std::string( va( "%+.2f", score( combats[i] ) ) );
+
+		c.push_back( va( "%s|%s|%s%s|%s%s|%s%s", Pad_ShortDate( combats[i].net ).c_str(), Pad_Num( num( combats[i], "minutes" ), 0 ).c_str(),
+			scoreCell.c_str(), dir( combats, i, score, true ),
+			Pad_Num( skill( combats[i] ), 0 ).c_str(), dir( combats, i, skill, true ),
+			Pad_LevelCell( combats[i].lv.combat ).c_str(), dir( combats, i, combatLv, true ) ) );
+	}
+	for ( size_t i = 0; i < navs.size() && i < 5; i++ ) {
+		auto places = [num]( const past_t &p ) { return num( p, "arrivals_per_min" ); };
+		auto stuck = [num]( const past_t &p ) { return num( p, "stucks_per_hour" ); };
+
+		nv.push_back( va( "%s|%s|%s%s|%s%s|%s%s", Pad_ShortDate( navs[i].net ).c_str(), Pad_Num( num( navs[i], "minutes" ), 0 ).c_str(),
+			Pad_Num( places( navs[i] ), 2 ).c_str(), dir( navs, i, places, true ), Pad_Num( stuck( navs[i] ), 0 ).c_str(),
+			dir( navs, i, stuck, false ), Pad_LevelCell( navs[i].lv.nav ).c_str(), dir( navs, i, navLv, true ) ) );
+	}
+	for ( size_t i = 0; i < all.size(); i++ ) {
+		std::string	made = Pad_NetKind( all[i].net );
+
+		if ( !made.empty() ) {
+			made[0] = (char)toupper( made[0] );
+		}
+		lv.push_back( va( "%s|%s|%s%s|%s%s", Pad_ShortDate( all[i].net ).c_str(), made.c_str(),
+			Pad_LevelCell( all[i].lv.combat ).c_str(), dir( all, i, combatLv, true ),
+			Pad_LevelCell( all[i].lv.nav ).c_str(), dir( all, i, navLv, true ) ) );
+	}
+	Pad_Table( "ui_ai_padawanPastR", "Its reflections@0|Chooses as you do@96|Combat level@74|Navigation level@92", r );
+	Pad_Table( "ui_ai_padawanPastC", "Its combat trainings@0|Minutes@52|Score a minute@84|Bots' skill@64|Combat level@74", c );
+	Pad_Table( "ui_ai_padawanPastN", "Its navigation trainings@0|Minutes@52|Places a minute@86|Stuck an hour@80|Navigation level@92", nv );
+	Pad_Table( "ui_ai_padawanLevels", "Its networks@0|Made by@150|Combat level@74|Navigation level@92", lv );
+}
+
+// its levels in words (the page), and how its last run changed them
+static void Pad_ShowLevels( const std::string &net ) {
+	static const char	*navNames[6] = { "none yet", "Lost", "Wanderer", "Pathfinder", "Scout", "Pathmaster" };
+	padLevels_t			l = Pad_NetLevels( net );
+	std::string			from = Pad_ReportText( net, "from" ), kind = Pad_NetKind( net ), change;
+
+	Train_Set( "ui_ai_padawanPageLevels", l.combat < 0 ? "Combat Level and Navigation Level: not tested yet (its next run tests them)."
+		: va( "Combat Level: %s (%i of 5)    Navigation Level: %s", l.combat ? Pad_GradeName( l.combat ) : "none yet", l.combat,
+			l.nav < 0 ? "not tested yet" : va( "%s (%i of 5)", navNames[l.nav], l.nav ) ) );
+	if ( !from.empty() && Pad_NetThere( from ) && l.combat >= 0 ) {
+		padLevels_t	was = Pad_NetLevels( from );
+		std::string	parts;
+
+		if ( was.combat >= 0 && was.combat != l.combat ) {
+			parts += va( "Combat %i -> %i", was.combat, l.combat );
+		}
+		if ( was.nav >= 0 && l.nav >= 0 && was.nav != l.nav ) {
+			parts += ( parts.empty() ? "" : ", " ) + std::string( va( "Navigation %i -> %i", was.nav, l.nav ) );
+		}
+		if ( !parts.empty() ) {
+			change = va( "Its %s (%s) changed them: %s.", kind.c_str(), Pad_ShortDate( net ).c_str(), parts.c_str() );
+		} else if ( was.combat >= 0 ) {
+			change = va( "Its %s (%s) kept them as they were.", kind.c_str(), Pad_ShortDate( net ).c_str() );
+		}
+	}
+	Train_Set( "ui_ai_padawanPageLevelsWhy", change.c_str() );
+	// (-1 fell, 1 rose, 0 neither: the line's colour)
+	Train_Set( "ui_ai_padawanPageLevelsDir", change.find( "->" ) == std::string::npos ? "0"
+		: change.find( "changed" ) != std::string::npos && ( l.combat < Pad_NetLevels( from ).combat || ( l.nav >= 0 && l.nav < Pad_NetLevels( from ).nav ) ) ? "-1" : "1" );
+}
+
+// a network against the one in use, as the mouse is over it in the page's network list (ui_dropHover, ui_shared.c
+// "Dropdown lists": "<the list's cvar> <its value>"): a row a number, the one in use's, this one's and whether this
+// one's is better (higher is better but for deaths, falls and the time to a place)
+#define NET_LIST		32			// networks the page's list offers (ui_ai_padawanNet<n>)
+
+static void Pad_CmpTable( void ) {
+	static std::string	shown;
+	const char			*hover = Cvar_VariableString( "ui_dropHover" );
+	std::string			want, net = Cvar_VariableString( "ui_ai_padawanCmpNet" ), other;
+	std::vector<std::string> rows;
+	int					i;
+
+	if ( !Q_stricmpn( hover, "ui_ai_padawanNetPick ", 21 ) && ( i = atoi( hover + 21 ) ) >= 0 && i < NET_LIST ) {
+		other = Info_ValueForKey( Cvar_VariableString( va( "ui_ai_padawanNet%i", i ) ), "n" );
+	}
+	want = other.empty() ? "" : other + "|" + net;
+	if ( want == shown ) {
+		return;
+	}
+	shown = want;
+	Train_Set( "ui_ai_padawanCmpShow", other.empty() ? "0" : "1" );
+	if ( other.empty() ) {
+		Pad_Table( "ui_ai_padawanCmp", "", rows );
+		return;
+	}
+	padLevels_t	a = Pad_NetLevels( net ), b = Pad_NetLevels( other );
+	auto row = [&rows]( const char *label, double now, double then, int decimals, bool higher ) {
+		rows.push_back( va( "%s|%s|%s%s", label, Pad_Num( then, decimals ).c_str(), Pad_Num( now, decimals ).c_str(),
+			now < -0.5 || then < -0.5 ? "" : Pad_Dir( now, then, higher ) ) );
+	};
+	row( "Combat level", b.combat, a.combat, 0, true );
+	row( "Navigation level", b.nav, a.nav, 0, true );
+	row( "Kills a game", b.kills, a.kills, 2, true );
+	row( "Deaths a game", b.deaths, a.deaths, 2, false );
+	row( "Damage a minute", b.dealt, a.dealt, 0, true );
+	row( "Places a minute", b.places, a.places, 2, true );
+	row( "Falls an hour", b.falls, a.falls, 0, false );
+	Pad_Table( "ui_ai_padawanCmp", other == net ? "The one in use@0|In use@44|This@44"
+		: va( "%s@0|In use@44|This@44", Pad_ShortDate( other ).c_str() ), rows );
+}
+
+static int Pad_SpawnRule( int *perPlayer );
+static bool Pad_InGame( const std::string &id );
+static std::string Pad_SpawnedText( const std::string &id, int rule, bool in );
+static std::string Pad_LeagueText( const std::string &id, int *bonsai );
+
 #define PAGE_HISTORY	6			// networks a padawan's page lists
 #define PAGE_PROGRESS	4			// lines of progress
 
@@ -1265,6 +1753,19 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	Train_Set( "ui_ai_padawanPageState", Pad_State( id, v, Train_QueueLines(), &run ).c_str() );
 	// (ask: the download question shows there; retired: it is retired from the registry, and neither trains nor practises)
 	Train_Set( "ui_ai_padawanPageRun", tr.asking ? "ask" : ( run == 0 || run == 3 ) && Pad_Value( n, "pst" ) == "r" ? "retired" : runs[run] );
+	// its run as it goes, a table (and none while it is not running, or being tested)
+	if ( run == 2 && v["state"] != "grading" ) {
+		Pad_LiveTable( v["kind"] );
+	} else {
+		Pad_Table( "ui_ai_padawanLive", "", std::vector<std::string>() );
+	}
+	// its league and whether it is in the player's game (its card's lines too)
+	{
+		int	perPlayer, bonsai = 0, rule = Pad_SpawnRule( &perPlayer );
+
+		Train_Set( "ui_ai_padawanPageLeague", ( "League: " + Pad_LeagueText( id, &bonsai ) ).c_str() );
+		Train_Set( "ui_ai_padawanPageSpawned", ( "Spawned: " + Pad_SpawnedText( id, rule, Pad_InGame( id ) ) ).c_str() );
+	}
 	if ( run == 2 ) {
 		int el = atoi( v["elapsed"].c_str() ) / 60, mins = (int)atof( v["minutes"].c_str() );
 
@@ -1317,6 +1818,9 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 	}
 	// what changes only now and then: who it copies, its network and their history (files looked at)
 	Train_Set( "ui_ai_padawanPageWho", ( "It copies " + CL_AIPadawanPlay_Person() + "." + Pad_NetParts( net ) ).c_str() );
+	Train_Set( "ui_ai_padawanReflectKeeps", Pad_ReflectKeeps( net ).c_str() );
+	Pad_PastTables( n );
+	Pad_ShowLevels( net );
 	Train_Set( "ui_ai_padawanPageTeach", Pad_TeachWords( n ).c_str() );
 	Train_Set( "ui_ai_padawanPagePublic", CL_AIPadawanRegistry_Words( id.c_str(), qfalse ) );
 	{
@@ -1349,6 +1853,37 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 		Train_Set( va( "ui_ai_padawanHistNet%i", i ), there ? history[i].c_str() : "" );
 	}
 	Train_Set( "ui_ai_padawanHistMore", run != 2 && (int)history.size() > PAGE_HISTORY ? va( "and %i older", (int)history.size() - PAGE_HISTORY ) : "" );
+
+	// its networks as a list to choose from (the page's netPick, a dropdown list: dropCvars "ui_ai_padawanNet"), the
+	// newest first, each with its levels; the one in use chosen. Choosing another puts it in use (ai_padawan_own page usepick)
+	int pick = -1;
+
+	for ( i = 0; i < NET_LIST; i++ ) {
+		std::string line;
+
+		if ( i < (int)history.size() ) {
+			padLevels_t	l = Pad_NetLevels( history[i] );
+			std::string	kind = Pad_NetKind( history[i] );
+
+			if ( !Q_stricmp( history[i].c_str(), net.c_str() ) ) {
+				pick = i;
+			}
+			if ( !Q_stricmpn( kind.c_str(), "a copy", 6 ) ) {
+				kind = "copy";
+			} else if ( kind.size() > 9 && !Q_stricmp( kind.c_str() + kind.size() - 9, " training" ) ) {
+				kind.resize( kind.size() - 9 );
+			}
+			std::string	levels = l.combat < 0 ? std::string( ", not tested" )
+				: std::string( ", C" ) + std::to_string( l.combat ) + " N" + ( l.nav < 0 ? std::string( "-" ) : std::to_string( l.nav ) );
+
+			line = va( "\\n\\%s\\l\\%s, %s%s", history[i].c_str(), Pad_ShortDate( history[i] ).c_str(), kind.c_str(), levels.c_str() );
+		}
+		Train_Set( va( "ui_ai_padawanNet%i", i ), line.c_str() );
+	}
+	Train_Set( "ui_ai_padawanNetPick", va( "%i", pick ) );
+	Train_Set( "ui_ai_padawanCmpNet", net.c_str() );
+	Train_Set( "ui_ai_padawanNetCount", va( "%i", (int)history.size() ) );
+	Pad_CmpTable();
 }
 
 // whether the game the player is in takes their AI Padawans: a server of this game whose g_ai_padawans (in its
@@ -1403,6 +1938,63 @@ static bool Pad_InGame( const std::string &id ) {
 	return false;
 }
 
+// The spawns asked for (the Overview's spawn icon: ai_padawan_own <id> spawning) and what came of them: a padawan's
+// Spawned line says "Spawning..." from the click until it is in the game, or why the server would not take it
+// (aip_refused, game/g_ai_padawan.c), or that nothing came of it in a minute.
+#define SPAWN_WAIT_MSEC		60000
+#define SPAWN_SAID_MSEC		20000
+
+struct padSpawn_t {
+	int			since;
+	std::string	why;			// the server's refusal, "" none (yet)
+};
+static std::map<std::string, padSpawn_t>	padSpawns;
+
+void CL_AIPadawanTrain_Refused( const char *id, const char *why ) {
+	char clean[256];
+
+	Q_strncpyz( clean, why, sizeof( clean ) );
+	Q_CleanStr( clean, qfalse );
+	padSpawns[id] = { cls.realtime, clean[0] ? clean : "the server would not take it" };
+}
+
+// a padawan's Spawned line: in the game the player is in, on its way, refused, or not in it
+static std::string Pad_SpawnedText( const std::string &id, int rule, bool in ) {
+	auto	it = padSpawns.find( id );
+
+	if ( in ) {
+		if ( it != padSpawns.end() ) {
+			padSpawns.erase( it );
+		}
+		return "In your game";
+	}
+	if ( it != padSpawns.end() ) {
+		int	age = cls.realtime - it->second.since;
+
+		if ( !it->second.why.empty() && age >= 0 && age < SPAWN_SAID_MSEC ) {
+			return "Can't join: " + it->second.why;
+		}
+		if ( it->second.why.empty() && age >= 0 && age < SPAWN_WAIT_MSEC && cls.state == CA_ACTIVE ) {
+			return "Spawning...";
+		}
+		if ( it->second.why.empty() && age >= 0 && age < SPAWN_WAIT_MSEC + SPAWN_SAID_MSEC && cls.state == CA_ACTIVE ) {
+			return "Didn't join: the server did not answer";
+		}
+		padSpawns.erase( it );
+	}
+	if ( cls.state != CA_ACTIVE ) {
+		return "Not spawned: you are not in a game";
+	}
+	return rule ? "Not in your game" : "Not spawned: this server takes no AI Padawans";
+}
+
+// a padawan's League line: the AI Padawan duel server's league, once it is public
+static std::string Pad_LeagueText( const std::string &id, int *bonsai ) {
+	std::string	duel = CL_AIPadawanRegistry_Duel( id.c_str(), bonsai );
+
+	return duel.empty() ? "Private: not in the league (SHARE on its page)" : duel == "Public" ? "Public: waiting for duels" : duel;
+}
+
 static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 	std::vector<std::string>	lines = Train_QueueLines();
 	bool						ended = false;		// (the list ends at the first empty line, as ui_ai_padawans.c reads it)
@@ -1417,6 +2009,9 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 		id = ended ? "" : Pad_Value( n, "id" );
 		if ( id.empty() ) {
 			Train_Set( va( "ui_ai_padawanRun%i", n ), "" );
+			Train_Set( va( "ui_ai_padawanRowTrain%i", n ), "" );
+			Train_Set( va( "ui_ai_padawanRowLeague%i", n ), "" );
+			Train_Set( va( "ui_ai_padawanRowSpawned%i", n ), "" );
 			Train_Set( va( "ui_ai_padawanRowName%i", n ), "" );
 			Train_Set( va( "ui_ai_padawanRow%i", n ), "0" );
 			Train_Set( va( "ui_ai_padawanRowBusy%i", n ), "0" );
@@ -1464,6 +2059,12 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 
 		Train_Set( va( "ui_ai_padawanRowSpawn%i", n ), ok ? "1" : "0" );
 		Train_Set( va( "ui_ai_padawanRowRemove%i", n ), in ? "1" : "0" );
+		// the three lines of its card: its training, its league, whether it is in the player's game
+		std::string	training = Pad_State( id, v, lines, &run );
+
+		Train_Set( va( "ui_ai_padawanRowTrain%i", n ), ( run == 3 ? std::string( "Last run failed: see its page" ) : training ).c_str() );
+		Train_Set( va( "ui_ai_padawanRowLeague%i", n ), Pad_LeagueText( id, &bonsai ).c_str() );
+		Train_Set( va( "ui_ai_padawanRowSpawned%i", n ), Pad_SpawnedText( id, rule, in ).c_str() );
 	}
 }
 
@@ -1477,6 +2078,25 @@ static void Pad_Own( void ) {
 
 	if ( !Q_stricmp( id, "starts" ) ) {
 		Pad_ShowStarts();			// (ADD's Starts From list)
+		return;
+	}
+	if ( n >= 0 && !Q_stricmp( what, "spawning" ) ) {
+		// the Overview's spawn icon was clicked: its card says so in the same frame
+		padSpawns[Pad_Value( n, "id" )] = { cls.realtime, "" };
+		Cvar_Set( va( "ui_ai_padawanRowSpawned%i", n ), "Spawning..." );
+		if ( !Q_stricmp( Cvar_VariableString( "ui_ai_padawanPageId" ), Pad_Value( n, "id" ).c_str() ) ) {
+			Cvar_Set( "ui_ai_padawanPageSpawned", "Spawned: Spawning..." );
+		}
+		return;
+	}
+	if ( !Q_stricmp( id, "page" ) && !Q_stricmp( what, "usepick" ) ) {
+		// the page's network list: the one chosen
+		int			pick = Cvar_VariableIntegerValue( "ui_ai_padawanNetPick" );
+		std::string	name = pick >= 0 && pick < NET_LIST ? Info_ValueForKey( Cvar_VariableString( va( "ui_ai_padawanNet%i", pick ) ), "n" ) : "";
+
+		if ( !name.empty() && Q_stricmp( name.c_str(), Cvar_VariableString( "ui_ai_padawanCmpNet" ) ) ) {
+			Cbuf_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s use %s\n", Cvar_VariableString( "ui_ai_padawanPageId" ), name.c_str() ) );
+		}
 		return;
 	}
 	if ( !Q_stricmp( id, "page" ) && !Q_stricmp( what, "use" ) ) {
@@ -1687,8 +2307,18 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 	} else if ( s == "stopped" ) {
 		text = va( "The last %s was stopped: your AI Padawans keep the network they had.", run );
 	} else {
-		text = va( "REFLECTION teaches your AI Padawans from all of this, up to %g minutes; COMBAT TRAINING has them fight in "
-			"games of their own and learn from them, up to %g minutes. Both run in the background (an icon by the clock).", Train_Minutes( qfalse ), Train_Minutes( qtrue ) );
+		int	copying = 0;
+
+		for ( int n = 0; n < PAD_MAX && Pad_Line( n )[0]; n++ ) {
+			copying += Pad_Value( n, "pst" ) != "r" && Pad_Who( n ) == "me";
+		}
+		text = cl_ai_padawanReflectPadawans->integer && copying
+			? va( "REFLECT NOW builds the network new AI Padawans start from, from your recordings, then reflects your %i "
+				"padawan%s that copy you: each keeps its combat and navigation training. Up to %g minutes each, in the background.",
+				copying, copying == 1 ? "" : "s", Train_Minutes( qfalse ) )
+			: va( "REFLECT NOW builds the network new AI Padawans start from, from your recordings, up to %g minutes in the "
+				"background. It changes none of your padawans%s.", Train_Minutes( qfalse ),
+				copying ? " (Then Reflect My AI Padawans below does)" : "" );
 	}
 	Train_Set( "ui_ai_padawanTrainMode", mode );
 	Train_Set( "ui_ai_padawanTrain", text );
@@ -1704,6 +2334,7 @@ and a run after a game.
 ==================
 */
 void CL_AIPadawanTrain_Frame( void ) {
+	Pad_CmpTable();
 	if ( cls.realtime < tr.nextRead && cls.realtime >= tr.nextRead - 10000 ) {
 		return;
 	}
@@ -1892,8 +2523,18 @@ static void CL_AIPadawanTrain_f( void ) {
 			return;
 		}
 		Pad_Run( n, !Q_stricmp( what, "practice" ) ? RUN_COMBAT : !Q_stricmp( what, "navigate" ) ? RUN_NAVIGATE : RUN_REFLECT );
-	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) || !Q_stricmp( arg, "practice" ) ) {
-		Train_Start( (qboolean)!Q_stricmp( arg, "practice" ) );
+	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) ) {
+		// REFLECT NOW (MY PLAY DATA): the base network new padawans start from, then, with Then Reflect My AI
+		// Padawans, each padawan that copies you, from its own network (its combat and navigation training kept)
+		if ( Train_Start( qfalse ) && cl_ai_padawanReflectPadawans->integer ) {
+			for ( int n = 0; n < PAD_MAX && Pad_Line( n )[0]; n++ ) {
+				if ( Pad_Value( n, "pst" ) != "r" && Pad_Who( n ) == "me" ) {
+					Pad_Run( n, RUN_REFLECT );
+				}
+			}
+		}
+	} else if ( !Q_stricmp( arg, "practice" ) ) {
+		Train_Start( qtrue );			// (the base network's COMBAT TRAINING: the console's only, since MY PLAY DATA)
 	} else {
 		Com_Printf( "ai_padawan_train [start | practice | padawan <id> train|practice|navigate | stop [<id>] | takeout <id> | queue | cpu | cuda | cancel | status]\n" );
 		return;
@@ -1903,6 +2544,7 @@ static void CL_AIPadawanTrain_f( void ) {
 
 void CL_AIPadawanTrain_Init( void ) {
 	cl_ai_padawanTrainAfterGame = Cvar_Get( "cl_ai_padawanTrainAfterGame", "0", CVAR_ARCHIVE );
+	cl_ai_padawanReflectPadawans = Cvar_Get( "cl_ai_padawanReflectPadawans", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainPause = Cvar_Get( "cl_ai_padawanTrainPause", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainMinutes = Cvar_Get( "cl_ai_padawanTrainMinutes", "10", CVAR_ARCHIVE );
 	cl_ai_padawanPracticeMinutes = Cvar_Get( "cl_ai_padawanPracticeMinutes", "60", CVAR_ARCHIVE );
@@ -1926,6 +2568,10 @@ void CL_AIPadawanTrain_Init( void ) {
 	Cvar_Get( "cl_ai_padawanPracticeForceFixed", "0", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanPracticeSaberOnly", "0", CVAR_ARCHIVE );
 	Cvar_Get( "cl_ai_padawanTrainPatience", "3", CVAR_ARCHIVE );
+	// (the options' Custom values: a choice of -1 takes these)
+	Cvar_Get( "cl_ai_padawanTrainPatienceCustom", "15", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanNavigateDrillsCustom", "40", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanPracticeStockCustom", "8", CVAR_ARCHIVE );
 	cl_ai_padawanTrainGpu = Cvar_Get( "cl_ai_padawanTrainGpu", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainApplied = Cvar_Get( "cl_ai_padawanTrainApplied", "", CVAR_ARCHIVE );
 	cl_ai_padawanTrainPython = Cvar_Get( "cl_ai_padawanTrainPython", "", CVAR_ARCHIVE );
@@ -1933,6 +2579,9 @@ void CL_AIPadawanTrain_Init( void ) {
 	Cvar_Get( "ui_ai_padawanTrainMode", "", CVAR_TEMP );
 	for ( int n = 0; n < PAD_MAX; n++ ) {
 		Cvar_Get( va( "ui_ai_padawanRun%i", n ), "", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanRowTrain%i", n ), "", CVAR_TEMP );		// its card's three lines (Pad_ShowStates)
+		Cvar_Get( va( "ui_ai_padawanRowLeague%i", n ), "", CVAR_TEMP );
+		Cvar_Get( va( "ui_ai_padawanRowSpawned%i", n ), "", CVAR_TEMP );
 		Cvar_Get( va( "ui_ai_padawanRowName%i", n ), "", CVAR_TEMP );
 		Cvar_Get( va( "ui_ai_padawanRow%i", n ), "0", CVAR_TEMP );
 		Cvar_Get( va( "ui_ai_padawanRowBusy%i", n ), "0", CVAR_TEMP );		// 1 its run goes or waits, 2 its last one failed
@@ -1951,6 +2600,7 @@ void CL_AIPadawanTrain_Init( void ) {
 	Cvar_Get( "ui_ai_padawanPagePublic", "", CVAR_TEMP );	// its standing in the registry, in words
 	Cvar_Get( "ui_ai_padawanTeachPick", "0", CVAR_TEMP );	// the options' Teacher rows (Pad_ShowTeachers)
 	Cvar_Get( "ui_ai_padawanTeachShare", "40", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanTeachShareCustom", "40", CVAR_TEMP );
 	for ( int i = 0; i < PAD_TEACH_LIST; i++ ) {
 		Cvar_Get( va( "ui_ai_padawanTeach%i", i ), "", CVAR_TEMP );
 	}
@@ -1968,6 +2618,30 @@ void CL_AIPadawanTrain_Init( void ) {
 		Cvar_Get( va( "ui_ai_padawanHistNet%i", i ), "", CVAR_TEMP );
 	}
 	Cvar_Get( "ui_ai_padawanHistMore", "", CVAR_TEMP );
+	for ( int i = 0; i < NET_LIST; i++ ) {
+		Cvar_Get( va( "ui_ai_padawanNet%i", i ), "", CVAR_TEMP );		// the page's network list: \n\<name>\l\<label>
+	}
+	Cvar_Get( "ui_ai_padawanNetPick", "-1", CVAR_TEMP );		// the one in use in that list
+	Cvar_Get( "ui_ai_padawanNetCount", "0", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanCmpNet", "", CVAR_TEMP );			// the network in use (the comparison's)
+	Cvar_Get( "ui_ai_padawanCmpShow", "0", CVAR_TEMP );		// 1: the mouse is over a network of the list
+	{
+		// the tables (ownerdraw 322): a head and rows each
+		static const char *tables[] = { "ui_ai_padawanLive", "ui_ai_padawanPastR", "ui_ai_padawanPastC", "ui_ai_padawanPastN",
+										"ui_ai_padawanCmp", "ui_ai_padawanLevels" };
+
+		for ( const char *table : tables ) {
+			Cvar_Get( va( "%sHead", table ), "", CVAR_TEMP );
+			for ( int i = 0; i < TABLE_ROWS; i++ ) {
+				Cvar_Get( va( "%s%i", table, i ), "", CVAR_TEMP );
+			}
+		}
+	}
+	Cvar_Get( "ui_ai_padawanPageLevels", "", CVAR_TEMP );		// its levels in words, and what changed them
+	Cvar_Get( "ui_ai_padawanPageLevelsWhy", "", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanPageLevelsDir", "0", CVAR_TEMP );
+	Cvar_Get( "ui_ai_padawanPageLeague", "", CVAR_TEMP );		// its League and Spawned statuses (the page)
+	Cvar_Get( "ui_ai_padawanPageSpawned", "", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_train", CL_AIPadawanTrain_f );
 	Cmd_AddCommand( "ai_padawan_own", CL_AIPadawanOwn_f );
 	FS_AIPadawanRemove( TRAIN_PAUSE );		// (left by a game that did not close as it should)

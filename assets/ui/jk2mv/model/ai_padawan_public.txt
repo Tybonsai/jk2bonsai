@@ -26,7 +26,7 @@ screen ai_padawan_public {
 	onEsc { close ai_padawan_public }
 	text screenTitle { role title label "AI Padawans" }
 	button tab_tab { label "CUSTOM PADAWANS" help "Your AI Padawans: each copies you and has a network of its own." do { open ai_padawan_tab ; close ai_padawan_public } }
-	button tab_training { label "TRAINING" help "What your AI Padawans learn from: the recordings, and when they train." do { open ai_padawan_training ; close ai_padawan_public } }
+	button tab_training { label "MY PLAY DATA" help "What your AI Padawans learn from: your recorded play, and REFLECT NOW." do { open ai_padawan_training ; close ai_padawan_public } }
 	image tab_public_well {  }
 	text tab_public { label "PUBLIC" }
 	image tab_public_line {  }
@@ -227,7 +227,7 @@ screen ai_padawan_owner {
 
 // the project's free-for-all server records only the players who opted in: asked the first time a player is in a
 // game there (src/client/cl_ai_padawan_registry.cpp opens it with the UI command bonsaiRecordAskPopup). Escape
-// leaves it unanswered: it is asked again in the next game there. The Training part's rows change it later.
+// leaves it unanswered: it is asked again in the next game there. MY PLAY DATA's rows change it later.
 screen ai_padawan_recordask {
 	role panel
 	context both
@@ -242,7 +242,7 @@ screen ai_padawan_recordask {
 	button noText { label "NO" do { exec "ai_padawan_registry recordme 0" ; uiScript closeingame } }
 }
 
-// what the jk2bonsai servers recorded of the player (the Training part's Delete My Recordings: the engine asks the
+// what the jk2bonsai servers recorded of the player (MY PLAY DATA's Delete My Recordings: the engine asks the
 // registry, ui_ai_padawanRecAsk says how much; ui_ai_padawanRecCan 1 while there is something to delete)
 screen ai_padawan_recordforget {
 	role panel

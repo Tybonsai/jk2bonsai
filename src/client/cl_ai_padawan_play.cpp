@@ -12,7 +12,7 @@ file of the players of games this computer hosted, and the answers about them, i
 the file is read and gone from it the next time it is written.
 
   ai_padawan_play            what is kept, in the console
-  ai_padawan_play show       sets what the Training part shows of it (ui_ai_padawanSizes)
+  ai_padawan_play show       sets what the MY PLAY DATA part shows of it (ui_ai_padawanSizes)
   ai_padawan_play list       every recording kept of the player's play
 */
 

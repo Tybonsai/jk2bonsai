@@ -1928,6 +1928,7 @@ static void CL_AIPadawanRegistry_f( void ) {
 
 		if ( !Reg_IsPid( pid ) ) {
 			Reg_Say( "Only your own public AI Padawans can join this server: SHARE it first, on its page." );
+			CL_AIPadawanTrain_Refused( Reg_Get( line, "id" ).c_str(), "only public AI Padawans join this server (SHARE on its page)" );
 		} else if ( Reg_Ready() ) {
 			regJob_t job;
 
@@ -1937,6 +1938,7 @@ static void CL_AIPadawanRegistry_f( void ) {
 			job.what = Reg_Text( line );
 			if ( job.key.empty() ) {
 				Reg_Say( "This computer has no owner's key: its public AI Padawans are not yours here." );
+				CL_AIPadawanTrain_Refused( Reg_Get( line, "id" ).c_str(), "this computer has no owner's key for it" );
 			} else {
 				Reg_Queue( job );
 				Reg_Say( Reg_Clean( Reg_Get( line, "n" ) ) + " is asked into the game: the server brings it from the registry." );

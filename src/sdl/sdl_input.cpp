@@ -10,6 +10,19 @@ static SDL_Joystick *stick = NULL;
 
 static qboolean mouseAvailable = qfalse;
 static qboolean mouseActive = qfalse;
+// after a Windows-key shortcut (Win+Shift+S, the screen snip) the mouse is the desktop's: the game lets go of it
+// until it is clicked or a key is pressed in it again, so the snip can be drawn whatever window the shell gives the
+// focus; that click only takes the mouse back (it does not fire, nor pick a menu item)
+static qboolean winShortcutFree = qfalse;
+static int winClickSwallowed = -1;		// the button whose release goes with the swallowed click
+
+static void IN_ShortcutFree( qboolean free )
+{
+	if ( free != winShortcutFree ) {
+		winShortcutFree = free;
+		Com_DPrintf( free ? "the mouse is the desktop's until the game is clicked\n" : "the game has the mouse again\n" );
+	}
+}
 
 static cvar_t *in_mouse             = NULL;
 static cvar_t *in_nograb;
@@ -341,8 +354,10 @@ static void IN_DeactivateMouse( void )
 		SDL_SetWindowGrab( SDL_window, SDL_FALSE );
 		SDL_SetRelativeMouseMode( SDL_FALSE );
 
-		// Don't warp the mouse unless the cursor is within the window
-		if( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS )
+		// Don't warp the mouse unless the cursor is within the window (nor when it is let go for the desktop:
+		// the screen snip draws where it is)
+		if( !winShortcutFree && ( SDL_GetWindowFlags( SDL_window ) & ( SDL_WINDOW_MOUSE_FOCUS | SDL_WINDOW_INPUT_FOCUS ) )
+			== ( SDL_WINDOW_MOUSE_FOCUS | SDL_WINDOW_INPUT_FOCUS ) )
 			SDL_WarpMouseInWindow( SDL_window, cls.glconfig.winWidth / 2, cls.glconfig.winHeight / 2 );
 
 		mouseActive = qfalse;
@@ -767,6 +782,10 @@ static void IN_ProcessEvents( int eventTime )
 				if ( e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI ) {
 					winKeyDown = qtrue;
 					GLimp_KeepOnFocusLoss( qtrue );		// for the next events SDL reads
+				} else if ( winKeyDown ) {
+					IN_ShortcutFree( qtrue );				// a shortcut: the shell's overlay comes up now
+				} else if ( winShortcutFree ) {
+					IN_ShortcutFree( qfalse );				// a key pressed in the game: it has the mouse again
 				}
 				if ((e.key.keysym.mod & KMOD_LALT) && !(e.key.keysym.mod & KMOD_CTRL))
 					textInput = qfalse;
@@ -810,8 +829,10 @@ static void IN_ProcessEvents( int eventTime )
 				}
 				if ( e.key.keysym.scancode == SDL_SCANCODE_LGUI || e.key.keysym.scancode == SDL_SCANCODE_RGUI ) {
 					winKeyDown = qfalse;
-					if ( !winKeyAlone )
+					if ( !winKeyAlone ) {
 						winShortcutTime = Sys_Milliseconds();
+						IN_ShortcutFree( qtrue );
+					}
 				}
 				winKeyAlone = qfalse;
 				break;
@@ -845,6 +866,15 @@ static void IN_ProcessEvents( int eventTime )
 
 			case SDL_MOUSEBUTTONDOWN:
 			case SDL_MOUSEBUTTONUP:
+				if ( e.type == SDL_MOUSEBUTTONDOWN && winShortcutFree ) {
+					IN_ShortcutFree( qfalse );				// the click that takes the mouse back, and only that
+					winClickSwallowed = e.button.button;
+					break;
+				}
+				if ( e.type == SDL_MOUSEBUTTONUP && e.button.button == winClickSwallowed ) {
+					winClickSwallowed = -1;
+					break;
+				}
 				{
 					unsigned short b;
 					switch( e.button.button )
@@ -1138,6 +1168,11 @@ void IN_Frame (void) {
 	else if( !(flags & SDL_WINDOW_INPUT_FOCUS ) )
 	{
 		// Window not got focus
+		IN_DeactivateMouse( );
+	}
+	else if( winShortcutFree )
+	{
+		// a Windows-key shortcut: the desktop has the mouse until the game is clicked
 		IN_DeactivateMouse( );
 	}
 	else

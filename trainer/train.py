@@ -74,6 +74,25 @@ class Status:
         self.v = {"state": "starting", "kind": "copy", "elapsed": "0", "minutes": f"{minutes:g}", "batches": "0", "right": "",
                   "device": "", "out": "", "message": "", "pid": str(os.getpid()), "started": str(int(time.time()))}
 
+        # each round's numbers (a line of JSON each), for the game's live table and the tray icon's chart
+        self.rounds = self.path.with_name("rounds.jsonl") if self.path else None
+        if self.rounds:
+            try:
+                self.rounds.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def round(self, **row):
+        """A round's numbers onto training/rounds.jsonl (beside the status file), with the seconds since the start."""
+        if not self.rounds:
+            return
+        row.setdefault("t", int(time.time()) - int(self.v["started"]))
+        try:
+            with open(self.rounds, "a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+        except OSError:
+            pass
+
     def set(self, **kw):
         self.v.update({k: " ".join(str(v).split()) for k, v in kw.items()})
         if not self.path:
@@ -625,12 +644,16 @@ def train(args, status):
         except OSError:
             return False
 
+    latest = {}                                             # (the last look's: the live table's numbers)
+
     def look():
         nonlocal best, best_step, best_time, best_right
         if not held:
             return ""
         loss_of, right_of = evaluate()
         total = sum(loss_of.values())
+        keys_now = [k for k in right_of if k in varied] or list(right_of)
+        latest.update(right=sum(right_of[k] for k in keys_now) / max(1, len(keys_now)), loss=total)
         if best is None or total < best[0]:
             best, best_step, best_time = (total, {k: v.detach().clone() for k, v in model.state_dict().items()}), step, time.time()
             keys = [k for k in right_of if k in varied] or list(right_of)
@@ -668,6 +691,10 @@ def train(args, status):
             seen = look()
             status.set(state="training", elapsed=int(time.time() - started), batches=step,
                        right="" if best_right is None else f"{best_right:.3f}")
+            if latest:
+                status.round(kind="copy", right=round(latest["right"], 4), loss=round(latest["loss"], 4), batches=step,
+                             best_right=None if best_right is None else round(best_right, 4),
+                             since_best=int(time.time() - best_time))
             if time.time() - said > 30:
                 said = time.time()
                 print(f"  {step} batches, {time.time() - started:.0f} s: loss {loss.item():.3f}{seen}", flush=True)
@@ -730,6 +757,27 @@ def train(args, status):
                message=f"{len(who)} players")
 
 
+def practised_copy(start):
+    """Whether the copy of the network `start` (a path) holds fighting COMBAT TRAINING put into it before there were
+    specialists (a report of kind "practice": the whole network was practised): the reports are followed back through
+    the runs that leave the copy as it was (combat and navigation training) to the run that made it. A REFLECTION
+    ("copy") made it again from its person's play, so it holds none."""
+    at, seen = Path(start), set()
+    while at and str(at) not in seen:
+        seen.add(str(at))
+        try:
+            report = json.loads(at.with_suffix(".json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        kind = report.get("kind")
+        if kind == "practice":
+            return True
+        if kind not in ("combat", "navigation") or not report.get("from"):
+            return False
+        at = at.parent / Path(str(report["from"])).with_suffix(".jkpn").name
+    return False
+
+
 def reflect(args, copy, start, status):
     """REFLECTION's other part: the master's intent model (when they fight, intent.py) and goals model (what they are
     doing out of a fight, goals.py), learned again from their recordings beside the copy; the walking maps of the maps
@@ -783,9 +831,15 @@ def reflect(args, copy, start, status):
     if start:
         was = network.Network(start)
         for name in ("combat", "navigation"):
-            if not was.has(name):
+            fought = name == "combat" and not was.has("combat") and practised_copy(start)
+            if not was.has(name) and not fought:
                 continue
-            part = was.part(name)
+            # (a copy practised whole, before there were specialists, holds its fighting: it becomes its combat
+            # specialist, so REFLECTION, which makes the copy again from its person's play, does not lose it)
+            part = was.part("copy") if fought else was.part(name)
+            if fought:
+                said["combat_from_copy"] = True
+                print("its copy was practised whole (combat training before specialists): it is kept as its combat specialist")
             if "style" in copy.tensors:                 # (its style table as the copy's now: rows for new players)
                 part.tensors["style"], part.header["styles"] = copy.tensors["style"], copy.header.get("styles", "")
             try:

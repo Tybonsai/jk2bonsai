@@ -128,6 +128,27 @@ static void AIPadawan_Say( gentity_t *to, const char *text ) {
 	}
 }
 
+// the padawan a player's spawn is for, while it is looked at: a refusal names it to their game (aip_refused), whose
+// AI Padawans Overview says why at the padawan (client/cl_ai_padawan_train.cpp)
+static char aipRefusing[AI_PADAWAN_ID];
+
+static void AIPadawan_Refuse( gentity_t *to, const char *text ) {
+	char	why[256];
+	int		i;
+
+	AIPadawan_Say( to, text );
+	if ( !to || !aipRefusing[0] ) {
+		return;
+	}
+	Q_strncpyz( why, text, sizeof( why ) );
+	for ( i = 0; why[i]; i++ ) {
+		if ( why[i] == '"' || why[i] == '\n' ) {
+			why[i] = '\'';
+		}
+	}
+	trap_SendServerCommand( to - g_entities, va( "aip_refused %s \"%s\"", aipRefusing, why ) );
+}
+
 /*
 The character of a line joins. owner: the player it is for, NULL for the server's console.
 */
@@ -140,11 +161,11 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	float	skill;
 
 	if ( !trap_Cvar_VariableIntegerValue( "bot_enable" ) ) {
-		AIPadawan_Say( owner, "Bots are off on this server (bot_enable)." );
+		AIPadawan_Refuse( owner, "Bots are off on this server (bot_enable)." );
 		return;
 	}
 	if ( strlen( line ) >= AI_PADAWAN_LINE || line[0] != '\\' || !Info_Validate( line ) ) {
-		AIPadawan_Say( owner, "That is not an AI Padawan." );
+		AIPadawan_Refuse( owner, "That is not an AI Padawan." );
 		return;
 	}
 	AIPadawan_Value( line, "n", name, sizeof( name ) );
@@ -160,7 +181,7 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 		skill = 4;
 	}
 	if ( !name[0] || !id[0] ) {
-		AIPadawan_Say( owner, "An AI Padawan needs a name." );
+		AIPadawan_Refuse( owner, "An AI Padawan needs a name." );
 		return;
 	}
 	for ( i = 0; i < level.maxclients; i++ ) {
@@ -173,7 +194,7 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 		}
 	}
 	if ( owner && count >= g_ai_padawansPerPlayer.integer ) {
-		AIPadawan_Say( owner, va( "No more than %i of your AI Padawans can be in this game at once.", g_ai_padawansPerPlayer.integer ) );
+		AIPadawan_Refuse( owner, va( "No more than %i of your AI Padawans can be in this game at once.", g_ai_padawansPerPlayer.integer ) );
 		return;
 	}
 
@@ -257,16 +278,16 @@ static void AIPadawan_Want( gentity_t *ent, const char *line ) {
 	AIPadawan_CleanId( id );
 	AIPadawan_Value( line, "n", name, sizeof( name ) );
 	if ( !AIPadawan_IsPass( pass ) || !id[0] ) {
-		AIPadawan_Say( ent, "Only your own public AI Padawans can join this server: share it first (SHARE, on its page)." );
+		AIPadawan_Refuse( ent, "Only your own public AI Padawans can join this server: share it first (SHARE, on its page)." );
 		return;
 	}
 	// (one on its way counts: a second wish would take its place while the helper brings the first)
 	if ( aipWanted[num].pass[0] && level.time - aipWanted[num].since >= 0 && level.time - aipWanted[num].since < AI_PADAWAN_WAIT_MSEC ) {
-		AIPadawan_Say( ent, va( "%s" S_COLOR_WHITE " is still on its way: wait for it.", aipWanted[num].name[0] ? aipWanted[num].name : "Your AI Padawan" ) );
+		AIPadawan_Refuse( ent, va( "%s" S_COLOR_WHITE " is still on its way: wait for it.", aipWanted[num].name[0] ? aipWanted[num].name : "Your AI Padawan" ) );
 		return;
 	}
 	if ( AIPadawan_Count( num ) >= g_ai_padawansPerPlayer.integer ) {
-		AIPadawan_Say( ent, va( "No more than %i of your AI Padawans can be in this game at once.", g_ai_padawansPerPlayer.integer ) );
+		AIPadawan_Refuse( ent, va( "No more than %i of your AI Padawans can be in this game at once.", g_ai_padawansPerPlayer.integer ) );
 		return;
 	}
 	aipWanted[num].since = level.time;
@@ -296,18 +317,19 @@ void Cmd_AIPadawan_f( gentity_t *ent ) {
 
 	trap_Argv( 1, what, sizeof( what ) );
 	if ( !Q_stricmp( what, "spawn" ) ) {
-		if ( !AIPadawan_Allowed( ent ) ) {
-			AIPadawan_Say( ent, g_ai_padawans.integer ? "Only the player who hosts this game can bring AI Padawans into it."
-				: "This server does not let players bring AI Padawans." );
-			return;
-		}
 		trap_Argv( 2, line, sizeof( line ) );
 		trap_Argv( 3, team, sizeof( team ) );
-		if ( g_ai_padawans.integer == 3 ) {
+		Q_strncpyz( aipRefusing, strlen( line ) < AI_PADAWAN_LINE ? Info_ValueForKey( line, "id" ) : "", sizeof( aipRefusing ) );
+		AIPadawan_CleanId( aipRefusing );
+		if ( !AIPadawan_Allowed( ent ) ) {
+			AIPadawan_Refuse( ent, g_ai_padawans.integer ? "Only the player who hosts this game can bring AI Padawans into it."
+				: "This server does not let players bring AI Padawans." );
+		} else if ( g_ai_padawans.integer == 3 ) {
 			AIPadawan_Want( ent, line );
 		} else {
 			AIPadawan_Spawn( ent, line, team );
 		}
+		aipRefusing[0] = 0;
 	} else if ( !Q_stricmp( what, "remove" ) ) {
 		trap_Argv( 2, id, sizeof( id ) );
 		AIPadawan_CleanId( id );
@@ -414,7 +436,9 @@ void Svcmd_AIPadawanRefused_f( void ) {
 	if ( !ent ) {
 		return;
 	}
-	AIPadawan_Say( ent, va( "%s" S_COLOR_WHITE " cannot join: %s", aipWanted[num].name[0] ? aipWanted[num].name : "Your AI Padawan",
+	Q_strncpyz( aipRefusing, aipWanted[num].id, sizeof( aipRefusing ) );
+	AIPadawan_Refuse( ent, va( "%s" S_COLOR_WHITE " cannot join: %s", aipWanted[num].name[0] ? aipWanted[num].name : "Your AI Padawan",
 		ConcatArgs( 3 ) ) );
+	aipRefusing[0] = 0;
 	aipWanted[num].pass[0] = 0;
 }

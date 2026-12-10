@@ -347,6 +347,43 @@ void GLimp_KeepOnFocusLoss( qboolean keep )
 	}
 }
 
+#if defined(_WIN32)
+/*
+===============
+GLimp_KeepOutOfFront
+
+A window that has lost the focus does not take it back by itself. SDL 2.0.9 moves a full-screen window when
+the focus goes (SetWindowPos without SWP_NOACTIVATE, on releasing its grab), which made the game the active
+window again: kept up for a Windows-key shortcut, it took the focus back from the screen snip and pinned the
+cursor to its middle, so a snip could not be drawn. The window's own messages are seen first here: between
+losing the focus and getting it back, every move SDL makes is SWP_NOACTIVATE.
+===============
+*/
+static WNDPROC	gameWindowProc;
+static HWND		gameWindow;
+static qboolean	gameWindowInactive;
+
+static LRESULT CALLBACK GLimp_WindowProc( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam )
+{
+	if ( msg == WM_ACTIVATE ) {
+		gameWindowInactive = (qboolean)( LOWORD( wParam ) == WA_INACTIVE );
+	} else if ( msg == WM_WINDOWPOSCHANGING && gameWindowInactive && lParam ) {
+		((WINDOWPOS *)lParam)->flags |= SWP_NOACTIVATE;
+	}
+	return CallWindowProcW( gameWindowProc, hwnd, msg, wParam, lParam );
+}
+
+static void GLimp_KeepOutOfFront( HWND hwnd )
+{
+	if ( !hwnd || hwnd == gameWindow ) {
+		return;
+	}
+	gameWindowProc = (WNDPROC)SetWindowLongPtrW( hwnd, GWLP_WNDPROC, (LONG_PTR)GLimp_WindowProc );
+	gameWindow = gameWindowProc ? hwnd : NULL;
+	gameWindowInactive = qfalse;
+}
+#endif
+
 void WIN_Present( window_t *window )
 {
 	if ( window->api == GRAPHICS_API_OPENGL )
@@ -1088,6 +1125,7 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		switch(info.subsystem) {
 			case SDL_SYSWM_WINDOWS:
 				window.handle = info.info.win.window;
+				GLimp_KeepOutOfFront( info.info.win.window );
 				break;
 
 			default:

@@ -3443,6 +3443,12 @@ static void UI_OwnerDraw(float x, float y, float w, float h, float text_x, float
 	case UI_AIP_BADGES:
 		UI_AIPadawans_DrawBadges( (int)special, x, y, w, h );
 		break;
+	case UI_AIP_CARDS:
+		UI_AIPadawans_DrawCards( x, y, w, h );
+		break;
+	case UI_AIP_TABLE:
+		UI_AIPadawans_DrawTable( (int)special, x, y, w, h );
+		break;
 	case UI_JEDI_NONJEDI:
       UI_DrawJediNonJedi(&rect, scale, color, textStyle, uiJediNonJedi, 0, 1, iMenuFont);
       break;

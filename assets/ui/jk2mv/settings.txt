@@ -232,7 +232,7 @@ row bonsai {	// What's New (src/client/cl_update.cpp)
 }
 
 
-// The AI Padawans' tab, its TRAINING part (ui/jk2mv/model/ai_padawan_tab.txt, menu ai_padawan_training): what they
+// The AI Padawans' tab, its MY PLAY DATA part (ui/jk2mv/model/ai_padawan_tab.txt, menu ai_padawan_training): what they
 // learn from and when they train.
 row aipadawans {	// how this computer's player plays, on any server (src/client/cl_ai_padawan.cpp)
 	name			myplayrecord
@@ -265,8 +265,17 @@ row aipadawans {	// a run of the trainer when a recorded game ends (src/client/c
 	type			ITEM_TYPE_YESNO
 	text			"Reflect After Each Game:"
 	descText		"When a game you played ends, your AI Padawans reflect on it in the background."
-	descTextLong	"When a game you played was recorded (Record My Play) and you leave it or close the game, your AI Padawans reflect on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (REFLECTION in the AI Padawans tab's Training part). The new network plays them from the next map."
+	descTextLong	"When a game you played was recorded (Record My Play) and you leave it or close the game, your AI Padawans reflect on everything recorded so far, in the background, with an icon by the clock. Only once the trainer was downloaded (REFLECT NOW in the AI Padawans tab's MY PLAY DATA part). The new network plays them from the next map."
 	cvar			"cl_ai_padawanTrainAfterGame"
+}
+
+row aipadawans {	// REFLECT NOW then reflects each padawan that copies you (src/client/cl_ai_padawan_train.cpp)
+	name			reflectpadawans
+	type			ITEM_TYPE_YESNO
+	text			"Then Reflect My AI Padawans:"
+	descText		"After REFLECT NOW, each AI Padawan that copies you reflects too, keeping its training."
+	descTextLong	"With this on, REFLECT NOW builds the base network and then has each of your AI Padawans that copies you reflect on your play, one after the other: each learns its copy, when it fights and where it goes again, and keeps its combat and navigation training. With it off, REFLECT NOW changes none of your padawans; each reflects from its own page."
+	cvar			"cl_ai_padawanReflectPadawans"
 }
 
 row aipadawans {	// training waits while a game is played (src/client/cl_ai_padawan_train.cpp)
@@ -280,7 +289,7 @@ row aipadawans {	// training waits while a game is played (src/client/cl_ai_pada
 
 // A Custom Padawan's combat training options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_practice: COMBAT TRAINING on its
 // page). The engine passes them to the trainer (src/client/cl_ai_padawan_train.cpp, Pad_PracticeArgs; trainer/practice.py).
-row aipractice {	// how long COMBAT TRAINING plays (the Training part's too)
+row aipractice {	// how long COMBAT TRAINING plays (the base network's too, ai_padawan_train practice)
 	name			practiceminutes
 	type			ITEM_TYPE_MULTI
 	text			"Combat Training Time:"
@@ -347,7 +356,20 @@ row aipracticemore {
 	descText		"How many of the game's own bots play in each of its games."
 	descTextLong	"How many of the game's own bots (Kyle, Desann, Tavion, Lando) play in each of its combat training games, beside its own AI Padawans and its partners."
 	cvar			"cl_ai_padawanPracticeStock"
-	cvarFloatList	{ "None" 0 "1" 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 }
+	cvarFloatList	{ "None" 0 "1" 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 "Custom" -1 }
+}
+
+row aipracticemore {	// Custom: its own number
+	name			practicestockcustom
+	group			practicestockdetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"Stock Bots, How Many:"
+	descText		"How many of the game's own bots play in each of its games: 0 to 12."
+	cvar			"cl_ai_padawanPracticeStockCustom"
+	maxChars		2
+	maxPaintChars	4
+	cvarTest		"cl_ai_padawanPracticeStock"
+	showCvar		{ "-1" }
 }
 
 row aipracticemore {
@@ -436,7 +458,20 @@ row ainavigate {	// the share of its games that are drills
 	descText		"How many of its games are drills: alone, sent to high places and far corners."
 	descTextLong	"A drill is a game with no stock bots, where it is sent to places to reach: high places that take a jump, places that show much of the map, and the edge of what it has seen (on a map nobody has walked yet, all of it is exploring). The other games are ordinary games with the stock bots, where it goes where its person would."
 	cvar			"cl_ai_padawanNavigateDrills"
-	cvarFloatList	{ "None" 0 "A Few" 15 "Some" 30 "Half" 50 "Most" 75 }
+	cvarFloatList	{ "None" 0 "A Few" 15 "Some" 30 "Half" 50 "Most" 75 "Custom" -1 }
+}
+
+row ainavigate {	// Custom: its own number
+	name			navigatedrillscustom
+	group			navigatedrillsdetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"Drills, Percent Of Games:"
+	descText		"How many of its games are drills, in percent: 0 to 100."
+	cvar			"cl_ai_padawanNavigateDrillsCustom"
+	maxChars		3
+	maxPaintChars	5
+	cvarTest		"cl_ai_padawanNavigateDrills"
+	showCvar		{ "-1" }
 }
 
 // A Custom Padawan's reflection options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_trainopts: REFLECTION on its page;
@@ -470,10 +505,24 @@ row aitrain {
 	descText		"It stops when play it has not learned from is copied no better for this long."
 	descTextLong	"Some of the play is kept back and never learned from: how well it copies that says what it learned. When that has not got better for this long, it stops, keeping the best it reached. Never: it reflects the whole time."
 	cvar			"cl_ai_padawanTrainPatience"
-	cvarFloatList	{ "After 2 Minutes" 2 "After 3 Minutes" 3 "After 5 Minutes" 5 "After 10 Minutes" 10 "Never" 0 }
+	cvarFloatList	{ "After 2 Minutes" 2 "After 3 Minutes" 3 "After 5 Minutes" 5 "After 10 Minutes" 10 "Never" 0 "Custom" -1 }
 }
 
-// A Custom Padawan's teacher (the last rows of both pop-ups: REFLECTION and COMBAT TRAINING). The engine fills the list with the
+row aitrain {	// Custom: its own number
+	name			trainpatiencecustom
+	group			trainpatiencedetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"Stop After Minutes Unimproved:"
+	descText		"How many minutes with no improvement before it stops: 1 to 120."
+	cvar			"cl_ai_padawanTrainPatienceCustom"
+	maxChars		3
+	maxPaintChars	5
+	cvarTest		"cl_ai_padawanTrainPatience"
+	showCvar		{ "-1" }
+}
+
+// A Custom Padawan's teacher (the last rows of the pop-ups: REFLECTION, COMBAT and NAVIGATION TRAINING). Its share shows only
+// with a teacher chosen (hideWhen): with None it learns from its person's play alone. The engine fills the list with the
 // player's other padawans that have a network (ui_ai_padawanTeach<n>; Pad_ShowTeachers) and keeps the choice with the
 // padawan (its line's "t"); the trainer takes it as --teachers (trainer/teachers.py).
 row aiteach {
@@ -488,12 +537,28 @@ row aiteach {
 
 row aiteach {
 	name			teachshare
+	group			teachsharedetail
 	type			ITEM_TYPE_MULTI
 	text			"From Its Teacher:"
 	descText		"How much of what it learns comes from its teacher. The rest comes from its person's play."
-	descTextLong	"How much of what it learns comes from its teacher; the rest comes from its person's play. All Of It: it learns from the teacher alone. Without a teacher this does nothing."
+	descTextLong	"How much of what it learns comes from its teacher; the rest comes from its person's play. All Of It: it learns from the teacher alone. With no teacher this row is not shown: it learns from its person's play alone."
 	cvar			"ui_ai_padawanTeachShare"
-	cvarFloatList	{ "20 Percent" 20 "40 Percent" 40 "60 Percent" 60 "80 Percent" 80 "All Of It" 100 }
+	cvarFloatList	{ "20 Percent" 20 "40 Percent" 40 "60 Percent" 60 "80 Percent" 80 "All Of It" 100 "Custom" -1 }
+	hideWhen		"ui_ai_padawanTeachPick" { "0" }
+}
+
+row aiteach {	// Custom: its own number
+	name			teachsharecustom
+	group			teachsharecustomdetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"From Its Teacher, Percent:"
+	descText		"How much of what it learns comes from its teacher, in percent: 1 to 100."
+	cvar			"ui_ai_padawanTeachShareCustom"
+	maxChars		3
+	maxPaintChars	5
+	cvarTest		"ui_ai_padawanTeachShare"
+	showCvar		{ "-1" }
+	hideWhen		"ui_ai_padawanTeachPick" { "0" }
 }
 
 //------------------------------------------------------------------------------------------------

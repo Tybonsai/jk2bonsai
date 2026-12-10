@@ -499,6 +499,12 @@ rescan:
 	Cmd_TokenizeString( s );
 	cmd = Cmd_Argv(0);
 
+	if ( !strcmp( cmd, "aip_refused" ) ) {
+		// the server would not take one of the player's AI Padawans (game/g_ai_padawan.c): its Overview says why
+		CL_AIPadawanTrain_Refused( Cmd_Argv( 1 ), Cmd_Argv( 2 ) );
+		return qfalse;
+	}
+
 	if ( !strcmp( cmd, "disconnect" ) ) {
 		Com_Error (ERR_SERVERDISCONNECT, "%s", SP_GetStringTextString("SVINGAME_SERVER_DISCONNECTED"));//"Server disconnected");
 	}

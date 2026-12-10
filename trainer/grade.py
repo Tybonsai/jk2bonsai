@@ -19,6 +19,16 @@ The test is the same for every network, so that grades can be compared:
   beats, 0 when it beats none.
 
 It is one computer's word: nothing checks it but this file. A network that was never tested has no "grade".
+
+The same test also gives two levels, so a run's effect on each skill shows (the padawan's page, the stats tables):
+
+- its combat level: the grade (above), with its kills, deaths and damage dealt a game against the stock bots;
+- its navigation level, 0 to 5: NAV_GAMES drills of NAV_MINUTES minutes alone on NAV_MAP (the engine sends it to
+  places to reach, sv_ai_padawanDrill; the walking map of the AI Padawans' folder, as navigation training's), its
+  "getting about" score: places reached less every fall to its death, a minute of the time it was going places
+  (the times it got stuck are reported, not scored: the engine's stuck is a moment's, often); each level a score of
+  NAV_LEVELS (set from measured networks, docs/ai-padawan.md). A network with no goals model chooses no places to
+  go: its level is 0, with no score.
 """
 import json
 import os
@@ -32,6 +42,9 @@ import observations
 import practice
 
 RULES = 1                                                   # the test's version: a grade says which rules gave it
+NAV_RULES = 1                                               # ... and the navigation level's
+NAV_MAP, NAV_GAMES, NAV_MINUTES = "ffa_bespin", 10, 3.0
+NAV_LEVELS = (-1.0, 0.5, 1.25, 2.5, 4.0)                    # the getting-about score of levels 1 to 5 (measured: docs)
 SKILLS = (1, 2, 3, 4, 5)
 NAMES = ("", "Initiate", "Padawan", "Jedi", "Jedi Knight", "Jedi Master")     # the stock bots' skills, as the game names them
 # forcePowers_t (q_shared.h): Force Jump 1, Saber Attack 15, Saber Defend 16, of 18
@@ -54,8 +67,15 @@ def points(rows):
     ti = {name: observations.TALLIES.index(name) for name in observations.TALLIES}
     d = np.diff(tally, axis=0)
     score, killed = d[:, ti["score"]], d[:, ti["killed"]]
+    dealt = tally[:, ti["dealt"]]
     return {"kills": int(np.clip(score, 0, 5).sum()), "suicides": int(np.clip(-score, 0, 5).sum()),
-            "deaths": int(np.clip(killed, 0, 5).sum())}
+            "deaths": int(np.clip(killed, 0, 5).sum()),
+            "dealt": int(np.clip(d[:, ti["dealt"]], 0, 500).sum()) if (dealt >= 0).all() else 0}
+
+
+def nav_level(score):
+    """The navigation level of a getting-about score (NAV_LEVELS): 0 to 5."""
+    return sum(1 for need in NAV_LEVELS if score >= need)
 
 
 def verdict(skills):
@@ -87,7 +107,7 @@ def run(engine, basepath, data, net, games=4, game_minutes=3.0, servers=0, stopp
                  "+set", "g_weaponDisable", str(practice.SABER_ONLY)]
     # every skill plays game g on the same map against the same bot
     plan = [(skill, g) for g in range(games) for skill in SKILLS]
-    skills = {skill: {"games": 0, "minutes": 0.0, "kills": 0, "suicides": 0, "deaths": 0} for skill in SKILLS}
+    skills = {skill: {"games": 0, "minutes": 0.0, "kills": 0, "suicides": 0, "deaths": 0, "dealt": 0} for skill in SKILLS}
     errors, began, done = [], time.time(), 0
     stopping = stopping or (lambda: False)
     B = chr(92)
@@ -120,28 +140,99 @@ def run(engine, basepath, data, net, games=4, game_minutes=3.0, servers=0, stopp
                     s, p = skills[game["skill"]], points(np.array(rows))
                     s["games"] += 1
                     s["minutes"] = round(s["minutes"] + len(rows) * obs.spec.step / 60000, 1)
-                    for key in ("kills", "suicides", "deaths"):
+                    for key in ("kills", "suicides", "deaths", "dealt"):
                         s[key] += p[key]
             done += len(batch)
             if said:
-                said(done, len(plan))
+                said(done, len(plan) + NAV_GAMES)
+        nav = navigation_test(srv, data, work, count, stopping, errors, basepath)
+        if nav is None and stopping():
+            return None
+        if said:
+            said(len(plan) + NAV_GAMES, len(plan) + NAV_GAMES)
     finally:
         srv.kill()
         shutil.rmtree(work, ignore_errors=True)
     if not any(s["games"] for s in skills.values()):
         raise RuntimeError("the grade's test games wrote nothing" + (f": {errors[0]}" if errors else ""))
     grade = verdict(skills)
+    played = [s for s in skills.values() if s["games"]]
+    n_games, n_minutes = sum(s["games"] for s in played), sum(s["minutes"] for s in played)
+    combat = {"level": grade, "kills_per_game": round(sum(s["kills"] for s in played) / max(1, n_games), 2),
+              "deaths_per_game": round(sum(s["deaths"] for s in played) / max(1, n_games), 2),
+              "suicides_per_game": round(sum(s["suicides"] for s in played) / max(1, n_games), 2),
+              "dealt_per_min": round(sum(s["dealt"] for s in played) / max(1e-6, n_minutes), 1)}
     return {"grade": grade, "name": NAMES[grade], "rules": RULES, "tested": time.strftime("%Y-%m-%d %H:%M"),
+            "combat": combat, "navigation": nav,
             "skills": {str(k): v for k, v in skills.items()}, "games": games, "game_minutes": game_minutes, "maps": maps,
             "force_disable": FORCE_DISABLE, "force_fixed": FORCE_FIXED, "saber_only": True,
             "seconds": round(time.time() - began, 1), "errors": errors}
+
+
+def navigation_test(srv, data, work, count, stopping, errors, basepath):
+    """The navigation level's games (the docstring): NAV_GAMES drills alone on NAV_MAP, at most count at once.
+    Returns {level, score, arrivals_per_min, seconds_to_target, stucks_per_hour, falls_per_hour, minutes, rules}, or
+    None if it could not be measured (no such map, nothing written, stopped)."""
+    import navigation
+    bsps, _routes, _ffa = practice.game_maps(basepath, data)
+    if NAV_MAP not in bsps:
+        errors.append(f"navigation: the game has no {NAV_MAP}")
+        return None
+    own = Path(data) / "walking" / f"{NAV_MAP}.jkpw"
+    if own.exists():
+        (work / "walking").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(own, work / "walking" / own.name)
+    B = chr(92)
+    tot = {"arrivals": 0.0, "stucks": 0.0, "falls": 0.0, "nav_steps": 0.0, "took_s": 0.0, "took_n": 0}
+    step = None
+    for at in range(0, NAV_GAMES, count):
+        started = []
+        for k, g in enumerate(range(at, min(NAV_GAMES, at + count))):
+            line = B.join(["", "n", "Padawan", "m", "kyle/default", "c1", "4", "c2", "4", "s", "4", "id", "grade"])
+            lines = [f"map {NAV_MAP}", "wait 20", f'ai_padawan_add "{line}"', f"wait {int(NAV_MINUTES * 60 * 20)}", "quit"]
+            game = srv.game(k, lines, f"rounds/nav{g}.obs", ["+set", "sv_ai_padawanDrill", "1"])
+            game.update(map=NAV_MAP)
+            started.append(game)
+        finished = srv.wait(stopping, timeout=max(120, NAV_MINUTES * 60 * 3))
+        if stopping():
+            return None
+        for game in started:
+            if not game["obs"].exists():
+                errors.append("navigation: " + practice.server_error(game) + ("" if finished else " (it did not finish)"))
+                continue
+            obs = observations.Observations(game["obs"])
+            clients = practice.read_clients(game["obs"].with_suffix(".clients"))
+            step = obs.spec.step
+            for client, rows in obs.by_client().items():
+                if not (rows["flags"][0] & observations.FLAG_NETWORK) or clients.get(client, {}).get("net") != "current" or len(rows) < 80:
+                    continue
+                _r, parts = navigation.rewards(np.asarray(rows), obs.spec)
+                for key in tot:
+                    tot[key] += parts.get(key, 0.0)
+    if step is None:
+        return None
+    if tot["nav_steps"] <= 0:                               # (no goals model: it never chose a place to go)
+        return {"level": 0, "score": None, "rules": NAV_RULES, "map": NAV_MAP, "arrivals_per_min": 0.0,
+                "seconds_to_target": None, "stucks_per_hour": None, "falls_per_hour": None, "minutes": 0.0,
+                "note": "it has no goals model: it chooses no places to go"}
+    minutes = tot["nav_steps"] * step / 60000
+    score = (tot["arrivals"] - tot["falls"]) / max(minutes, 1e-6)
+    return {"level": nav_level(score), "score": round(score, 2), "rules": NAV_RULES, "map": NAV_MAP,
+            "arrivals_per_min": round(tot["arrivals"] / max(minutes, 1e-6), 2),
+            "seconds_to_target": navigation.mean_or_none(tot["took_s"], tot["took_n"]),
+            "stucks_per_hour": round(tot["stucks"] / max(minutes / 60, 1e-6), 1),
+            "falls_per_hour": round(tot["falls"] / max(minutes / 60, 1e-6), 1), "minutes": round(minutes, 1)}
 
 
 def words(report):
     """A grade's report in a line."""
     each = ", ".join(f"skill {k}: {s['padawan']} to {s['bot']}" for k, s in report["skills"].items() if s["games"])
     what = f"grade {report['grade']} ({report['name']})" if report["grade"] else "grade 0 (it beats no stock bot yet)"
-    return f"{what}; its points to the stock bot's, {each}"
+    nav = report.get("navigation")
+    where = ("; navigation not measured" if not nav else f"; navigation level 0 ({nav['note']})" if nav.get("score") is None
+             else f"; navigation level {nav['level']} (getting about {nav['score']:+.2f}/min, {nav['arrivals_per_min']} places "
+             f"reached a minute)")
+    return f"{what}; its points to the stock bot's, {each}{where}"
 
 
 def write(net, report):
@@ -166,7 +257,7 @@ def after_run(args, status, net):
     if not Path(args.engine).exists() or not (Path(args.basepath) / "base").exists():
         return None
     stop_file = Path(args.stop_file) if args.stop_file else None
-    total = len(SKILLS) * args.grade_games
+    total = len(SKILLS) * args.grade_games + NAV_GAMES
     status.set(state="grading", grading=f"0/{total}", message="testing it against the stock bots")
     practice.log(f"the grade: {args.grade_games} games of {args.grade_minutes:g} minutes against a stock bot at each skill")
     try:

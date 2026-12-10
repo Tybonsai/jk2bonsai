@@ -1258,6 +1258,8 @@ static void EngineRow_Apply( itemDef_t *item, const itemDef_t *def ) {
 	item->cvarTest = def->cvarTest;
 	item->enableCvar = def->enableCvar;
 	item->cvarFlags = def->cvarFlags;
+	item->hideWhenCvar = def->hideWhenCvar;
+	item->hideWhenValues = def->hideWhenValues;
 	item->special = def->special;
 	if ( def->window.ownerDraw ) {
 		item->window.ownerDraw = def->window.ownerDraw;
@@ -1419,6 +1421,7 @@ static int EngineRow_Buttons( menuDef_t *menu, const itemDef_t *tmpl, itemDef_t 
 			f->window.group = row->window.group;
 			f->engineScroll = row->engineScroll;
 			f->engineRowPlace = row->engineRowPlace;
+			f->engineRowSlot = row->engineRowSlot;
 			rows[made++] = f;
 		}
 		Item_Init( it );
@@ -1442,6 +1445,7 @@ static int EngineRow_Buttons( menuDef_t *menu, const itemDef_t *tmpl, itemDef_t 
 		}
 		it->engineScroll = row->engineScroll;
 		it->engineRowPlace = row->engineRowPlace;
+		it->engineRowSlot = row->engineRowSlot;
 		Item_ValidateTypeData( it );
 		rows[made++] = it;
 	}
@@ -1465,7 +1469,8 @@ typedef struct engineScroll_s {
 	float		x, y, w, h;				// the first place: the template's rectangle, in the menu
 	float		step;
 	int			visible;				// places that show at once
-	int			count;					// places in all
+	int			count;					// places that show now (EngineScroll_Collapse)
+	int			places;					// places in all, the hidden ones too
 	int			offset;					// the first place that shows
 	vec4_t		color;					// the template's foreColor, the bar's
 	qboolean	painted;				// a row of it was drawn this frame
@@ -1480,7 +1485,7 @@ void Menu_HandleMouseMove( menuDef_t *menu, float x, float y );
 static qboolean EngineScroll_Shows( const itemDef_t *item ) {
 	const engineScroll_t *s = item->engineScroll;
 
-	return item->engineRowPlace >= s->offset && item->engineRowPlace < s->offset + s->visible;
+	return item->engineRowPlace >= 0 && item->engineRowPlace >= s->offset && item->engineRowPlace < s->offset + s->visible;
 }
 
 static void EngineScroll_Layout( engineScroll_t *s ) {
@@ -1522,6 +1527,51 @@ static void EngineScroll_Set( engineScroll_t *s, int offset ) {
 		}
 	}
 	s->offset = offset;
+	EngineScroll_Layout( s );
+}
+
+// A place whose rows all fail their cvar test (a group's alternatives, a Custom value's number row while
+// Custom is not chosen) takes no room: the rows below it move up. Worked out as the menu is drawn, so a
+// change of the cvars shows in the same frame. A hidden place's rows are placed nowhere (-1).
+static void EngineScroll_Collapse( engineScroll_t *s ) {
+	static int	map[MAX_MENUITEMS];
+	int			i, count = 0;
+	qboolean	changed = qfalse;
+
+	if ( s->places <= 0 || s->places > MAX_MENUITEMS ) {
+		return;
+	}
+	memset( map, 0, s->places * sizeof( map[0] ) );
+	for ( i = 0; i < s->menu->itemCount; i++ ) {
+		itemDef_t *item = s->menu->items[i];
+
+		if ( item->engineScroll == s && item->engineRowMain && item->engineRowSlot >= 0 && item->engineRowSlot < s->places
+			&& ( !( item->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) ) || Item_EnableShowViaCvar( item, CVAR_SHOW ) ) ) {
+			map[item->engineRowSlot] = 1;
+		}
+	}
+	for ( i = 0; i < s->places; i++ ) {
+		map[i] = map[i] ? count++ : -1;
+	}
+	for ( i = 0; i < s->menu->itemCount; i++ ) {
+		itemDef_t *item = s->menu->items[i];
+
+		if ( item->engineScroll == s && item->engineRowSlot >= 0 && item->engineRowSlot < s->places
+			&& item->engineRowPlace != map[item->engineRowSlot] ) {
+			item->engineRowPlace = map[item->engineRowSlot];
+			changed = qtrue;
+		}
+	}
+	if ( !changed && count == s->count ) {
+		return;
+	}
+	s->count = count;
+	if ( s->offset > s->count - s->visible ) {
+		s->offset = s->count - s->visible;
+	}
+	if ( s->offset < 0 ) {
+		s->offset = 0;
+	}
 	EngineScroll_Layout( s );
 }
 
@@ -1739,12 +1789,14 @@ static int EngineRows_Make( menuDef_t *menu, itemDef_t *tmpl, engineScroll_t *sc
 			EngineRow_Apply( row, src ? src : def );
 			row->engineScroll = scroll;
 			row->engineRowPlace = same ? count - 1 : count++;
+			row->engineRowSlot = row->engineRowPlace;
+			row->engineRowMain = qtrue;
 			lastGroup = group;
 			rows[made++] = row;
 			made += EngineRow_Buttons( menu, tmpl, row, rows + made, maxItems - made );
 		}
 	}
-	scroll->count = count;
+	scroll->count = scroll->places = count;
 	return made;
 }
 
@@ -2012,6 +2064,8 @@ static void Menu_ApplyDialogStyle( menuDef_t *menu, const menuDef_t *style ) {
 
 				frame->cvarTest = it->cvarTest;					// shown when its button is (showCvar, hideCvar)
 				frame->enableCvar = it->enableCvar;
+				frame->hideWhenCvar = it->hideWhenCvar;
+				frame->hideWhenValues = it->hideWhenValues;
 				frame->cvarFlags = it->cvarFlags & ( CVAR_SHOW | CVAR_HIDE );
 				items[n++] = frame;
 			}
@@ -2867,6 +2921,20 @@ void Item_RunScript(itemDef_t *item, const char *s)
 qboolean Item_EnableShowViaCvar(itemDef_t *item, int flag) {
   char script[2048];
   const char *p;
+	if ( item && flag == CVAR_SHOW && item->hideWhenCvar && item->hideWhenValues ) {
+		// hideWhen: hidden while another cvar has one of these values, whatever its cvarTest says
+		char		value[256];
+		const char	*val;
+
+		DC->getCVarString( item->hideWhenCvar, value, sizeof( value ) );
+		Q_strncpyz( script, item->hideWhenValues, sizeof( script ) );
+		p = script;
+		while ( String_Parse( &p, &val ) ) {
+			if ( !( val[0] == ';' && val[1] == '\0' ) && !Q_stricmp( value, val ) ) {
+				return qfalse;
+			}
+		}
+	}
   if (item && item->enableCvar && *item->enableCvar && item->cvarTest && *item->cvarTest) {
 		char buff[2048];
 	  DC->getCVarString(item->cvarTest, buff, sizeof(buff));
@@ -4346,8 +4414,29 @@ qboolean Menus_FullScreenOver( menuDef_t *menu ) {
 	return qfalse;
 }
 
+// ui_dropHover: "<the list's cvar> <the value under the mouse>" while a list is open, else empty (the AI Padawan
+// page's comparison of a network with the one in use: client/cl_ai_padawan_train.cpp, Pad_CmpTable)
+static void Dropdown_SayHover( void ) {
+	static char	said[256];
+	char		now[256];
+
+	now[0] = 0;
+	if ( dropOpen.item && dropOpen.item->cvar ) {
+		multiDef_t *multi = (multiDef_t *)dropOpen.item->typeData;
+
+		if ( dropOpen.hover >= 0 && dropOpen.hover < Multi_Count( multi ) ) {
+			Com_sprintf( now, sizeof( now ), "%s %s", dropOpen.item->cvar, Multi_Entry( multi, dropOpen.hover, qfalse ) );
+		}
+	}
+	if ( strcmp( now, said ) ) {
+		Q_strncpyz( said, now, sizeof( said ) );
+		DC->setCVar( "ui_dropHover", now );
+	}
+}
+
 static void Dropdown_Close( void ) {
 	dropOpen.item = NULL;
+	Dropdown_SayHover();
 }
 
 // where the list is: its rectangle, the height of a row and how many show
@@ -4539,6 +4628,7 @@ static void Dropdown_Paint( void ) {
 		Dropdown_Close();		// its menu closed
 		return;
 	}
+	Dropdown_SayHover();
 	multi = (multiDef_t *)item->typeData;
 	count = Multi_Count( multi );
 	if ( item->window.backColor[3] > 0 && item->window.style == WINDOW_STYLE_EMPTY ) {
@@ -7532,6 +7622,13 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 	// paint the background and or border
 	Window_Paint(&menu->window, menu->fadeAmount, menu->fadeClamp, menu->fadeCycle );
 
+	// the engine's settings lists: places whose rows are hidden now take no room
+	for ( i = 0; i < engineScrollCount; i++ ) {
+		if ( engineScrolls[i].menu == menu ) {
+			EngineScroll_Collapse( &engineScrolls[i] );
+		}
+	}
+
 	// Loop through all items for the menu and paint them
 	for (i = 0; i < menu->itemCount; i++) 
 	{
@@ -8741,6 +8838,18 @@ qboolean ItemParse_hideCvar( itemDef_t *item, int handle ) {
 	return qfalse;
 }
 
+// hideWhen <cvar> { <value> ; ... }: the item is hidden while that cvar is one of the values, besides its own cvarTest
+// (Item_EnableShowViaCvar); an item with no cvarTest is tested for it alone
+qboolean ItemParse_hideWhen( itemDef_t *item, int handle ) {
+	if ( !PC_String_Parse( handle, &item->hideWhenCvar ) || !PC_Script_Parse( handle, &item->hideWhenValues ) ) {
+		return qfalse;
+	}
+	if ( !( item->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) ) ) {
+		item->cvarFlags |= CVAR_HIDE;			// (tested; with no cvarTest of its own only hideWhen decides)
+	}
+	return qtrue;
+}
+
 /*
 ===============
 ItemParse_align 
@@ -8817,6 +8926,7 @@ static keywordHash_t itemParseKeywords[] = {
 	{"forecolor",		ItemParse_forecolor,		NULL	},
 	{"group",			ItemParse_group,			NULL	},
 	{"hideCvar",		ItemParse_hideCvar,			NULL	},
+	{"hideWhen",		ItemParse_hideWhen,			NULL	},
 	{"horizontalscroll", ItemParse_horizontalscroll, NULL	},
 	{"leaveFocus",		ItemParse_leaveFocus,		NULL	},
 	{"maxChars",		ItemParse_maxChars,			NULL	},

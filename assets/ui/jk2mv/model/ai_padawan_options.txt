@@ -19,8 +19,10 @@ screen ai_padawan_practice {
 	text aboutLine { label "Games of its own on servers nobody sees: its fighting learns from how they went. Its options:" }
 	// a row a setting of the engine's settings list, pages aipractice, aimaps and aipracticemore (ui/jk2mv/settings.txt;
 	// engineRows, ui_shared.c)
-	row practicerows { engineRows "aipractice aimaps aipracticemore aiteach" 9 24 }
+	row practicerows { engineRows "aipractice aimaps aipracticemore aiteach" 7 24 }
 	text maps { cvar "ui_ai_padawanPracMaps" }
+	// its last combat trainings and how each went (ownerdraw 322, special 2: client/cl_ai_padawan_train.cpp, Pad_PastTables)
+	custom pastTable { ownerdraw 322 special 2 decoration }
 	button startText { label "START" help "Starts its combat training now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run practice ; close ai_padawan_practice } }
 	button cancelText { label "CANCEL" do { close ai_padawan_practice } }
 }
@@ -34,8 +36,10 @@ screen ai_padawan_navigate {
 	text about { cvar "ui_ai_padawanPageName" }
 	text aboutLine { label "Games and drills of its own on servers nobody sees: its getting about learns from them. Its options:" }
 	// a row a setting of the engine's settings list, pages ainavigate and aimaps (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
-	row navigaterows { engineRows "ainavigate aimaps aiteach" 9 24 }
+	row navigaterows { engineRows "ainavigate aimaps aiteach" 7 24 }
 	text maps { cvar "ui_ai_padawanPracMaps" }
+	// its last navigation trainings and how each went (ownerdraw 322, special 3)
+	custom pastTable { ownerdraw 322 special 3 decoration }
 	button startText { label "START" help "Starts its navigation training now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run navigate ; close ai_padawan_navigate } }
 	button cancelText { label "CANCEL" do { close ai_padawan_navigate } }
 }
@@ -48,9 +52,12 @@ screen ai_padawan_trainopts {
 	text screenTitle { role title label "Reflection" }
 	text about { cvar "ui_ai_padawanPageName" }
 	text who { cvar "ui_ai_padawanPageWho" }
-	text aboutLine { label "It learns again from its person's play: how they play, and when they fight. Its options:" }
+	// what it learns again and what it keeps (its combat and navigation specialists, with when each was trained)
+	text aboutLine { cvar "ui_ai_padawanReflectKeeps" }
 	// a row a setting of the engine's settings list, page aitrain (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
 	row trainrows { engineRows "aitrain aiteach" 5 24 }
+	// its last reflections and how each went (ownerdraw 322, special 1)
+	custom pastTable { ownerdraw 322 special 1 decoration }
 	button startText { label "START" help "Starts its reflection now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run train ; close ai_padawan_trainopts } }
 	button cancelText { label "CANCEL" do { close ai_padawan_trainopts } }
 }

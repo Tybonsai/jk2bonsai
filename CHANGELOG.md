@@ -4,6 +4,28 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.7
+
+- **See how your AI Padawans improve.** Each training page has a table while it runs: where each
+  number started, where it is now, its best, and an arrow and a small chart. Each pop-up lists its
+  past runs, green up or red down against the run before.
+- **Combat Level and Navigation Level.** Every run now ends with a short test of both, so you can see
+  whether a padawan kept its skills after a training. Its page shows both and what changed them.
+- **The networks on a padawan's page are a dropdown**, the newest first. Hover over one to compare it
+  with the one in use: levels, kills, deaths, damage, places reached. Better is green, worse red.
+- **The Overview is cards**: one per padawan, sized to fit up to 16 with no scrolling, each with its
+  Training, League and Spawned status. Spawning shows the moment you click, and if it can't join,
+  the card says why.
+- **TRAINING is now MY PLAY DATA**, with REFLECT NOW. Turn on Then Reflect My AI Padawans to reflect
+  every padawan that copies you afterwards; each keeps its combat and navigation training.
+- **REFLECTION keeps fighting a padawan learned**, also from the older whole-network combat training,
+  and says what it keeps before you start it.
+- **Options:** From Its Teacher shows only when a teacher is chosen. Custom values for Stop When It
+  Stops Improving, Drills, From Its Teacher and Stock Bots.
+- **The training tray icon** shows a small chart of the score with an up or down arrow.
+- **The Windows Snipping Tool works in the game**: Win+Shift+S frees the mouse until you click back
+  in the game.
+
 ## 0.8.6
 
 - **NAVIGATION TRAINING is here.** On each padawan's page, with its own options: how long, which

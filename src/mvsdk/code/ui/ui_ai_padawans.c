@@ -771,6 +771,8 @@ void UI_AIPadawans_Script( const char **args ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train padawan %s %s\n", pid, act ) );
 		} else if ( !Q_stricmp( act, "stop" ) || !Q_stricmp( act, "takeout" ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train %s %s\n", act, pid ) );
+		} else if ( !Q_stricmp( act, "usepick" ) ) {		// (the page's network list: the one chosen)
+			trap_Cmd_ExecuteText( EXEC_NOW, "ai_padawan_own page usepick\n" );
 		} else if ( !Q_stricmp( act, "use" ) && String_Parse( args, &row ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own page use %i\n", atoi( row ) ) );
 		} else if ( !Q_stricmp( act, "delete" ) ) {
@@ -807,10 +809,505 @@ void UI_AIPadawans_Script( const char **args ) {
 			} else {
 				trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan spawn \"%s\"\n", line ) );
 			}
-			AIPadawan_Status( va( "%s" S_COLOR_WHITE " was asked into the game.", name ) );
+			// its card says Spawning... in this frame (the engine keeps it so until it joins or is refused)
+			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s spawning\n", id ) );
+			AIPadawan_Status( va( "%s" S_COLOR_WHITE " is spawning: it joins in a few seconds.", name ) );
 		} else {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan remove %s\n", id ) );
 			AIPadawan_Status( va( "%s" S_COLOR_WHITE " was asked to leave.", name ) );
+		}
+	}
+}
+
+/*
+===========================================================================
+The AI Padawans Overview's cards (ownerdraw UI_AIP_CARDS): a card a padawan, sized by how many there are so they
+all show with no scrolling (1-2 side by side, then 2 by 2, 3 by 2, 3 by 3, 4 by 3 and 4 by 4 at sixteen). Each card:
+its picture, its name, its badges (a globe when it is public, a bonsai for its Bonsai Grade), its spawn and remove
+icons (lit where they would work), and three lines the engine sets (client/cl_ai_padawan_train.cpp, Pad_ShowStates):
+
+  Training   ui_ai_padawanRowTrain<n>    whether it is being trained now, waiting, or idle
+  League     ui_ai_padawanRowLeague<n>   whether it duels on the AI Padawan duel server (public), and its standing
+  Spawned    ui_ai_padawanRowSpawned<n>  whether it is in the player's game: Spawning... from the click until it joins
+
+The mouse is read as the cards are drawn (as the kill tracker's table): a card under it lights up; a click on a lit
+icon spawns or removes it, a click on the rest of the card opens its page. A line cut short shows whole in a box by
+the mouse. The item's forecolor is the text's, its outlinecolor the colour of what is under the mouse. The grid as it
+is drawn is in ui_ai_padawanCards ("<columns> <rows> <x> <y> <card width> <card height> <gap>", the menus' 640 by
+480), for the tests to find a card.
+===========================================================================
+*/
+#define CARD_GAP		6.0f
+#define CARD_FONT		2
+
+static qhandle_t	cardPics[8];			// the badges' and icons' pictures
+static char			cardGrid[96];
+
+static void Cards_Pics( void ) {
+	static const char *names[8] = { "public", "bonsai1", "bonsai2", "bonsai3", "bonsai4", "bonsai5", "spawn", "remove" };
+	int i;
+
+	if ( cardPics[0] ) {
+		return;
+	}
+	for ( i = 0; i < 8; i++ ) {
+		cardPics[i] = trap_R_RegisterShaderNoMip( va( "gfx/ai_padawan/%s", names[i] ) );
+	}
+}
+
+static qboolean Cards_In( float x, float y, float w, float h ) {
+	float cx = uiInfo.uiDC.cursorx, cy = uiInfo.uiDC.cursory;
+
+	return (qboolean)( cx >= x && cx < x + w && cy >= y && cy < y + h );
+}
+
+static void Cards_Colour( vec4_t out, float r, float g, float b, float a ) {
+	out[0] = r;
+	out[1] = g;
+	out[2] = b;
+	out[3] = a;
+}
+
+// a frame of one unit round a rectangle
+static void Cards_Frame( float x, float y, float w, float h, const vec4_t colour ) {
+	uiInfo.uiDC.fillRect( x, y, w, 1, colour );
+	uiInfo.uiDC.fillRect( x, y + h - 1, w, 1, colour );
+	uiInfo.uiDC.fillRect( x, y + 1, 1, h - 2, colour );
+	uiInfo.uiDC.fillRect( x + w - 1, y + 1, 1, h - 2, colour );
+}
+
+// the columns and rows for this many cards
+static void Cards_Grid( int count, int *cols, int *rows ) {
+	*cols = count <= 4 ? 2 : count <= 9 ? 3 : 4;
+	*rows = count <= 2 ? 1 : count <= 4 ? 2 : count <= 6 ? 2 : count <= 9 ? 3 : count <= 12 ? 3 : 4;
+}
+
+// a line's value colour, by what it says
+static void Cards_LineColour( int line, int n, const char *text, vec4_t out ) {
+	if ( line == 0 ) {
+		int busy = (int)trap_Cvar_VariableValue( va( "ui_ai_padawanRowBusy%i", n ) );
+
+		if ( busy == 1 ) {
+			Cards_Colour( out, 1, 0.85f, 0.45f, 1 );
+		} else if ( busy == 2 ) {
+			Cards_Colour( out, 1, 0.45f, 0.4f, 1 );
+		} else {
+			Cards_Colour( out, 0.55f, 0.85f, 1, 1 );
+		}
+	} else if ( line == 1 ) {
+		if ( !Q_stricmpn( text, "Duelling", 8 ) ) {
+			Cards_Colour( out, 0.5f, 1, 0.5f, 1 );
+		} else if ( !Q_stricmpn( text, "Private", 7 ) || !Q_stricmpn( text, "Retired", 7 ) ) {
+			Cards_Colour( out, 1, 1, 1, 0.6f );
+		} else {
+			Cards_Colour( out, 0.55f, 0.85f, 1, 1 );
+		}
+	} else if ( !Q_stricmpn( text, "In your game", 12 ) ) {
+		Cards_Colour( out, 0.5f, 1, 0.5f, 1 );
+	} else if ( !Q_stricmpn( text, "Spawning", 8 ) ) {
+		// (it breathes while it waits: the click was taken)
+		Cards_Colour( out, 1, 0.85f, 0.45f, 0.65f + 0.35f * (float)sin( uiInfo.uiDC.realTime / 180.0 ) );
+	} else if ( !Q_stricmpn( text, "Can't", 5 ) || !Q_stricmpn( text, "Didn't", 6 ) ) {
+		Cards_Colour( out, 1, 0.45f, 0.4f, 1 );
+	} else {
+		Cards_Colour( out, 1, 1, 1, 0.6f );
+	}
+}
+
+void UI_AIPadawans_DrawCards( float x, float y, float w, float h ) {
+	static const char	*labels[3] = { "Training", "League", "Spawned" };
+	static const char	*cvars[3] = { "ui_ai_padawanRowTrain%i", "ui_ai_padawanRowLeague%i", "ui_ai_padawanRowSpawned%i" };
+	static const vec4_t	globe = { 0.55f, 0.85f, 1.0f, 1.0f };
+	static const vec4_t	tree[5] = { { 0.55f, 0.84f, 0.45f, 1.0f }, { 0.63f, 0.86f, 0.39f, 1.0f }, { 0.74f, 0.84f, 0.31f, 1.0f },
+									{ 0.87f, 0.82f, 0.31f, 1.0f }, { 1.0f, 0.84f, 0.35f, 1.0f } };
+	vec4_t		accent, text, dim, colour;
+	itemDef_t	*item = UI_List_Item( UI_AIP_CARDS, accent );
+	qboolean	active = UI_List_Active(), pressed = UI_List_Pressed( NULL );
+	int			count = AIPadawan_Count(), cols, rows, n, i, hoverCard = -1;
+	char		tip[3][160];
+	int			tips = 0;
+	float		cw, ch, s, pad, nameS, lineS, lineH, iconS;
+	char		grid[96], buf[160], fit[160];
+
+	if ( item ) {
+		x = item->window.rect.x;
+		y = item->window.rect.y;
+		w = item->window.rect.w;
+		h = item->window.rect.h;
+		Vector4Copy( item->window.foreColor, text );
+	} else {
+		Cards_Colour( text, 1, 1, 1, 1 );
+	}
+	if ( count <= 0 ) {
+		return;
+	}
+	// (a press while the cards were not shown the frame before is the one that opened them: AI PADAWANS on the game's
+	// menu, over where a card comes; it opens nothing here)
+	{
+		static int drawn;
+
+		if ( uiInfo.uiDC.realTime - drawn > 150 ) {
+			pressed = qfalse;
+		}
+		drawn = uiInfo.uiDC.realTime;
+	}
+	Cards_Pics();
+	Cards_Grid( count, &cols, &rows );
+	cw = ( w - ( cols - 1 ) * CARD_GAP ) / cols;
+	ch = ( h - ( rows - 1 ) * CARD_GAP ) / rows;
+	if ( ch > 150 ) {
+		ch = 150;					// (one or two: not one tall slab each)
+	}
+	Com_sprintf( grid, sizeof( grid ), "%i %i %g %g %g %g %g", cols, rows, x, y, cw, ch, CARD_GAP );
+	if ( strcmp( grid, cardGrid ) ) {
+		Q_strncpyz( cardGrid, grid, sizeof( cardGrid ) );
+		trap_Cvar_Set( "ui_ai_padawanCards", grid );
+	}
+	// sizes grow with the card: 1 at the smallest (16 cards), up to 2
+	s = ch / 66.0f;
+	if ( s < 1 ) {
+		s = 1;
+	} else if ( s > 2 ) {
+		s = 2;
+	}
+	pad = 3 * s;
+	nameS = 0.48f + 0.17f * ( s - 1 );
+	lineS = 0.40f + 0.12f * ( s - 1 );
+	lineH = lineS * 27.0f;
+	iconS = 13 * s;
+	Cards_Colour( dim, text[0], text[1], text[2], text[3] * 0.55f );
+
+	for ( n = 0; n < count && n < AI_PADAWAN_MAX; n++ ) {
+		float		cx = x + ( n % cols ) * ( cw + CARD_GAP ), cy = y + ( n / cols ) * ( ch + CARD_GAP );
+		qboolean	hover = (qboolean)( active && Cards_In( cx, cy, cw, ch ) );
+		qboolean	wide = (qboolean)( cw >= 150 );
+		float		ps, tx, ty, right, ix;
+		char		line[AI_PADAWAN_SIZE], name[64], value[8];
+		int			bonsai, icon;
+
+		// the card
+		Cards_Colour( colour, 1, 1, 1, hover ? 0.10f : 0.045f );
+		uiInfo.uiDC.fillRect( cx, cy, cw, ch, colour );
+		Cards_Colour( colour, accent[0], accent[1], accent[2], hover ? 0.9f : 0.22f );
+		Cards_Frame( cx, cy, cw, ch, colour );
+		if ( hover ) {
+			hoverCard = n;
+		}
+
+		// its picture: the card's height in a wide card, the name's line in a narrow one
+		ps = wide ? ch - 2 * pad : nameS * 27.0f + 2 * s;
+		if ( wide && ps > cw * 0.3f ) {
+			ps = cw * 0.3f;
+		}
+		UI_AIPadawans_DrawPortrait( n, cx + pad, cy + pad, ps, ps );
+
+		// the icons at the top right: remove, spawn, then the badges before them
+		right = cx + cw - pad;
+		for ( icon = 1; icon >= 0; icon-- ) {
+			const char	*lit = icon ? "ui_ai_padawanRowRemove%i" : "ui_ai_padawanRowSpawn%i";
+			float		ox = right - iconS;
+			qboolean	on, over;
+
+			trap_Cvar_VariableStringBuffer( va( lit, n ), value, sizeof( value ) );
+			on = (qboolean)!strcmp( value, "1" );
+			over = (qboolean)( on && active && Cards_In( ox - 1, cy + pad - 1, iconS + 2, iconS + 2 ) );
+			if ( over ) {
+				Cards_Colour( colour, accent[0], accent[1], accent[2], 0.35f );
+				uiInfo.uiDC.fillRect( ox - 1, cy + pad - 1, iconS + 2, iconS + 2, colour );
+				if ( pressed ) {
+					char		script[32];
+					const char	*args = script;
+
+					// (its own copy: the script's own va() calls would write over va's)
+					Com_sprintf( script, sizeof( script ), "%s %i", icon ? "remove" : "spawn", n );
+					trap_S_StartLocalSound( uiInfo.uiDC.Assets.menuEnterSound, CHAN_LOCAL_SOUND );
+					UI_AIPadawans_Script( &args );
+					pressed = qfalse;			// (the card under it opens nothing)
+				}
+			}
+			Cards_Colour( colour, 1, 1, 1, on ? 1.0f : 0.22f );
+			trap_R_SetColor( colour );
+			UI_DrawHandlePic( ox, cy + pad, iconS, iconS, cardPics[6 + icon] );
+			right = ox - 3 * s;
+		}
+		bonsai = (int)trap_Cvar_VariableValue( va( "ui_ai_padawanRowBonsai%i", n ) );
+		if ( bonsai >= 1 && bonsai <= 5 ) {
+			trap_R_SetColor( tree[bonsai - 1] );
+			UI_DrawHandlePic( right - iconS, cy + pad, iconS, iconS, cardPics[bonsai] );
+			right -= iconS + 2 * s;
+		}
+		if ( trap_Cvar_VariableValue( va( "ui_ai_padawanRowPublic%i", n ) ) ) {
+			trap_R_SetColor( globe );
+			UI_DrawHandlePic( right - iconS * 0.85f, cy + pad + iconS * 0.075f, iconS * 0.85f, iconS * 0.85f, cardPics[0] );
+			right -= iconS + 2 * s;
+		}
+		trap_R_SetColor( NULL );
+
+		// its name
+		trap_Cvar_VariableStringBuffer( va( "ui_ai_padawanRowName%i", n ), name, sizeof( name ) );
+		if ( !name[0] ) {
+			AIPadawan_Get( n, line, sizeof( line ) );
+			Q_strncpyz( name, Info_ValueForKey( line, "n" ), sizeof( name ) );
+		}
+		tx = cx + pad + ps + 4 * s;
+		UI_List_FitText( name, nameS, right - tx - 2, fit, sizeof( fit ) );
+		uiInfo.uiDC.drawText( tx, cy + pad, nameS, text, fit, 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+
+		// the three lines: under the name beside the picture in a wide card, the card's width in a narrow one
+		if ( !wide ) {
+			tx = cx + pad;
+		}
+		ty = cy + pad + nameS * 27.0f + 2 * s;
+		{
+			float	room = cy + ch - pad - ty, step = room / 3;
+
+			if ( step > lineH * 1.6f ) {
+				step = lineH * 1.6f;
+			}
+			for ( i = 0; i < 3; i++ ) {
+				float	lw = uiInfo.uiDC.textWidth( va( "%s ", labels[i] ), lineS, CARD_FONT );
+				float	vw = cx + cw - pad - tx - lw;
+
+				trap_Cvar_VariableStringBuffer( va( cvars[i], n ), buf, sizeof( buf ) );
+				if ( !buf[0] ) {
+					Q_strncpyz( buf, "...", sizeof( buf ) );
+				}
+				uiInfo.uiDC.drawText( tx, ty + i * step, lineS, dim, labels[i], 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+				// (too long for the card: the words before its colon, "Private", "Not spawned"; the tip has the rest)
+				{
+					char	*colon = strstr( buf, ": " ), shortText[160];
+
+					if ( colon && uiInfo.uiDC.textWidth( buf, lineS, CARD_FONT ) > vw ) {
+						Q_strncpyz( shortText, buf, colon - buf + 1 );
+						UI_List_FitText( shortText, lineS, vw, fit, sizeof( fit ) );
+					} else {
+						UI_List_FitText( buf, lineS, vw, fit, sizeof( fit ) );
+					}
+				}
+				Cards_LineColour( i, n, buf, colour );
+				uiInfo.uiDC.drawText( tx + lw, ty + i * step, lineS, colour, fit, 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+				if ( hover && strcmp( fit, buf ) && tips < 3 ) {
+					Com_sprintf( tip[tips++], sizeof( tip[0] ), "%s: %s", labels[i], buf );
+				}
+			}
+		}
+		if ( hover && pressed ) {
+			char		script[32];
+			const char	*args = script;
+
+			Com_sprintf( script, sizeof( script ), "page %i", n );
+			trap_S_StartLocalSound( uiInfo.uiDC.Assets.menuEnterSound, CHAN_LOCAL_SOUND );
+			UI_AIPadawans_Script( &args );
+			return;					// (its page opens over the Overview)
+		}
+	}
+
+	// a line cut short, whole, in a box by the mouse
+	if ( hoverCard >= 0 && tips ) {
+		float	bw = 0, bh = tips * 14.0f + 6, bx, by;
+
+		for ( i = 0; i < tips; i++ ) {
+			float tw = uiInfo.uiDC.textWidth( tip[i], 0.5f, CARD_FONT );
+
+			bw = tw > bw ? tw : bw;
+		}
+		bw += 10;
+		bx = uiInfo.uiDC.cursorx + 12;
+		by = uiInfo.uiDC.cursory + 16;
+		if ( bx + bw > SCREEN_WIDTH - 4 ) {
+			bx = SCREEN_WIDTH - 4 - bw;
+		}
+		if ( by + bh > SCREEN_HEIGHT - 4 ) {
+			by = uiInfo.uiDC.cursory - bh - 4;
+		}
+		Cards_Colour( colour, 0.02f, 0.03f, 0.10f, 0.95f );
+		uiInfo.uiDC.fillRect( bx, by, bw, bh, colour );
+		Cards_Colour( colour, accent[0], accent[1], accent[2], 0.8f );
+		Cards_Frame( bx, by, bw, bh, colour );
+		for ( i = 0; i < tips; i++ ) {
+			uiInfo.uiDC.drawText( bx + 5, by + 3 + i * 14.0f, 0.5f, text, tip[i], 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+		}
+	}
+}
+
+/*
+===========================================================================
+A stats table (ownerdraw UI_AIP_TABLE; special: which, below), from cvars the engine sets (client/
+cl_ai_padawan_train.cpp, "The stats tables"): <prefix>Head, its columns "<name>@<width>|..." (width 0: the room
+the others leave; the first column is left-aligned, the others right-aligned), and <prefix>0 to <prefix>7, a row
+each, its cells "|" apart. A cell ending ~u is better than what it is compared with: green, with an arrow up; ~d
+worse: red, an arrow down; ~s the same: white. A cell starting # is a little chart of its values (0 to 99).
+Nothing is drawn while the head is empty. The item's forecolor is the text's, its outlinecolor the charts'.
+===========================================================================
+*/
+#define TABLE_SCALE		0.47f
+#define TABLE_ROW		14.0f
+#define TABLE_COLS		8
+
+static const char *tablePrefixes[] = { "ui_ai_padawanLive", "ui_ai_padawanPastR", "ui_ai_padawanPastC", "ui_ai_padawanPastN",
+									   "ui_ai_padawanCmp", "ui_ai_padawanLevels" };
+
+// splits a "|" line into at most TABLE_COLS cells (in place)
+static int Table_Split( char *line, char **cells ) {
+	int n = 0;
+
+	cells[n++] = line;
+	for ( ; *line && n < TABLE_COLS; line++ ) {
+		if ( *line == '|' ) {
+			*line = 0;
+			cells[n++] = line + 1;
+		}
+	}
+	return n;
+}
+
+// an arrowhead of lines: up or down, its middle at x, its top at y
+static void Table_Arrow( float x, float y, qboolean up, const vec4_t colour ) {
+	int line;
+
+	for ( line = 0; line < 4; line++ ) {
+		float lw = up ? 1 + 2 * line : 7 - 2 * line;
+
+		uiInfo.uiDC.fillRect( x - lw * 0.5f, y + line, lw, 1, colour );
+	}
+	uiInfo.uiDC.fillRect( x - 0.5f, up ? y + 4 : y - 3, 1, 3, colour );
+}
+
+// the little chart: a bar a value, the last one brighter
+static void Table_Spark( float x, float y, float w, float h, const char *values, const vec4_t accent ) {
+	int		vals[32], n = 0, i;
+	vec4_t	colour;
+
+	while ( *values && n < 32 ) {
+		vals[n++] = atoi( values );
+		while ( *values && *values != ',' ) {
+			values++;
+		}
+		if ( *values == ',' ) {
+			values++;
+		}
+	}
+	if ( n < 1 ) {
+		return;
+	}
+	{
+		float bw = w / n;
+
+		for ( i = 0; i < n; i++ ) {
+			float bh = 1 + ( h - 1 ) * Com_Clamp( 0, 99, vals[i] ) / 99.0f;
+
+			Cards_Colour( colour, accent[0], accent[1], accent[2], i == n - 1 ? 1.0f : 0.45f );
+			uiInfo.uiDC.fillRect( x + i * bw, y + h - bh, bw > 2 ? bw - 1 : bw, bh, colour );
+		}
+	}
+}
+
+void UI_AIPadawans_DrawTable( int which, float x, float y, float w, float h ) {
+	vec4_t		accent, text, dim, colour;
+	itemDef_t	*item = NULL;
+	char		head[256], row[256], *names[TABLE_COLS], *cells[TABLE_COLS];
+	float		widths[TABLE_COLS], lefts[TABLE_COLS], rights[TABLE_COLS], flexible, ty;
+	int			cols, i, r, rows;
+	const char	*prefix;
+	menuDef_t	*menu = uiPaintingMenu;
+
+	if ( which < 0 || which >= (int)( sizeof( tablePrefixes ) / sizeof( tablePrefixes[0] ) ) ) {
+		return;
+	}
+	prefix = tablePrefixes[which];
+	trap_Cvar_VariableStringBuffer( va( "%sHead", prefix ), head, sizeof( head ) );
+	if ( !head[0] ) {
+		return;
+	}
+	// (the item of this table in the menu being drawn: its colours)
+	for ( i = 0; menu && i < menu->itemCount; i++ ) {
+		if ( menu->items[i]->window.ownerDraw == UI_AIP_TABLE && (int)menu->items[i]->special == which ) {
+			item = menu->items[i];
+			break;
+		}
+	}
+	if ( item ) {
+		Vector4Copy( item->window.foreColor, text );
+		if ( item->window.outlineColor[3] > 0 ) {
+			Vector4Copy( item->window.outlineColor, accent );
+		} else {
+			Cards_Colour( accent, 0.55f, 0.85f, 1, 1 );
+		}
+	} else {
+		Cards_Colour( text, 1, 1, 1, 1 );
+		Cards_Colour( accent, 0.55f, 0.85f, 1, 1 );
+	}
+	Cards_Colour( dim, text[0], text[1], text[2], text[3] * 0.55f );
+
+	// the columns: the flexible one gets what the others leave
+	cols = Table_Split( head, names );
+	flexible = w;
+	for ( i = 0; i < cols; i++ ) {
+		char *at = strchr( names[i], '@' );
+
+		widths[i] = at ? (float)atof( at + 1 ) : 0;
+		if ( at ) {
+			*at = 0;
+		}
+		flexible -= widths[i];
+	}
+	for ( i = 0; i < cols; i++ ) {
+		lefts[i] = i ? rights[i - 1] : x;
+		rights[i] = lefts[i] + ( widths[i] > 0 ? widths[i] : flexible > 20 ? flexible : 20 );
+	}
+
+	// the head
+	for ( i = 0; i < cols; i++ ) {
+		float tw = uiInfo.uiDC.textWidth( names[i], TABLE_SCALE * 0.9f, CARD_FONT );
+
+		uiInfo.uiDC.drawText( i ? rights[i] - tw - 2 : lefts[i] + 2, y, TABLE_SCALE * 0.9f, dim, names[i], 0, 0,
+			ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+	}
+	Cards_Colour( colour, text[0], text[1], text[2], 0.25f );
+	uiInfo.uiDC.fillRect( x, y + TABLE_ROW - 1, w, 1, colour );
+
+	// the rows, as many as there is room for
+	rows = (int)( ( h - TABLE_ROW ) / TABLE_ROW );
+	for ( r = 0; r < rows && r < 8; r++ ) {
+		int n;
+
+		trap_Cvar_VariableStringBuffer( va( "%s%i", prefix, r ), row, sizeof( row ) );
+		if ( !row[0] ) {
+			break;
+		}
+		ty = y + TABLE_ROW * ( r + 1 ) + 1;
+		if ( r & 1 ) {
+			Cards_Colour( colour, 1, 1, 1, 0.035f );
+			uiInfo.uiDC.fillRect( x, ty - 1, w, TABLE_ROW, colour );
+		}
+		n = Table_Split( row, cells );
+		for ( i = 0; i < n && i < cols; i++ ) {
+			char		*cell = cells[i], fit[128];
+			int			len = strlen( cell );
+			int			mark = len >= 2 && cell[len - 2] == '~' ? cell[len - 1] : 0;
+			float		room = rights[i] - lefts[i] - 4 - ( mark == 'u' || mark == 'd' ? 10 : 0 ), tw, tx;
+
+			if ( cell[0] == '#' ) {
+				Table_Spark( lefts[i] + 6, ty + 1, rights[i] - lefts[i] - 8, TABLE_ROW - 4, cell + 1, accent );
+				continue;
+			}
+			if ( mark ) {
+				cell[len - 2] = 0;
+			}
+			if ( mark == 'u' ) {
+				Cards_Colour( colour, 0.45f, 1, 0.45f, 1 );
+			} else if ( mark == 'd' ) {
+				Cards_Colour( colour, 1, 0.45f, 0.4f, 1 );
+			} else {
+				Vector4Copy( i ? text : text, colour );
+			}
+			UI_List_FitText( cell, TABLE_SCALE, room, fit, sizeof( fit ) );
+			tw = uiInfo.uiDC.textWidth( fit, TABLE_SCALE, CARD_FONT );
+			tx = i ? rights[i] - tw - 2 - ( mark == 'u' || mark == 'd' ? 10 : 0 ) : lefts[i] + 2;
+			uiInfo.uiDC.drawText( tx, ty, TABLE_SCALE, i ? colour : text, fit, 0, 0, ITEM_TEXTSTYLE_NORMAL, CARD_FONT );
+			if ( mark == 'u' || mark == 'd' ) {
+				Table_Arrow( rights[i] - 6, ty + 3, (qboolean)( mark == 'u' ), colour );
+			}
 		}
 	}
 }

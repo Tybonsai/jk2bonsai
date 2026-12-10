@@ -1271,6 +1271,8 @@ void trap_R_AddRefEntityToScene2( const refEntity_t *re );           // Level: 3
 										// 300-307 the public AI Padawan in a row of the Public part's list
 										// (ui_ai_padawanPub<row>Model)
 #define UI_AIP_BADGES			320		// a row of the AI Padawans Overview: its globe, bonsai and greyed icons (special: the row)
+#define UI_AIP_CARDS			321		// the AI Padawans Overview's cards, a padawan each, sized by how many (ui_ai_padawans.c)
+#define UI_AIP_TABLE			322		// a stats table of the AI Padawans' screens (special: which; ui_ai_padawans.c)
 int			trap_CC_G2_InitModel( void **ghoul2Ptr, const char *fileName, int modelIndex, qhandle_t customSkin,
 				qhandle_t customShader, int modelFlags, int lodBias );
 void		trap_CC_G2_CleanModels( void **ghoul2Ptr );
@@ -1282,6 +1284,9 @@ void		UI_CC_Script( const char **args );
 void		UI_CC_DrawHeadGrid( rectDef_t *rect, int themeRows );
 void		UI_AIPadawans_DrawPortrait( int which, float x, float y, float w, float h );
 void		UI_AIPadawans_DrawBadges( int which, float x, float y, float w, float h );
+void		UI_AIPadawans_DrawCards( float x, float y, float w, float h );
+void		UI_AIPadawans_DrawTable( int which, float x, float y, float w, float h );
+extern menuDef_t	*uiPaintingMenu;
 void		UI_CC_DrawSelected( rectDef_t *rect );
 void		UI_CC_DrawRing( rectDef_t *rect );
 void		UI_CC_FreeSelected( void );

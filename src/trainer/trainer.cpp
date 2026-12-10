@@ -50,6 +50,7 @@ writing, grading (grading: games done/of), done (out: the new network's file in 
 #include <shellapi.h>
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -696,12 +697,239 @@ static void Work( void ) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// how the run is improving: training/rounds.jsonl (train.py's Status.round), a line a round of combat or
+// navigation training and one every 10 seconds of a reflection; the icon draws the last of its number as a little
+// chart with an arrow (up and green: better than at the start; down and red: worse), the tooltip says it in words
+
+static std::vector<double> RoundValues( void ) {
+	std::string			text = ReadText( dataDir + L"\\training\\rounds.jsonl" ), key;
+	std::vector<double>	vals;
+	size_t				at = 0, end;
+	const char			*want = kind == L"practice" ? "\"kind\": \"combat\"" : kind == L"navigation" ? "\"kind\": \"navigation\""
+						  : "\"kind\": \"copy\"";
+
+	key = kind == L"copy" ? "\"right\":" : "\"score\":";
+	while ( ( end = text.find( '\n', at ) ) != std::string::npos ) {
+		std::string	line = text.substr( at, end - at );
+		size_t		k = line.find( key );
+
+		at = end + 1;
+		if ( line.find( want ) != std::string::npos && k != std::string::npos ) {
+			const char *v = line.c_str() + k + key.size();
+
+			while ( *v == ' ' ) {
+				v++;
+			}
+			if ( ( *v >= '0' && *v <= '9' ) || *v == '-' || *v == '.' ) {
+				vals.push_back( atof( v ) * ( kind == L"copy" ? 100 : 1 ) );
+			}
+		}
+	}
+	return vals;
+}
+
+// -1 worse than at the start, 1 better, 0 about the same (the last three against the first: one round jumps about)
+static int RoundTrend( const std::vector<double> &vals, double *now ) {
+	size_t	last = vals.size() < 3 ? vals.size() : 3;
+	double	sum = 0, scale;
+
+	for ( size_t i = vals.size() - last; i < vals.size(); i++ ) {
+		sum += vals[i];
+	}
+	*now = last ? sum / last : 0;
+	if ( vals.size() < 2 ) {
+		return 0;
+	}
+	scale = fabs( vals[0] ) > 1 ? fabs( vals[0] ) : 1;
+	return fabs( *now - vals[0] ) < 0.005 * scale ? 0 : *now > vals[0] ? 1 : -1;
+}
+
+static void Pixel( unsigned *px, int size, int x, int y, unsigned argb ) {
+	if ( x >= 0 && y >= 0 && x < size && y < size ) {
+		px[y * size + x] = argb;
+	}
+}
+
+// the picture: a dark square, the last values as bars, and the arrow in the top right corner (premultiplied ARGB)
+static void DrawRounds( unsigned *px, int size, const std::vector<double> &vals ) {
+	size_t	first = vals.size() > 12 ? vals.size() - 12 : 0, n = vals.size() - first;
+	double	lo = 1e30, hi = -1e30, now;
+	int		trend = RoundTrend( vals, &now ), x, y;
+	int		chartTop = size * 7 / 16, chartBottom = size - 1 - size / 16;
+	unsigned colour = trend > 0 ? 0xff3cdc5a : trend < 0 ? 0xffeb4b3c : 0xffe6e6e6;
+
+	for ( y = 0; y < size; y++ ) {
+		for ( x = 0; x < size; x++ ) {
+			bool corner = ( x == 0 || x == size - 1 ) && ( y == 0 || y == size - 1 );
+
+			px[y * size + x] = corner ? 0 : 0xff1c222c;
+		}
+	}
+	for ( size_t i = first; i < vals.size(); i++ ) {
+		lo = vals[i] < lo ? vals[i] : lo;
+		hi = vals[i] > hi ? vals[i] : hi;
+	}
+	if ( n > 0 ) {
+		double	bw = ( size - 2.0 ) / ( n < 4 ? 4 : n );
+
+		for ( size_t i = 0; i < n; i++ ) {
+			double		f = hi > lo ? ( vals[first + i] - lo ) / ( hi - lo ) : 0.5;
+			int			top = chartBottom - (int)( ( chartBottom - chartTop ) * ( 0.15 + 0.85 * f ) );
+			unsigned	bar = i == n - 1 ? 0xff8cd9ff : 0xff3f6f8f;
+			int			x0 = 1 + (int)( i * bw ), x1 = 1 + (int)( ( i + 1 ) * bw ) - ( bw >= 3 ? 1 : 0 );
+
+			for ( x = x0; x < x1 || x == x0; x++ ) {
+				for ( y = top; y <= chartBottom; y++ ) {
+					Pixel( px, size, x, y, bar );
+				}
+			}
+		}
+	}
+	// the arrow: a triangle in the top right quarter, or a dash when it is about the same
+	{
+		int ax = size * 3 / 4 - 1, ay = size / 8, h = size / 4 > 3 ? size / 4 : 3;
+
+		if ( !trend ) {
+			for ( x = ax - h / 2 - 1; x <= ax + h / 2 + 1; x++ ) {
+				Pixel( px, size, x, ay + h / 2, colour );
+				Pixel( px, size, x, ay + h / 2 + 1, colour );
+			}
+		} else {
+			for ( int row = 0; row <= h; row++ ) {
+				int half = trend > 0 ? row : h - row;
+
+				for ( x = ax - half; x <= ax + half; x++ ) {
+					Pixel( px, size, x, ay + row, colour );
+				}
+			}
+		}
+	}
+}
+
+// an icon of the picture (NULL: none)
+static HICON RoundsIcon( const std::vector<double> &vals, int size ) {
+	BITMAPV5HEADER	bh;
+	void			*bits = NULL;
+	HDC				dc = GetDC( NULL );
+	HBITMAP			colour, mask;
+	ICONINFO		ii;
+	HICON			icon;
+
+	memset( &bh, 0, sizeof( bh ) );
+	bh.bV5Size = sizeof( bh );
+	bh.bV5Width = size;
+	bh.bV5Height = -size;				// (top down)
+	bh.bV5Planes = 1;
+	bh.bV5BitCount = 32;
+	bh.bV5Compression = BI_BITFIELDS;
+	bh.bV5RedMask = 0x00ff0000;
+	bh.bV5GreenMask = 0x0000ff00;
+	bh.bV5BlueMask = 0x000000ff;
+	bh.bV5AlphaMask = 0xff000000;
+	colour = CreateDIBSection( dc, (BITMAPINFO *)&bh, DIB_RGB_COLORS, &bits, NULL, 0 );
+	ReleaseDC( NULL, dc );
+	if ( !colour || !bits ) {
+		return NULL;
+	}
+	DrawRounds( (unsigned *)bits, size, vals );
+	mask = CreateBitmap( size, size, 1, 1, NULL );
+	memset( &ii, 0, sizeof( ii ) );
+	ii.fIcon = TRUE;
+	ii.hbmColor = colour;
+	ii.hbmMask = mask;
+	icon = CreateIconIndirect( &ii );
+	DeleteObject( colour );
+	DeleteObject( mask );
+	return icon;
+}
+
+// --draw-icon <rounds.jsonl's folder's data folder> <out.bmp> <copy|practice|navigation>: the picture, 64 pixels, for a look
+static int DrawIconTest( const std::wstring &data, const std::wstring &out, const std::wstring &forKind ) {
+	std::vector<unsigned>	px( 64 * 64 );
+	BITMAPFILEHEADER		fh;
+	BITMAPINFOHEADER		ih;
+	FILE					*f = NULL;
+
+	dataDir = data;
+	kind = forKind;
+	DrawRounds( px.data(), 64, RoundValues() );
+	memset( &fh, 0, sizeof( fh ) );
+	memset( &ih, 0, sizeof( ih ) );
+	ih.biSize = sizeof( ih );
+	ih.biWidth = 64;
+	ih.biHeight = -64;
+	ih.biPlanes = 1;
+	ih.biBitCount = 32;
+	fh.bfType = 0x4d42;
+	fh.bfOffBits = sizeof( fh ) + sizeof( ih );
+	fh.bfSize = fh.bfOffBits + (DWORD)( px.size() * 4 );
+	if ( _wfopen_s( &f, out.c_str(), L"wb" ) || !f ) {
+		return 1;
+	}
+	fwrite( &fh, sizeof( fh ), 1, f );
+	fwrite( &ih, sizeof( ih ), 1, f );
+	fwrite( px.data(), 4, px.size(), f );
+	fclose( f );
+	return 0;
+}
+
+static size_t			iconRounds;			// rounds the icon was drawn for (0: the game's own icon)
+static HICON			roundsIcon, gameIcon;
+
+// the icon again when there is a round more
+static void ShowRounds( const std::vector<double> &vals ) {
+	HICON icon;
+
+	if ( noIcon || vals.size() == iconRounds ) {
+		return;
+	}
+	if ( vals.empty() ) {				// (a new run: the game's icon until its first round)
+		iconRounds = 0;
+		tray.uFlags = NIF_ICON;
+		tray.hIcon = gameIcon;
+		Shell_NotifyIconW( NIM_MODIFY, &tray );
+		return;
+	}
+	iconRounds = vals.size();
+	icon = RoundsIcon( vals, GetSystemMetrics( SM_CXSMICON ) );
+	if ( !icon ) {
+		return;
+	}
+	tray.uFlags = NIF_ICON;
+	tray.hIcon = icon;
+	Shell_NotifyIconW( NIM_MODIFY, &tray );
+	if ( roundsIcon ) {
+		DestroyIcon( roundsIcon );
+	}
+	roundsIcon = icon;
+}
+
+// "score 1.20 a minute â–² +0.70 since its start"
+static std::wstring RoundsWords( const std::vector<double> &vals ) {
+	double	now;
+	int		trend = RoundTrend( vals, &now );
+	wchar_t	t[96];
+
+	if ( vals.empty() ) {
+		return L"";
+	}
+	if ( kind == L"copy" ) {
+		swprintf( t, ARRAYSIZE( t ), L", %.1f%% as you %s %+.1f", now, trend > 0 ? L"\x25b2" : trend < 0 ? L"\x25bc" : L"=", now - vals[0] );
+	} else {
+		swprintf( t, ARRAYSIZE( t ), L", score %.2f %s %+.2f since the start", now, trend > 0 ? L"\x25b2" : trend < 0 ? L"\x25bc" : L"=",
+			now - vals[0] );
+	}
+	return t;
+}
+
+// ---------------------------------------------------------------------------------------------
 // the icon
 
 static std::wstring Tooltip( void ) {
 	std::map<std::string, std::string>	v = ReadStatus();
 	const std::string					&s = v["state"];
 	wchar_t								t[128];
+	std::vector<double>					vals;
 
 	if ( s == "downloading" ) {
 		long long done = _atoi64( v["done"].c_str() ), total = _atoi64( v["total"].c_str() );
@@ -711,15 +939,16 @@ static std::wstring Tooltip( void ) {
 		int		el = atoi( v["elapsed"].c_str() );
 		double	most = atof( v["minutes"].c_str() );
 
+		vals = RoundValues();
+		ShowRounds( vals );
 		if ( kind != L"copy" ) {
-			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans %s training%s, %d of %g min%s%s", kind == L"practice" ? L"combat" : L"navigation",
+			swprintf( t, ARRAYSIZE( t ), L"AI Padawan %s training%s, %d of %g min%s%s", kind == L"practice" ? L"combat" : L"navigation",
 				s == "paused" ? L" (paused)" : L"",
-				el / 60, most, v["rounds"].empty() ? L"" : L", games: ", v["rounds"].empty() ? L"" : Wide( v["rounds"] ).c_str() );
+				el / 60, most, v["rounds"].empty() ? L"" : L", round ", v["rounds"].empty() ? L"" : Wide( v["rounds"] ).c_str() );
 		} else {
-			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans reflecting%s, %d of %g min%s%s%s", s == "paused" ? L" (paused)" : L"",
-				el / 60, most, v["right"].empty() ? L"" : L", ", v["right"].empty() ? L"" : std::to_wstring( (int)( atof( v["right"].c_str() ) * 100 + 0.5 ) ).c_str(),
-				v["right"].empty() ? L"" : L"% right" );
+			swprintf( t, ARRAYSIZE( t ), L"AI Padawan reflecting%s, %d of %g min", s == "paused" ? L" (paused)" : L"", el / 60, most );
 		}
+		return std::wstring( t ) + RoundsWords( vals );
 	} else if ( s == "writing" ) {
 		swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: writing the new network" );
 	} else if ( s == "grading" ) {
@@ -757,7 +986,28 @@ static LRESULT CALLBACK WndProc( HWND hwnd, UINT msg, WPARAM wp, LPARAM lp ) {
 		}
 		return 0;
 	case WM_TRAY:
-		if ( LOWORD( lp ) == WM_RBUTTONUP || LOWORD( lp ) == WM_CONTEXTMENU ) {
+		if ( LOWORD( lp ) == WM_LBUTTONUP && !noIcon ) {
+			// a click: how the run is going, at its start, now and its best, as a notice
+			std::vector<double>	vals = RoundValues();
+			double				now, best;
+			wchar_t				text[200];
+
+			if ( !vals.empty() ) {
+				RoundTrend( vals, &now );
+				best = vals[0];
+				for ( double x : vals ) {
+					best = x > best ? x : best;
+				}
+				swprintf( text, ARRAYSIZE( text ), kind == L"copy" ? L"Chooses as you do: %.1f%% at the start, %.1f%% now, %.1f%% at its best (%d readings)."
+					: L"Score a minute: %.2f at the start, %.2f now, %.2f at its best (%d rounds).", vals[0], now, best, (int)vals.size() );
+				tray.uFlags = NIF_INFO;
+				tray.dwInfoFlags = NIIF_INFO;
+				wcsncpy_s( tray.szInfoTitle, kind == L"copy" ? L"AI Padawan: reflecting" : kind == L"practice" ? L"AI Padawan: combat training"
+					: L"AI Padawan: navigation training", _TRUNCATE );
+				wcsncpy_s( tray.szInfo, text, _TRUNCATE );
+				Shell_NotifyIconW( NIM_MODIFY, &tray );
+			}
+		} else if ( LOWORD( lp ) == WM_RBUTTONUP || LOWORD( lp ) == WM_CONTEXTMENU ) {
 			HMENU	m = CreatePopupMenu();
 			POINT	p;
 
@@ -869,6 +1119,11 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 			getOnly = true;
 		} else if ( a == L"--no-icon" ) {
 			noIcon = true;
+		} else if ( a == L"--draw-icon" && i + 3 < argc ) {
+			int r = DrawIconTest( argv[i + 1], argv[i + 2], argv[i + 3] );
+
+			LocalFree( argv );
+			return r;
 		} else if ( a == L"--trainer" && !next.empty() ) {
 			trainerDir = next;
 			i++;
@@ -906,7 +1161,7 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	tray.uID = 1;
 	tray.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
 	tray.uCallbackMessage = WM_TRAY;
-	tray.hIcon = (HICON)LoadImageW( inst, MAKEINTRESOURCEW( 1 ), IMAGE_ICON, GetSystemMetrics( SM_CXSMICON ),
+	tray.hIcon = gameIcon = (HICON)LoadImageW( inst, MAKEINTRESOURCEW( 1 ), IMAGE_ICON, GetSystemMetrics( SM_CXSMICON ),
 		GetSystemMetrics( SM_CYSMICON ), 0 );
 	wcsncpy_s( tray.szTip, L"jk2bonsai: training AI Padawans", _TRUNCATE );
 	if ( !noIcon ) {

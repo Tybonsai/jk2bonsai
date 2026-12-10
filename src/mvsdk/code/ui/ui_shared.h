@@ -261,6 +261,8 @@ typedef struct itemDef_s {
 	const char	*leaveFocus;				// select script
 	const char	*cvar;						// associated cvar 
 	const char	*cvarTest;					// associated cvar for enable actions
+	const char	*hideWhenCvar;				// hideWhen <cvar> { values }: hidden too while that cvar is one of them,
+	const char	*hideWhenValues;			// beside its cvarTest (a row shown for one cvar and only while another is set)
 	const char	*enableCvar;				// enable, disable, show, or hide based on value, this can contain a list
 	int			cvarFlags;					//	what type of action to take on cvarenables
 	sfxHandle_t focusSound;
@@ -279,7 +281,9 @@ typedef struct itemDef_s {
 	int			engineRowsMax;				// at most this many rows
 	float		engineRowStep;				// one row below the other, this far apart
 	struct engineScroll_s *engineScroll;	// a row made by a template: the scrolling list it is in
-	int			engineRowPlace;				// ... and its place in it, 0 the first
+	int			engineRowPlace;				// ... and its place in it as it shows now, 0 the first (-1: hidden)
+	int			engineRowSlot;				// ... its place among all the list's rows, the hidden ones too
+	qboolean	engineRowMain;				// ... the setting's row itself (not a button or frame beside it)
 	qboolean	engineOverride;				// settingOverride: changes a template's row, is not an item
 	qboolean	engineDrop;					// gave way to a template's row (Menu_ExpandEngineRows)
 	const struct rowButton_s *rowButtons;	// a setting's buttons beside its row (rowButton)

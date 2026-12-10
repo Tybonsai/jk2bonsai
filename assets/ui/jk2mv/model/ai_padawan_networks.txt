@@ -1,7 +1,7 @@
 // The networks pop-up in the menu model: what it is and does; where everything is and how it looks: the default
 // look, ui/themes/default/panels.style
 //
-//  NETWORKS of the AI Padawans' tab's Training part (ai_padawan_tab.txt, ai_padawan_training) opens it.
+//  NETWORKS of the AI Padawans' tab's MY PLAY DATA part (ai_padawan_tab.txt, ai_padawan_training) opens it.
 
 // the networks the trainer made (src/client/cl_ai_padawan_nets.cpp: ai_padawan_nets): the one that plays every
 // AI Padawan (USE, from the next map), DELETE (to the Recycle Bin), and PRUNE by the settings below it
@@ -17,7 +17,7 @@ screen ai_padawan_networks {
 	text headMins { label "Learned from" }
 	text headSize { label "Size" }
 	image listWell {  }
-	text listEmpty { label "No network yet: REFLECTION in the Training part makes one." cvarTest "ui_ai_padawanNetCount" showCvar { "0" } }
+	text listEmpty { label "No network yet: REFLECT NOW in MY PLAY DATA makes one." cvarTest "ui_ai_padawanNetCount" showCvar { "0" } }
 	image row0Picked { cvarTest "ui_ai_padawanNetPick" showCvar { "0" } }
 	text row0When { cvar "ui_ai_padawanNet0When" }
 	text row0Right { cvar "ui_ai_padawanNet0Right" }
