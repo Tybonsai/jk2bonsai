@@ -193,6 +193,8 @@ static void Intent_Begin( padIntentMemory_t &m, const padObs_t &o, float life ) 
 	m.prevLife = life;
 	m.sinceDealt = INTENT_NEVER;
 	m.sinceTaken = INTENT_NEVER;
+	m.sinceKnown = INTENT_NEVER;
+	m.goal = -1;
 }
 
 qboolean PadIntent_Inputs( padIntentMemory_t &m, const padObs_t &o, int time, float *x ) {

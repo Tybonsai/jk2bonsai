@@ -128,6 +128,8 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/chash.h"
 		"qcommon/cm_local.h"
 		"qcommon/ai_padawan_intent.h"
+		"qcommon/ai_padawan_walk.h"
+		"qcommon/ai_padawan_goals.h"
 		"qcommon/ai_padawan_obs.h"
 		"qcommon/cm_patch.h"
 		"qcommon/cm_polylib.h"
@@ -144,6 +146,8 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/GenericParser2.cpp"
 		"qcommon/RoffSystem.cpp"
 		"qcommon/ai_padawan_intent.cpp"
+		"qcommon/ai_padawan_walk.cpp"
+		"qcommon/ai_padawan_goals.cpp"
 		"qcommon/ai_padawan_obs.cpp"
 		"qcommon/ai_padawan_paths.cpp"
 		"qcommon/cm_load.cpp"
@@ -559,13 +563,13 @@ if (BuildMVMP)
 		add_dependencies(${MVMP} jk2bonsaitrainer)
 		install(TARGETS jk2bonsaitrainer RUNTIME DESTINATION ".")
 		install(FILES "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
-			"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py" "${CMAKE_SOURCE_DIR}/trainer/intent.py"
+			"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py" "${CMAKE_SOURCE_DIR}/trainer/intent.py" "${CMAKE_SOURCE_DIR}/trainer/goals.py" "${CMAKE_SOURCE_DIR}/trainer/navigation.py" "${CMAKE_SOURCE_DIR}/trainer/walking.py"
 			"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" DESTINATION "trainer")
 		# (beside the program in the build too, so the game finds it as installed)
 		add_custom_command(TARGET jk2bonsaitrainer POST_BUILD
 			COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
-				"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py" "${CMAKE_SOURCE_DIR}/trainer/intent.py"
+				"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py" "${CMAKE_SOURCE_DIR}/trainer/intent.py" "${CMAKE_SOURCE_DIR}/trainer/goals.py" "${CMAKE_SOURCE_DIR}/trainer/navigation.py" "${CMAKE_SOURCE_DIR}/trainer/walking.py"
 				"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
 		)
 	endif()

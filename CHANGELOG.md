@@ -4,6 +4,20 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.8.6
+
+- **NAVIGATION TRAINING is here.** On each padawan's page, with its own options: how long, which
+  maps, and how much of it is drills. It teaches a navigation specialist to get where it is going:
+  to an enemy, away from one, to an item, or out exploring. Drills send it out of the fights to far
+  and high places. Its copy, its intent model and its combat specialist stay as they were.
+- **A padawan now chooses what to do out of a fight**, as its person did: hunt, get away, fetch an
+  item, roam or wait. It learns those choices in REFLECTION, beside when it fights. Getting away can
+  end a fight.
+- **Walking maps, made from play only.** A padawan finds its way by where people actually went,
+  jumps to high places included, never by bot routes. REFLECTION adds its person's games; the
+  jk2bonsai ffa and duel servers add theirs.
+- **An older version of the game** plays such a padawan's copy and intent model, as before.
+
 ## 0.8.5
 
 - **TRAIN is now REFLECTION, and PRACTICE is now COMBAT TRAINING.** An AI Padawan is now made of

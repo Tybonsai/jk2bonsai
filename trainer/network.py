@@ -19,6 +19,11 @@ Kind A2 is A1 with a style: a table of D numbers for each player it learned from
 the header's "styles" names them: "me" is the player whose AI Padawan the network is), and the layer
 that joins it all also takes the AI Padawan's style: its network's own, the row "me"; all zeros
 where the network has no such row (how people play in general).
+
+A navigation specialist (a padawan's file's "navigation" part) is its copy's shape with one more thing that
+layer takes, after the style: its goal (header "goal": how many numbers, walking.py GOAL_INPUTS), where it is
+going and the way there, which the engine works out each step (ai_padawan_goals.cpp) and writes in the
+observations file (goalf).
 """
 import argparse
 import struct
@@ -93,9 +98,10 @@ class Network:
         y = self.tensors[name + ".w"] @ x + self.tensors[name + ".b"]
         return np.maximum(y, 0) if relu else y
 
-    def forward(self, spec, row, hidden, style=None):
+    def forward(self, spec, row, hidden, style=None, goal=None):
         """One step: a record of an observation file and what was remembered (G numbers) to the logits and
-        what is remembered now. style: the D numbers of its style (own_style; kind A2 only, zeros if None)."""
+        what is remembered now. style: the D numbers of its style (own_style; kind A2 only, zeros if None);
+        goal: a navigation specialist's goal inputs (zeros if None)."""
         t, f32 = self.tensors, np.float32
         E, G, heads = self.sizes["E"], self.sizes["G"], self.sizes["heads"]
         own = [row["selffloat"].astype(f32)] + [t["emb." + table][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
@@ -118,6 +124,9 @@ class Network:
         joined = [hs, pooled, most]
         if "style" in t:
             joined.append(np.zeros(t["style"].shape[1], f32) if style is None else style)
+        n_goal = int(self.header.get("goal", 0) or 0)
+        if n_goal:
+            joined.append(np.zeros(n_goal, f32) if goal is None else np.asarray(goal, f32)[:n_goal])
         x = self._linear("trunk", np.concatenate(joined).astype(f32), True)
         gi = t["gru.wih"] @ x + t["gru.bih"]
         gh = t["gru.whh"] @ hidden + t["gru.bhh"]
@@ -129,85 +138,127 @@ class Network:
         return logits.astype(f32), hidden
 
     # ---- parts: a padawan's file holds its copy (the tensors without a prefix, what an older game plays), and may
-    # hold its combat specialist (PARTS "combat": the same tensors named combat.<name>, header "combat 1") and its
-    # intent model (PARTS "intent": intent.<name>, its header's lines as intent.<key>; intent.py)
+    # hold its combat specialist (PARTS "combat": the same tensors named combat.<name>, header "combat 1"), its
+    # intent model (PARTS "intent": intent.<name>, its header's lines as intent.<key>; intent.py), its goals model
+    # ("goals": goals.<name>, goals.<key>; goals.py) and its navigation specialist ("navigation": the copy's tensors
+    # with a goal, navigation.<name>, header "navigation 1" and "navigation.goal <numbers>")
 
     def has(self, part):
         return any(k.startswith(part + ".") for k in self.tensors)
 
     def part(self, name):
         """A part as a network of its own: "copy" (the tensors without a prefix), "combat" (with the copy's header:
-        it is the same shape) or "intent" (kind I1)."""
+        it is the same shape), "navigation" (the copy's header and its goal), "intent" (kind I1) or "goals" (G1)."""
         out = Network()
+        plain = lambda: {k: v for k, v in self.header.items() if "." not in k and k not in ("combat", "navigation")}  # noqa: E731
         if name == "copy":
-            out.header = {k: v for k, v in self.header.items() if "." not in k and k != "combat"}
+            out.header = plain()
             out.tensors = {k: v for k, v in self.tensors.items() if not k.startswith(tuple(p + "." for p in PARTS))}
             return out
         if not self.has(name):
             raise KeyError(f"the file has no {name} part")
         pre = name + "."
         out.tensors = {k[len(pre):]: v for k, v in self.tensors.items() if k.startswith(pre)}
-        if name == "intent":
-            out.header = {"arch": "I1", "spec": self.header.get("spec")}
+        if name in ("intent", "goals"):
+            out.header = {"arch": "I1" if name == "intent" else "G1", "spec": self.header.get("spec")}
             out.header.update({k[len(pre):]: v for k, v in self.header.items() if k.startswith(pre)})
         else:
-            out.header = {k: v for k, v in self.header.items() if "." not in k and k != "combat"}
+            out.header = plain()
+            if name == "navigation":
+                out.header["goal"] = self.header.get("navigation.goal", 0)
         return out
 
     def parts(self):
         return ["copy"] + [p for p in PARTS if self.has(p)]
 
-    def check(self, obs, limit=400):
+    def chooser(self, row):
+        """Which part chose a step the engine played with this file (sv_ai_padawan.cpp Pad_Steps): "copy", "combat"
+        or "navigation". A step with a goal (its record's goal; a goals model's or a drill's): combat the combat
+        specialist, hunt, escape, item or roam the navigation specialist; without one, the combat specialist while
+        the intent model says combat. A part the file lacks: the copy."""
+        fights = self.has("combat") and self.has("intent")
+        goal = int(row["goal"]) if "goal" in row.dtype.names else -1
+        if goal >= 0:
+            if goal == 5 and fights:
+                return "combat"
+            if goal < 4 and self.has("navigation"):
+                return "navigation"
+            return "copy"
+        if fights and "combat" in row.dtype.names and row["combat"] > 0:
+            return "combat"
+        return "copy"
+
+    def check(self, obs, limit=400, counts=None):
         """The steps of an observation file that this network played, worked out again: (steps, the largest
-        difference from the engine's logits). A bot's steps are taken from its first, as its memory is. With a
-        combat specialist and an intent model, both parts run every step (each keeps its memory) and a step is
-        compared with the one that chose it (the record's combat: 1 the specialist, else the copy)."""
+        difference from the engine's logits). A bot's steps are taken from its first, as its memory is. Every
+        specialist of the file runs every step with its intent model (each keeps its memory) and a step is
+        compared with the part that chose it (chooser()); counts, a dict, gets how many steps each part chose."""
         copy = self.part("copy")
-        combat = self.part("combat") if self.has("combat") and self.has("intent") else None
+        others = {name: self.part(name) for name in ("combat", "navigation")
+                  if self.has(name) and (name == "navigation" or self.has("intent"))}
         steps, worst, style = 0, 0.0, copy.own_style()
-        style2 = combat.own_style() if combat is not None else None
+        styles = {name: net.own_style() for name, net in others.items()}
         for _client, rows in obs.by_client().items():
             if not len(rows) or not rows["haslogits"][0]:
                 continue
             hidden = np.zeros(copy.sizes["G"], np.float32)
-            hidden2 = np.zeros(copy.sizes["G"], np.float32)
+            memory = {name: np.zeros(copy.sizes["G"], np.float32) for name in others}
             for row in rows[:limit]:
                 if not row["haslogits"]:
                     break
-                logits, hidden = copy.forward(obs.spec, row, hidden, style)
-                if combat is not None:
-                    fought, hidden2 = combat.forward(obs.spec, row, hidden2, style2)
-                    if "combat" in row.dtype.names and row["combat"] > 0:
-                        logits = fought
-                worst = max(worst, float(np.abs(logits - row["logits"]).max()))
+                answers = {}
+                answers["copy"], hidden = copy.forward(obs.spec, row, hidden, style)
+                for name, net in others.items():
+                    goal = row["goalf"] if name == "navigation" and "goalf" in row.dtype.names else None
+                    answers[name], memory[name] = net.forward(obs.spec, row, memory[name], styles[name], goal)
+                who = self.chooser(row)
+                if counts is not None:
+                    counts[who] = counts.get(who, 0) + 1
+                worst = max(worst, float(np.abs(answers[who] - row["logits"]).max()))
                 steps += 1
         return steps, worst
 
 
-PARTS = ("combat", "intent")
+PARTS = ("combat", "intent", "goals", "navigation")
 
 
-def bundle(copy, combat=None, intent=None):
-    """A padawan's file of parts (Network.part): its copy, and its combat specialist and intent model if given (each a
-    Network; a combat specialist must be the copy's shape)."""
+def bundle(copy, combat=None, intent=None, goals=None, navigation=None):
+    """A padawan's file of parts (Network.part): its copy, and its combat specialist, intent model, goals model and
+    navigation specialist if given (each a Network; a specialist must be the copy's shape, the navigation
+    specialist's layer that joins it all wider by its goal)."""
     out = Network()
     base = copy.part("copy") if copy.parts() != ["copy"] else copy
     out.header = dict(base.header)
     out.tensors = dict(base.tensors)
-    if combat is not None:
-        combat = combat.part("copy") if combat.parts() != ["copy"] else combat
+    for name, spec_net in (("combat", combat), ("navigation", navigation)):
+        if spec_net is None:
+            continue
+        goal = int(spec_net.header.get("goal", 0) or 0) if name == "navigation" else 0
+        if name == "navigation" and goal <= 0:
+            raise ValueError("the navigation specialist has no goal")
+        net = spec_net.part("copy") if spec_net.parts() != ["copy"] else spec_net
         for k in ("arch", "spec", "H", "E", "heads", "G", "D"):
-            if str(combat.header.get(k)) != str(base.header.get(k)):
-                raise ValueError(f"the combat specialist is not the copy's shape ({k})")
-        if set(combat.tensors) != set(base.tensors) or any(combat.tensors[k].shape != base.tensors[k].shape for k in base.tensors):
-            raise ValueError("the combat specialist's tensors are not the copy's")
-        out.header["combat"] = 1
-        out.tensors.update({"combat." + k: v for k, v in combat.tensors.items()})
-    if intent is not None:
-        if intent.header.get("arch") != "I1":
-            raise ValueError("the intent model is not kind I1")
-        out.header.update({"intent." + k: v for k, v in intent.header.items() if k not in ("arch", "spec")})
-        out.tensors.update({"intent." + k: v for k, v in intent.tensors.items()})
+            if str(net.header.get(k)) != str(base.header.get(k)):
+                raise ValueError(f"the {name} specialist is not the copy's shape ({k})")
+        if set(net.tensors) != set(base.tensors):
+            raise ValueError(f"the {name} specialist's tensors are not the copy's")
+        for k in base.tensors:
+            want = base.tensors[k].shape if k != "trunk.w" else (base.tensors[k].shape[0], base.tensors[k].shape[1] + goal)
+            if net.tensors[k].shape != want:
+                raise ValueError(f"the {name} specialist's {k} is not the copy's shape")
+        out.header[name] = 1
+        if goal:
+            out.header["navigation.goal"] = goal
+        out.tensors.update({f"{name}." + k: v for k, v in net.tensors.items()})
+    for name, model, arch in (("intent", intent, "I1"), ("goals", goals, "G1")):
+        if model is None:
+            continue
+        if model.parts() != ["copy"]:
+            model = model.part(name)
+        if model.header.get("arch") != arch:
+            raise ValueError(f"the {name} model is not kind {arch}")
+        out.header.update({f"{name}." + k: v for k, v in model.header.items() if k not in ("arch", "spec")})
+        out.tensors.update({f"{name}." + k: v for k, v in model.tensors.items()})
     return out
 
 
@@ -248,6 +299,12 @@ if __name__ == "__main__":
     ap.add_argument("--check", help="an observation file a network played: its logits worked out again")
     args = ap.parse_args()
     net = Network(args.file)
+    if net.header.get("arch") == "G1":          # a goals model (goals.py)
+        h = net.header
+        print(f"{Path(args.file).name}: kind G1, a goals model of {h.get('person')} from {h.get('minutes')} minutes: "
+              f"{h.get('goals')}; {len(h.get('inputs', '').split())} inputs, {net.weights():,} weights; breaks off a fight "
+              f"at {h.get('escape_on')}, holds a goal at least {h.get('hold')} s")
+        sys.exit(0)
     if net.header.get("arch") == "I1":          # an intent model (intent.py)
         h = net.header
         print(f"{Path(args.file).name}: kind I1, an intent model of {h.get('person')} from {h.get('minutes')} minutes, made for "
@@ -258,5 +315,7 @@ if __name__ == "__main__":
           f"{net.weights():,} weights in {len(net.tensors)} tensors" + (f", styles of {' '.join(net.styles)}" if net.styles else "")
           + f"; parts: {', '.join(net.parts())}")
     if args.check:
-        steps, worst = net.check(observations.Observations(args.check))
-        print(f"{steps} steps worked out again: the largest difference from the engine's is {worst:.2g}")
+        counts = {}
+        steps, worst = net.check(observations.Observations(args.check), counts=counts)
+        print(f"{steps} steps worked out again: the largest difference from the engine's is {worst:.2g}"
+              + (f" (chosen by {', '.join(f'{k} {v}' for k, v in sorted(counts.items()))})" if len(counts) > 1 else ""))

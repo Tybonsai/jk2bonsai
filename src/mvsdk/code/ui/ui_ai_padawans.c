@@ -42,9 +42,9 @@ or the screen closes without (nothing made, the player's own back).
                                   client/cl_ai_padawan_train.cpp) while ui_ai_padawanPageId names it; pageClosed: no more.
                                   Its title is ui_ai_padawanPageTitle, "<name> - AI Padawan"; Customize AI Padawan's
                                   ui_ai_padawanEditTitle, "Customize AI Padawan <name>" (both kept up to date here)
-  uiScript ai_padawan options <train|practice>   the page's TRAIN and PRACTICE: the run's options first
-                                  (ui/jk2mv/model/ai_padawan_options.txt: rows of the engine's settings list, pages aitrain and
-                                  aipractice, and aiteach: its teacher, whose list the engine fills, ai_padawan_own
+  uiScript ai_padawan options <train|practice|navigate>   the page's REFLECTION, COMBAT and NAVIGATION TRAINING: the run's
+                                  options first (ui/jk2mv/model/ai_padawan_options.txt: rows of the engine's settings list, pages
+                                  aitrain, aipractice, aimaps, aipracticemore and ainavigate, and aiteach: its teacher, whose list the engine fills, ai_padawan_own
                                   <id> teachers), START then runs it. For practice the free-for-all maps of the arenas' files
                                   go into ui_ai_padawanMap<n> (One Map's list; a map without bot routes says so), and while
                                   it shows ui_ai_padawanPracMaps says which maps it practises on
@@ -73,6 +73,7 @@ or the screen closes without (nothing made, the player's own back).
 #define AI_PADAWAN_PUB_ROWS		8			// the rows of the Public part's list (the engine's REG_ROWS)
 #define AI_PADAWAN_MAPS			64			// maps the practice options' One Map offers (ui_ai_padawanMap<n>)
 #define AI_PADAWAN_OPTIONS		"ai_padawan_practice"
+#define AI_PADAWAN_NAVIGATE		"ai_padawan_navigate"		// (NAVIGATION TRAINING's options: the same maps rows)
 
 static qboolean		aiPadawanReady;
 static void			AIPadawan_Get( int n, char *out, int size );
@@ -486,13 +487,13 @@ static void AIPadawan_PracticeMaps( void ) {
 	trap_Cvar_Set( "ui_ai_padawanPracMapPick", va( "%i", pick ) );
 }
 
-// while the practice options show: One Map's pick into the setting, and the line saying where it practises
+// while the practice or navigation options show: One Map's pick into the setting, and the line saying where it trains
 static void AIPadawan_PracticeFrame( void ) {
-	menuDef_t	*menu = Menus_FindByName( AI_PADAWAN_OPTIONS );
+	menuDef_t	*menu = Menus_FindByName( AI_PADAWAN_OPTIONS ), *other = Menus_FindByName( AI_PADAWAN_NAVIGATE );
 	char		mode[16], map[MAX_QPATH], list[512], shown[1024], none[512], gone[512];
 	int			pick, i, count = 0, without = 0;
 
-	if ( !menu || !( menu->window.flags & WINDOW_VISIBLE ) ) {
+	if ( !( menu && ( menu->window.flags & WINDOW_VISIBLE ) ) && !( other && ( other->window.flags & WINDOW_VISIBLE ) ) ) {
 		return;
 	}
 	pick = (int)trap_Cvar_VariableValue( "ui_ai_padawanPracMapPick" );
@@ -738,10 +739,14 @@ void UI_AIPadawans_Script( const char **args ) {
 		if ( pid[0] && !strchr( pid, ';' ) && !strchr( pid, '"' ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s teachers\n", pid ) );
 		}
-		if ( String_Parse( args, &kind ) && !Q_stricmp( kind, "practice" ) ) {
+		if ( String_Parse( args, &kind ) && ( !Q_stricmp( kind, "practice" ) || !Q_stricmp( kind, "navigate" ) ) ) {
 			AIPadawan_PracticeMaps();
 			trap_Cvar_Set( "ui_ai_padawanPracMaps", "" );
-			Menus_ActivateByName( AI_PADAWAN_OPTIONS );
+			if ( !Q_stricmp( kind, "navigate" ) ) {
+				Menus_ActivateByName( AI_PADAWAN_NAVIGATE );
+			} else {
+				Menus_ActivateByName( AI_PADAWAN_OPTIONS );
+			}
 			AIPadawan_PracticeFrame();
 		} else if ( !Q_stricmp( kind, "train" ) ) {
 			Menus_ActivateByName( "ai_padawan_trainopts" );
@@ -761,7 +766,7 @@ void UI_AIPadawans_Script( const char **args ) {
 		}
 		if ( !Q_stricmp( act, "cpu" ) || !Q_stricmp( act, "cuda" ) || !Q_stricmp( act, "cancel" ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train %s\n", act ) );		// (the download question's answer)
-		} else if ( !Q_stricmp( act, "train" ) || !Q_stricmp( act, "practice" ) ) {
+		} else if ( !Q_stricmp( act, "train" ) || !Q_stricmp( act, "practice" ) || !Q_stricmp( act, "navigate" ) ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_own %s teach\n", pid ) );	// (the teacher its options chose)
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "ai_padawan_train padawan %s %s\n", pid, act ) );
 		} else if ( !Q_stricmp( act, "stop" ) || !Q_stricmp( act, "takeout" ) ) {

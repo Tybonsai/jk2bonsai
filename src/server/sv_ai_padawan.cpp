@@ -63,6 +63,8 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
 
 #include "../qcommon/ai_padawan_obs.h"
 #include "../qcommon/ai_padawan_intent.h"
+#include "../qcommon/ai_padawan_walk.h"
+#include "../qcommon/ai_padawan_goals.h"
 
 #define NET_MAGIC		"JKPN"
 #define NET_VERSION		1
@@ -78,14 +80,18 @@ typedef struct {
 
 /*
 A padawan's file may hold more than its copy of its master (the tensors without a prefix, all an older
-engine reads): its combat specialist (the same network, tensors "combat.<name>", header "combat 1") and
-its intent model ("intent.<name>", header lines "intent.<key>"; ai_padawan_intent.h). With both, the
-intent model's working setting says, step by step, which of the two chooses (trainer/network.py check).
+engine reads): its combat specialist (the same network, tensors "combat.<name>", header "combat 1"), its
+intent model ("intent.<name>", header lines "intent.<key>"; ai_padawan_intent.h), its goals model
+("goals.<name>", "goals.<key>"; ai_padawan_goals.h) and its navigation specialist (the same network taking
+a goal too, "navigation.<name>", header "navigation 1" and "navigation.goal <numbers>"). With an intent
+model, its working setting and its goals say, step by step, which part chooses (trainer/network.py check):
+in combat the combat specialist, going somewhere the navigation specialist, otherwise the copy.
 */
 typedef struct padNet_s {
 	qboolean			loaded;
 	char				name[MAX_QPATH];
 	int					H, E, heads, G, D;		// D: the numbers of a style (kind A2; 0 for A1)
+	int					goalIn;					// a navigation specialist's goal inputs (0: none)
 	int					version;				// of what a bot sees, that it was made for (an older one: the first numbers)
 	int					selfFloats, selfCats, entFloats;
 	int					selfIn, entIn;
@@ -97,7 +103,9 @@ typedef struct padNet_s {
 	std::vector<float>	gruWih, gruWhh, gruBih, gruBhh;
 	int					serial;		// which load this is (a client's style and memory are made again for a new one)
 	std::shared_ptr<struct padNet_s>	combat;	// its combat specialist (NULL: none)
+	std::shared_ptr<struct padNet_s>	navigation;	// its navigation specialist (NULL: none)
 	padIntent_t			intent;		// its intent model (intent.loaded: it has one)
+	padGoals_t			goals;		// its goals model (goals.loaded: it has one)
 } padNet_t;
 
 static padNet_t		net;				// sv_ai_padawanNet's: it plays every AI Padawan that names none of its own
@@ -125,9 +133,10 @@ static float Sigmoid( float x ) {
 
 /*
 One step: what it sees and what it remembered (hidden, G numbers, changed) to a number for each
-choice (logits, PAD_LOGITS of them).
+choice (logits, PAD_LOGITS of them). goal: a navigation specialist's goal inputs (net.goalIn of them).
 */
-static void Net_Forward( const padNet_t &net, const padObs_t &o, const float *style, float *hidden, float *logits ) {
+static void Net_Forward( const padNet_t &net, const padObs_t &o, const float *style, float *hidden, float *logits,
+	const float *goal = NULL ) {
 	std::vector<float>	in, hs( net.H ), tmp, e( PAD_SLOTS * net.E ), q( net.heads * net.E ), cat, x( net.H ), gi, gh, y;
 	int					i, j, k, h, n = 0;
 	const int			E = net.E, G = net.G;
@@ -164,7 +173,7 @@ static void Net_Forward( const padNet_t &net, const padObs_t &o, const float *st
 
 	// weighed by what its own state asks for (each head asks its own question), and the most of each
 	cat.assign( hs.begin(), hs.end() );
-	cat.resize( net.H + net.heads * E + E + net.D, 0.0f );
+	cat.resize( net.H + net.heads * E + E + net.D + net.goalIn, 0.0f );
 	if ( n ) {
 		float	*pooled = &cat[net.H], *most = &cat[net.H + net.heads * E];
 		float	scale = 1.0f / sqrtf( (float)E );
@@ -216,6 +225,10 @@ static void Net_Forward( const padNet_t &net, const padObs_t &o, const float *st
 	// the style it plays in (kind A2)
 	for ( i = 0; i < net.D && style; i++ ) {
 		cat[net.H + net.heads * E + E + i] = style[i];
+	}
+	// where a navigation specialist is going
+	for ( i = 0; i < net.goalIn && goal; i++ ) {
+		cat[net.H + net.heads * E + E + net.D + i] = goal[i];
 	}
 	Linear_Run( net.trunk, cat.data(), x.data(), qtrue );
 
@@ -287,11 +300,11 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 	padTensors_t	all;
 	const byte		*p = data, *end = data + len;
 	unsigned		version, headerLen, count, i, hash = 0;
-	int				H = 0, E = 0, heads = 0, G = 0, D = 0, combat = 0;
-	qboolean		hasIntent = qfalse;
+	int				H = 0, E = 0, heads = 0, G = 0, D = 0, combat = 0, navigation = 0, goalIn = 0;
+	qboolean		hasIntent = qfalse, hasGoals = qfalse;
 	char			arch[32] = "";
 	std::string		header, styles;
-	padTensors_t	fought;
+	padTensors_t	fought, going;
 
 	auto get32 = [&]( unsigned &v ) {
 		if ( end - p < 4 ) {
@@ -325,10 +338,13 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		sscanf( line.c_str(), "G %i", &G );
 		sscanf( line.c_str(), "D %i", &D );
 		sscanf( line.c_str(), "combat %i", &combat );
+		sscanf( line.c_str(), "navigation %i", &navigation );
+		sscanf( line.c_str(), "navigation.goal %i", &goalIn );
 		if ( !line.compare( 0, 7, "styles " ) ) {
 			styles = line.substr( 7 );
 		}
 		hasIntent = (qboolean)( hasIntent || !line.compare( 0, 7, "intent." ) );
+		hasGoals = (qboolean)( hasGoals || !line.compare( 0, 6, "goals." ) );
 		if ( nl == std::string::npos ) {
 			break;
 		}
@@ -408,11 +424,21 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 	net.heads = heads;
 	net.G = G;
 	net.D = D;
+	net.goalIn = 0;
 	net.combat.reset();
+	net.navigation.reset();
 	net.intent.loaded = qfalse;
+	net.goals.loaded = qfalse;
+	if ( navigation && ( goalIn < 1 || goalIn > 64 ) ) {
+		why = "its navigation specialist's goal has no size";
+		return qfalse;
+	}
 	for ( auto it = all.begin(); it != all.end(); ) {
 		if ( !it->first.compare( 0, 7, "combat." ) ) {
 			fought[it->first.substr( 7 )].swap( it->second );
+			it = all.erase( it );
+		} else if ( !it->first.compare( 0, 11, "navigation." ) ) {
+			going[it->first.substr( 11 )].swap( it->second );
 			it = all.erase( it );
 		} else {
 			++it;
@@ -421,7 +447,10 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 	if ( !Net_Build( net, all, styles, why ) ) {
 		return qfalse;
 	}
-	if ( combat ) {
+	for ( int which = 0; which < 2; which++ ) {
+		if ( !( which ? navigation : combat ) ) {
+			continue;
+		}
 		auto c = std::make_shared<padNet_t>();
 
 		c->version = net.version;
@@ -433,14 +462,19 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		c->heads = heads;
 		c->G = G;
 		c->D = D;
-		if ( !Net_Build( *c, fought, styles, why ) ) {
-			why = "its combat specialist: " + why;
+		c->goalIn = which ? goalIn : 0;
+		if ( !Net_Build( *c, which ? going : fought, styles, why ) ) {
+			why = ( which ? "its navigation specialist: " : "its combat specialist: " ) + why;
 			return qfalse;
 		}
-		net.combat = c;
+		( which ? net.navigation : net.combat ) = c;
 	}
 	if ( hasIntent && !PadIntent_Take( net.intent, header, "intent.", all, why ) ) {
 		why = "its intent model: " + why;
+		return qfalse;
+	}
+	if ( hasGoals && !PadGoals_Take( net.goals, header, "goals.", all, why ) ) {
+		why = "its goals model: " + why;
 		return qfalse;
 	}
 	return qtrue;
@@ -500,7 +534,7 @@ static qboolean Net_Build( padNet_t &net, padTensors_t &all, const std::string &
 		&& Net_Linear( all, "ent.0", net.entIn, E, net.ent0, why )
 		&& Net_Linear( all, "ent.1", E, E, net.ent1, why )
 		&& Net_Linear( all, "query", H, heads * E, net.query, why )
-		&& Net_Linear( all, "trunk", H + heads * E + E + D, H, net.trunk, why )
+		&& Net_Linear( all, "trunk", H + heads * E + E + D + net.goalIn, H, net.trunk, why )
 		&& Net_Vector( all, "gru.wih", 3 * G, H, net.gruWih, why )
 		&& Net_Vector( all, "gru.whh", 3 * G, G, net.gruWhh, why )
 		&& Net_Vector( all, "gru.bih", 3 * G, 0, net.gruBih, why )
@@ -515,7 +549,9 @@ static cvar_t	*sv_ai_padawanTemp;
 static cvar_t	*sv_ai_padawanObs;
 static cvar_t	*sv_ai_padawanObsFile;
 static cvar_t	*sv_ai_padawanIntent;
+static cvar_t	*sv_ai_padawanDrill;	// 1: the AI Padawans sv_ai_padawanNet plays go where drills send them
 static padIntent_t	intent;			// sv_ai_padawanIntent's
+static padWalk_t	walkMap;		// this level's walking map (ai_padawan_walk.h)
 
 /*
 sv_ai_padawanNetLoaded tells the game code that the server plays AI Padawans (it leaves them alone):
@@ -554,16 +590,21 @@ static void Net_LoadFile( padNet_t &n, const char *wanted, const char *who ) {
 		n.loaded = qtrue;
 		n.serial = ++netSerial;
 		Q_strncpyz( n.name, name, sizeof( n.name ) );
-		if ( n.combat ) {
-			n.combat->loaded = qtrue;
-			n.combat->serial = ++netSerial;
-			Q_strncpyz( n.combat->name, name, sizeof( n.combat->name ) );
+		for ( padNet_t *part : { n.combat.get(), n.navigation.get() } ) {
+			if ( part ) {
+				part->loaded = qtrue;
+				part->serial = ++netSerial;
+				Q_strncpyz( part->name, name, sizeof( part->name ) );
+			}
 		}
-		Com_Printf( "AI Padawans: the network %s plays %s (%i KB%s%s%s%s)\n", name, who, len / 1024,
+		Com_Printf( "AI Padawans: the network %s plays %s (%i KB%s%s%s%s%s%s)\n", name, who, len / 1024,
 			n.D ? va( ", the styles of %i players", (int)n.styles.size() ) : "",
 			n.version < PAD_OBS_VERSION ? va( ", made for version %i of what a bot sees", n.version ) : "",
 			n.intent.loaded ? va( ", its intent model (combat at %.3f)", n.intent.on ) : "",
-			n.combat ? ( n.intent.loaded ? ", its combat specialist in combat" : ", a combat specialist it has no intent model for" ) : "" );
+			n.combat ? ( n.intent.loaded ? ", its combat specialist in combat" : ", a combat specialist it has no intent model for" ) : "",
+			n.goals.loaded ? ( n.intent.loaded ? ", its goals" : ", goals it has no intent model for" ) : "",
+			n.navigation ? ( n.intent.loaded && n.goals.loaded ? ", its navigation specialist going places"
+				: ", a navigation specialist it has no goals for" ) : "" );
 	} else {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: the network %s is not used: %s\n", name, why.c_str() );
 	}
@@ -609,6 +650,40 @@ static void Intent_Load( void ) {
 // ---------------------------------------------------------------------------------------------
 // each client: its step, what it pressed, what the network remembers for it
 
+// where it is going (its goal's target) and the way there; and what it knows of the level: where it last
+// knew each player to be, and the things to pick up it has seen
+typedef struct {
+	int					num;				// the entity
+	double				at[3];
+	int					index;				// its item (bg_itemlist's row: the entity's modelindex)
+	qboolean			gone;				// it saw it taken
+	int					leftUntil;			// reached (taken, or nothing it could take): not chosen again till then
+} padItemSeen_t;
+
+#define NAV_LOST_MSEC	2000			// hunt: out of sight this long, they are lost (not one frame behind a pillar)
+#define NAV_ITEM_LEAVE	15000			// how long an item reached is left alone (one it cannot take stays there)
+
+typedef struct {
+	int					goal;				// the goal its target is for (PG_*; -1: none)
+	qboolean			drill;				// a drill's target (sv_ai_padawanDrill)
+	double				target[3];
+	int					enemy;				// hunt: the player it is after (-1: a place)
+	int					item;				// item: the entity it is going for (-1: none)
+	qboolean			fleeing;			// escape: from players it knew of when it chose
+	qboolean			done;				// hunt: found; escape: safe (no more arrivals until that ends)
+	int					chosen;				// when the target was chosen (the game's time)
+	int					foundTime;			// hunt: when an enemy was last in sight near enough
+	int					nextWay;			// when the route is found again
+	std::vector<int>	path;
+	padWay_t			way;
+	double				best;				// the fewest seconds left so far, and when
+	int					bestTime;
+	int					event;				// PGE_* of this step
+	struct { int time; double at[3]; } known[MAX_CLIENTS];
+	std::vector<padItemSeen_t>	items;
+	unsigned			rng;
+} padNav_t;
+
 typedef struct {
 	qboolean	stepOn;				// a step is under way: obs is what it saw as it began
 	int			stepStart;
@@ -636,6 +711,10 @@ typedef struct {
 	int			styleNetCombat;
 	std::vector<float>	styleCombat;
 	padIntentMemory_t	intentMemory;	// its last steps, for the intent model's inputs and working setting
+	std::vector<float>	hiddenNav;		// what its navigation specialist remembers (it runs every step too)
+	int			styleNetNav;
+	std::vector<float>	styleNav;
+	padNav_t	nav;				// where it is going
 } padClient_t;
 
 static struct {
@@ -1129,6 +1208,472 @@ static void Pad_Damage( void ) {
 	}
 }
 
+// ---------------------------------------------------------------------------------------------
+// going places: each goal's target, from what it knows, and the way there (the navigation specialist's goal
+// inputs). Targets: hunt, the nearest enemy it knows of (else where one was last known, else the place that
+// shows most of the map); escape, a place away from the enemies it knows of; item, a thing to pick up it has
+// seen (health when hurt, shields when low); roam, a far place people stayed and saw others from; a drill's
+// (sv_ai_padawanDrill), a high place reached by a jump, a place that shows much, or the edge of what it sees.
+
+#define NAV_RECALL		30000		// a player last known this long ago is still looked for there
+#define NAV_WAY_MSEC	500			// the route is found again this often (along it in between)
+#define NAV_STUCK_MSEC	3000		// no nearer for this long: stuck, and a new target
+#define NAV_ROAM_MSEC	20000		// a place it roams to is chosen again after this long
+#define NAV_NEAR		96.0		// at a place
+#define NAV_FOUND		512.0		// a player it hunts is found in sight this near
+#define NAV_SAFE		1024.0		// this far from every enemy it knows of: escaped
+#define NAV_LOOK		1536.0		// the farthest an exploration target is
+
+static double Nav_Dist( const double *a, const double *b ) {
+	double x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+
+	return sqrt( x * x + y * y + z * z );
+}
+
+static double Nav_Uniform( unsigned &s ) {
+	s ^= s << 13;
+	s ^= s >> 17;
+	s ^= s << 5;
+	return ( s >> 8 ) / 16777216.0;
+}
+
+static qboolean Nav_Enemy( int self, int other ) {
+	if ( other == self || !Pad_Playing( other ) ) {
+		return qfalse;
+	}
+	if ( sv_gametype && sv_gametype->integer >= GT_TEAM ) {
+		return (qboolean)( SV_GameClientNum( self )->persistant[PERS_TEAM] != SV_GameClientNum( other )->persistant[PERS_TEAM] );
+	}
+	return qtrue;
+}
+
+// an item's kind: 1 shields, 2 health, 0 anything else (bg_itemlist's rows)
+static int Nav_ItemKind( int index ) {
+	return index == 1 || index == 2 ? 1 : index == 3 ? 2 : 0;
+}
+
+// the farthest it can see along the floor in a few directions: a place at the edge of what it sees
+static void Nav_Explore( padNav_t &nav, const playerState_t *ps, double out[3] ) {
+	vec3_t	eye, end;
+	double	bestLen = -1, bestYaw = 0;
+	trace_t	tr;
+
+	VectorCopy( ps->origin, eye );
+	eye[2] += 16;
+	for ( int k = 0; k < 12; k++ ) {
+		double yaw = Nav_Uniform( nav.rng ) * 2 * M_PI;
+
+		end[0] = eye[0] + (float)( cos( yaw ) * NAV_LOOK );
+		end[1] = eye[1] + (float)( sin( yaw ) * NAV_LOOK );
+		end[2] = eye[2];
+		CM_BoxTrace( &tr, eye, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID | CONTENTS_PLAYERCLIP, qfalse );
+		double len = tr.startsolid ? 0 : tr.fraction * NAV_LOOK;
+		if ( len > bestLen ) {
+			bestLen = len;
+			bestYaw = yaw;
+		}
+	}
+	bestLen = bestLen - 48 > 128 ? bestLen - 48 : 128;
+	out[0] = ps->origin[0] + cos( bestYaw ) * bestLen;
+	out[1] = ps->origin[1] + sin( bestYaw ) * bestLen;
+	out[2] = ps->origin[2];
+}
+
+// a random row of the walking map at least this far, the best of a few by score (-1: none)
+template<typename F> static int Nav_Row( padNav_t &nav, const double origin[3], double far, int tries, F score ) {
+	const int	n = (int)walkMap.steps.size();
+	int			best = -1;
+	double		bestScore = 0;
+
+	for ( int t = 0; t < tries && n; t++ ) {
+		int r = (int)( Nav_Uniform( nav.rng ) * n ) % n;
+
+		if ( Nav_Dist( &walkMap.mean[3 * r], origin ) < far ) {
+			continue;
+		}
+		double v = score( r );
+		if ( best < 0 || v > bestScore ) {
+			best = r;
+			bestScore = v;
+		}
+	}
+	return best;
+}
+
+// the enemies it knows of now (PAD_REMEMBER) or lately (NAV_RECALL), nearest first
+static void Nav_Known( int self, const padNav_t &nav, int within, const double origin[3], std::vector<int> &out ) {
+	out.clear();
+	for ( int j = 0; j < sv_maxclients->integer && j < MAX_CLIENTS; j++ ) {
+		if ( nav.known[j].time && pad.frameTime - nav.known[j].time <= within && Nav_Enemy( self, j ) ) {
+			out.push_back( j );
+		}
+	}
+	std::sort( out.begin(), out.end(), [&]( int a, int b ) {
+		double da = Nav_Dist( nav.known[a].at, origin ), db = Nav_Dist( nav.known[b].at, origin );
+		return da != db ? da < db : a < b;
+	} );
+}
+
+static void Nav_Pick( int self, padNav_t &nav, const playerState_t *ps, const double origin[3] ) {
+	std::vector<int>	near;
+	const qboolean		map = (qboolean)( walkMap.loaded && walkMap.steps.size() >= 50 );
+
+	nav.enemy = nav.item = -1;
+	nav.fleeing = nav.done = qfalse;
+	nav.chosen = nav.bestTime = pad.frameTime;
+	nav.best = HUGE_VAL;
+	nav.nextWay = 0;
+	nav.event |= PGE_NEW;
+	if ( nav.drill ) {
+		double r = Nav_Uniform( nav.rng );
+		int row = -1;
+
+		if ( map && r < 0.35 ) {				// a high place, reached by a jump
+			row = Nav_Row( nav, origin, 384, 64, [&]( int i ) { return walkMap.high[i] + Nav_Uniform( nav.rng ); } );
+			row = row >= 0 && walkMap.high[row] ? row : -1;
+		} else if ( map && r < 0.65 && !walkMap.vantage.empty() ) {	// a place that shows much of the map
+			int top = (int)walkMap.vantage.size() / 10 > 8 ? (int)walkMap.vantage.size() / 10 : 8;
+			for ( int t = 0; t < 8 && row < 0; t++ ) {
+				int v = walkMap.vantage[(int)( Nav_Uniform( nav.rng ) * top ) % ( top < (int)walkMap.vantage.size() ? top : (int)walkMap.vantage.size() )];
+				row = Nav_Dist( &walkMap.mean[3 * v], origin ) >= 384 ? v : -1;
+			}
+		} else if ( map && r < 0.85 ) {			// anywhere far
+			row = Nav_Row( nav, origin, 768, 8, [&]( int ) { return Nav_Uniform( nav.rng ); } );
+		}
+		if ( row >= 0 ) {
+			memcpy( nav.target, &walkMap.mean[3 * row], sizeof( nav.target ) );
+		} else {
+			Nav_Explore( nav, ps, nav.target );	// the edge of what it sees (all there is on a map nobody walked)
+		}
+		return;
+	}
+	switch ( nav.goal ) {
+	case PG_HUNT:
+		Nav_Known( self, nav, NAV_RECALL, origin, near );
+		if ( !near.empty() ) {
+			std::vector<int> now;
+
+			Nav_Known( self, nav, PAD_REMEMBER, origin, now );
+			nav.enemy = now.empty() ? -1 : now[0];		// one it knows of now, else the place one was last known
+			memcpy( nav.target, nav.known[now.empty() ? near[0] : now[0]].at, sizeof( nav.target ) );
+			return;
+		}
+		if ( map && !walkMap.vantage.empty() ) {
+			int best = -1;
+
+			for ( size_t k = 0; k < walkMap.vantage.size() && k < 8; k++ ) {
+				int v = walkMap.vantage[k];
+				if ( Nav_Dist( &walkMap.mean[3 * v], origin ) >= 384
+					&& ( best < 0 || Nav_Dist( &walkMap.mean[3 * v], origin ) < Nav_Dist( &walkMap.mean[3 * best], origin ) ) ) {
+					best = v;
+				}
+			}
+			if ( best >= 0 ) {
+				memcpy( nav.target, &walkMap.mean[3 * best], sizeof( nav.target ) );
+				return;
+			}
+		}
+		Nav_Explore( nav, ps, nav.target );
+		return;
+	case PG_ESCAPE:
+		Nav_Known( self, nav, PAD_REMEMBER, origin, near );
+		nav.fleeing = (qboolean)!near.empty();
+		if ( near.empty() ) {
+			Nav_Known( self, nav, NAV_RECALL, origin, near );
+		}
+		if ( near.empty() ) {
+			Nav_Explore( nav, ps, nav.target );
+			return;
+		}
+		if ( map ) {
+			int		best = -1;
+			double	bestAway = 0;
+
+			for ( int r = 0; r < (int)walkMap.steps.size(); r++ ) {
+				const double	*at = &walkMap.mean[3 * r];
+				double			d = Nav_Dist( at, origin ), away = HUGE_VAL;
+
+				if ( d < 256 || d > 1024 ) {
+					continue;
+				}
+				for ( int j : near ) {
+					double e = Nav_Dist( at, nav.known[j].at );
+					away = e < away ? e : away;
+				}
+				if ( best < 0 || away > bestAway ) {
+					best = r;
+					bestAway = away;
+				}
+			}
+			if ( best >= 0 ) {
+				memcpy( nav.target, &walkMap.mean[3 * best], sizeof( nav.target ) );
+				return;
+			}
+		}
+		{
+			// away from where they are, as far as it can see that way
+			vec3_t	eye, end;
+			trace_t	tr;
+			double	dx = 0, dy = 0, len;
+
+			for ( int j : near ) {
+				dx += origin[0] - nav.known[j].at[0];
+				dy += origin[1] - nav.known[j].at[1];
+			}
+			len = sqrt( dx * dx + dy * dy );
+			if ( len < 1 ) {
+				Nav_Explore( nav, ps, nav.target );
+				return;
+			}
+			VectorCopy( ps->origin, eye );
+			eye[2] += 16;
+			end[0] = eye[0] + (float)( dx / len * NAV_SAFE );
+			end[1] = eye[1] + (float)( dy / len * NAV_SAFE );
+			end[2] = eye[2];
+			CM_BoxTrace( &tr, eye, end, vec3_origin, vec3_origin, 0, CONTENTS_SOLID | CONTENTS_PLAYERCLIP, qfalse );
+			len = tr.startsolid ? 128 : tr.fraction * NAV_SAFE - 48 > 128 ? tr.fraction * NAV_SAFE - 48 : 128;
+			double f = len / sqrt( dx * dx + dy * dy );
+			nav.target[0] = origin[0] + dx * f;
+			nav.target[1] = origin[1] + dy * f;
+			nav.target[2] = origin[2];
+		}
+		return;
+	case PG_ITEM: {
+		const int	health = ps->stats[STAT_HEALTH], armor = ps->stats[STAT_ARMOR];
+		double		bestScore = 0;
+		int			best = -1;
+
+		for ( size_t k = 0; k < nav.items.size(); k++ ) {
+			const padItemSeen_t	&it = nav.items[k];
+			int					kind = Nav_ItemKind( it.index );
+			double				want = kind == 2 ? ( health < 60 ? 3 : 1 ) : kind == 1 ? ( armor < 50 ? 3 : 1 ) : 0.3;
+			double				score = Nav_Dist( it.at, origin ) / want;
+
+			if ( !it.gone && it.leftUntil <= pad.frameTime && ( best < 0 || score < bestScore ) ) {
+				best = (int)k;
+				bestScore = score;
+			}
+		}
+		if ( best >= 0 ) {
+			nav.item = nav.items[best].num;
+			memcpy( nav.target, nav.items[best].at, sizeof( nav.target ) );
+			return;
+		}
+	}
+		// (none known: it looks round as it would roaming)
+	default: {
+		int row = map ? Nav_Row( nav, origin, 768, 32, [&]( int r ) {
+			double v = log( 1.0 + walkMap.steps[r] ) * 0.5 + 2.0 * PadWalk_Sight( walkMap, r );
+			std::vector<int> last;
+
+			Nav_Known( self, nav, NAV_RECALL, origin, last );
+			for ( int j : last ) {
+				if ( Nav_Dist( &walkMap.mean[3 * r], nav.known[j].at ) < 768 ) {
+					v += 1.0;					// where it last knew of someone
+					break;
+				}
+			}
+			return v;
+		} ) : -1;
+
+		if ( row >= 0 ) {
+			memcpy( nav.target, &walkMap.mean[3 * row], sizeof( nav.target ) );
+		} else {
+			Nav_Explore( nav, ps, nav.target );
+		}
+		return;
+	}
+	}
+}
+
+/*
+A step of its goal (PG_*; drill: a drill's): what it knows of the level, its target and the way there, as
+the navigation specialist's goal inputs (o.goalF; zeros without a goal of its own), where it is going
+(o.goalTo) and what happened to its target (o.goalEvent).
+*/
+static void Nav_Step( int self, padClient_t &pc, int goal, qboolean drill ) {
+	padNav_t			&nav = pc.nav;
+	padObs_t			&o = pc.obs;
+	const playerState_t	*ps = SV_GameClientNum( self );
+	const int			now = pad.frameTime;
+	const double		origin[3] = { ps->origin[0], ps->origin[1], ps->origin[2] };
+	std::vector<int>	near;
+	int					j, k;
+
+	nav.event = 0;
+	// what it knows: where players were (its memory: seen or heard), the things to pick up it saw
+	for ( j = 0; j < MAX_CLIENTS; j++ ) {
+		if ( pc.memory.seen[j].time ) {
+			nav.known[j].time = pc.memory.seen[j].time;
+			for ( k = 0; k < 3; k++ ) {
+				nav.known[j].at[k] = pc.memory.seen[j].origin[k];
+			}
+		}
+	}
+	for ( k = 0; k < PAD_SLOTS; k++ ) {
+		if ( !o.there[k] || o.entC[k][EC_ETYPE] != ET_ITEM || o.who[k] < MAX_CLIENTS ) {
+			continue;
+		}
+		const sharedEntity_t	*ent = SV_GentityNum( o.who[k] );
+		padItemSeen_t			*it = NULL;
+
+		for ( padItemSeen_t &i : nav.items ) {
+			it = i.num == o.who[k] ? &i : it;
+		}
+		if ( !it ) {
+			nav.items.push_back( padItemSeen_t() );
+			it = &nav.items.back();
+		}
+		it->num = o.who[k];
+		it->index = ent->s.modelindex;
+		it->gone = (qboolean)( ( ent->s.eFlags & EF_ITEMPLACEHOLDER ) != 0 );
+		for ( j = 0; j < 3; j++ ) {
+			it->at[j] = ent->r.currentOrigin[j];
+		}
+	}
+	for ( padItemSeen_t &it : nav.items ) {
+		if ( !it.gone && Nav_Dist( it.at, origin ) < 384 ) {
+			const sharedEntity_t *ent = SV_GentityNum( it.num );
+
+			if ( !ent->r.linked || ( ent->r.svFlags & SVF_NOCLIENT ) || ( ent->s.eFlags & ( EF_NODRAW | EF_ITEMPLACEHOLDER ) )
+				|| ent->s.eType != ET_ITEM ) {
+				it.gone = qtrue;				// near enough to see it was taken
+			}
+		}
+	}
+
+	if ( goal < 0 || goal > PG_ROAM ) {
+		nav.goal = -1;							// idle or fighting: no target
+		nav.drill = qfalse;
+		return;
+	}
+	if ( goal != nav.goal || drill != nav.drill ) {
+		nav.goal = goal;
+		nav.drill = drill;
+		Nav_Pick( self, nav, ps, origin );
+	}
+
+	// its target now, and whether it got there
+	const double	flat = sqrt( ( nav.target[0] - origin[0] ) * ( nav.target[0] - origin[0] )
+		+ ( nav.target[1] - origin[1] ) * ( nav.target[1] - origin[1] ) );
+	const qboolean	there = (qboolean)( flat < NAV_NEAR && fabs( nav.target[2] - origin[2] ) < 64 );
+	qboolean		again = qfalse;
+
+	if ( nav.drill || goal == PG_ROAM ) {
+		if ( there ) {
+			nav.event |= PGE_ARRIVED;
+			again = qtrue;
+		} else if ( now - nav.chosen >= NAV_ROAM_MSEC ) {
+			again = qtrue;
+		}
+	} else if ( goal == PG_HUNT ) {
+		if ( nav.enemy >= 0 && nav.known[nav.enemy].time && now - nav.known[nav.enemy].time <= NAV_RECALL
+			&& Nav_Enemy( self, nav.enemy ) ) {
+			memcpy( nav.target, nav.known[nav.enemy].at, sizeof( nav.target ) );
+		}
+		qboolean found = qfalse;
+		for ( j = 0; j < sv_maxclients->integer && j < MAX_CLIENTS; j++ ) {
+			if ( pc.memory.seen[j].time == now && Nav_Enemy( self, j ) ) {
+				const double at[3] = { pc.memory.seen[j].origin[0], pc.memory.seen[j].origin[1], pc.memory.seen[j].origin[2] };
+				found = (qboolean)( found || Nav_Dist( at, origin ) < NAV_FOUND );
+			}
+		}
+		if ( found ) {
+			nav.foundTime = now;
+		}
+		if ( found && !nav.done ) {
+			// (one in sight as the hunt began was not found by it: no arrival)
+			nav.event |= now > nav.chosen ? PGE_ARRIVED : 0;
+			nav.done = qtrue;
+		} else if ( !found && nav.done && now - nav.foundTime >= NAV_LOST_MSEC ) {
+			again = qtrue;						// lost them a while: hunt again
+		} else if ( !nav.done && nav.enemy < 0 && now >= nav.nextWay ) {
+			Nav_Known( self, nav, PAD_REMEMBER, origin, near );
+			again = (qboolean)( !near.empty() || there );	// someone to go after now, or the place was reached
+		}
+	} else if ( goal == PG_ESCAPE ) {
+		Nav_Known( self, nav, PAD_REMEMBER, origin, near );
+		qboolean safe = qtrue;
+		for ( int e : near ) {
+			safe = (qboolean)( safe && Nav_Dist( nav.known[e].at, origin ) >= NAV_SAFE );
+		}
+		if ( nav.fleeing && safe && !nav.done ) {
+			nav.event |= PGE_ARRIVED;
+			nav.done = qtrue;
+		} else if ( !safe && ( nav.done || !nav.fleeing ) ) {
+			again = qtrue;						// found again, or someone to get away from now
+		} else if ( there ) {
+			nav.event |= nav.fleeing ? 0 : PGE_ARRIVED;
+			again = qtrue;
+		} else if ( now >= nav.nextWay && nav.fleeing && !nav.done ) {
+			double	was[3], best = nav.best;
+			int		bestTime = nav.bestTime, chosen = nav.chosen;
+
+			memcpy( was, nav.target, sizeof( was ) );
+			Nav_Pick( self, nav, ps, origin );	// where is away changes as they move
+			nav.event &= ~PGE_NEW;
+			nav.chosen = chosen;
+			if ( Nav_Dist( was, nav.target ) < 128 ) {
+				memcpy( nav.target, was, sizeof( was ) );	// (the same place: its progress so far still counts)
+				nav.best = best;
+				nav.bestTime = bestTime;
+			}
+		}
+	} else if ( goal == PG_ITEM ) {
+		padItemSeen_t *it = NULL;
+
+		for ( padItemSeen_t &i : nav.items ) {
+			it = i.num == nav.item ? &i : it;
+		}
+		if ( ( it && ( flat < 64 || ( it->gone && flat < 160 ) ) ) || ( !it && there ) ) {
+			nav.event |= PGE_ARRIVED;
+			again = qtrue;
+			if ( it ) {
+				it->leftUntil = now + NAV_ITEM_LEAVE;
+			}
+		} else if ( it && it->gone ) {
+			again = qtrue;						// someone else took it
+		}
+	}
+	if ( again ) {
+		Nav_Pick( self, nav, ps, origin );
+	}
+
+	// the way there: the route found again every NAV_WAY_MSEC, along it in between
+	if ( now >= nav.nextWay ) {
+		PadWalk_Way( walkMap, origin, nav.target, nav.way, &nav.path );
+		nav.nextWay = now + NAV_WAY_MSEC;
+	} else {
+		PadWalk_Along( walkMap, nav.path, origin, nav.target, nav.way );
+	}
+	if ( !nav.done ) {
+		if ( nav.way.seconds < nav.best - 0.2 ) {
+			nav.best = nav.way.seconds;
+			nav.bestTime = now;
+		} else if ( now - nav.bestTime >= NAV_STUCK_MSEC ) {
+			nav.event |= PGE_STUCK;				// no nearer for a while: something else
+			Nav_Pick( self, nav, ps, origin );
+			PadWalk_Way( walkMap, origin, nav.target, nav.way, &nav.path );
+			nav.nextWay = now + NAV_WAY_MSEC;
+		}
+	}
+	PadWalk_GoalInputs( goal, origin, o.selfF[SF_MAPYAW_SIN], o.selfF[SF_MAPYAW_COS], nav.way, o.goalF );
+	for ( k = 0; k < 3; k++ ) {
+		o.goalTo[k] = (float)nav.target[k];
+	}
+	o.goalTo[3] = (float)nav.way.seconds;
+	o.goalEvent = nav.event;
+}
+
+static void Nav_Clear( padNav_t &nav, int num ) {
+	nav.goal = -1;
+	nav.drill = qfalse;
+	nav.path.clear();
+	nav.items.clear();
+	memset( nav.known, 0, sizeof( nav.known ) );
+	nav.rng = 0x2545F491u ^ ( (unsigned)( num + 1 ) * 2654435761u );
+}
+
 /*
 Between two frames of the game: for each client that plays, the step that is over is written (if
 observations are), and when a new one begins what it sees now is kept, and the network chooses.
@@ -1167,6 +1712,10 @@ static void Pad_Steps( void ) {
 		if ( !playing ) {
 			pc.haveAct = qfalse;
 			pc.hidden.clear();
+			pc.nav.goal = -1;
+			if ( svs.clients[i].state < CS_CONNECTED ) {
+				Nav_Clear( pc.nav, i );			// (someone else may play this slot next)
+			}
 			memset( pad.dealtTo[i], 0, sizeof( pad.dealtTo[i] ) );
 			continue;
 		}
@@ -1199,12 +1748,30 @@ static void Pad_Steps( void ) {
 		Pad_Observe( i, pc.memory, pc.obs, PAD_OBS_VERSION );
 		// whether it is in combat: by its network's own intent model, else by sv_ai_padawanIntent's
 		const padIntent_t *im = n && n->intent.loaded ? &n->intent : intent.loaded ? &intent : NULL;
+		int goal = -1;
 		if ( im ) {
 			float		x[PAD_INTENT_INPUTS];
 			qboolean	hit = PadIntent_Inputs( pc.intentMemory, pc.obs, now, x );
 
 			pc.obs.intent = PadIntent_Score( *im, x );
 			pc.obs.combat = PadIntent_Combat( *im, pc.intentMemory, pc.obs.intent, hit ) ? 1 : 0;
+			// and what it is doing: its goals (with its own intent model)
+			if ( n && n->goals.loaded && im == &n->intent ) {
+				float in[PAD_GOALS_INPUTS];
+
+				PadGoals_Inputs( pc.intentMemory, pc.obs, x, in );
+				goal = PadGoals_Choose( n->goals, pc.intentMemory, in, (qboolean)( pc.obs.combat == 1 ) );
+			}
+		}
+		// a drill: out of a fight it goes where the drill sends it (NAVIGATION TRAINING's learners)
+		const qboolean drill = (qboolean)( n && n == &net && n->navigation && sv_ai_padawanDrill->integer
+			&& pc.obs.combat != 1 && goal != PG_ESCAPE );
+		if ( drill ) {
+			goal = PG_ROAM;
+		}
+		pc.obs.goal = goal;
+		if ( n && n->navigation ) {
+			Nav_Step( i, pc, goal, drill );
 		}
 		if ( drive ) {
 			const padObs_t *seen = &pc.obs;
@@ -1217,13 +1784,18 @@ static void Pad_Steps( void ) {
 			if ( (int)pc.hidden.size() != n->G || pc.hiddenNet != n->serial ) {
 				pc.hidden.assign( n->G, 0.0f );
 				pc.hiddenCombat.assign( n->G, 0.0f );
+				pc.hiddenNav.assign( n->G, 0.0f );
 				pc.hiddenNet = n->serial;
 				pc.rng = 0x9E3779B9u ^ ( (unsigned)( i + 1 ) * 7919u ) ^ (unsigned)now;
 				pc.rng = pc.rng ? pc.rng : 1;
 			}
 			Net_Forward( *n, *seen, Pad_Style( pc.styleNet, pc.style, *n ), pc.hidden.data(), pc.logits );
-			if ( n->combat && n->intent.loaded ) {
-				// its combat specialist remembers every step; it chooses while the intent model says combat
+			// its specialists remember every step; the one its goal is for chooses (without goals: the combat
+			// specialist while the intent model says combat), the copy otherwise (trainer/network.py chooser)
+			const qboolean fights = (qboolean)( n->combat && n->intent.loaded );
+			const qboolean combatChooses = (qboolean)( fights && ( goal >= 0 ? goal == PG_COMBAT : pc.obs.combat == 1 ) );
+			const qboolean navChooses = (qboolean)( n->navigation && goal >= 0 && goal <= PG_ROAM );
+			if ( fights ) {
 				float fought[PAD_LOGITS];
 
 				if ( (int)pc.hiddenCombat.size() != n->G ) {
@@ -1231,8 +1803,20 @@ static void Pad_Steps( void ) {
 				}
 				Net_Forward( *n->combat, *seen, Pad_Style( pc.styleNetCombat, pc.styleCombat, *n->combat ),
 					pc.hiddenCombat.data(), fought );
-				if ( pc.obs.combat == 1 ) {
+				if ( combatChooses ) {
 					memcpy( pc.logits, fought, sizeof( fought ) );
+				}
+			}
+			if ( n->navigation ) {
+				float going[PAD_LOGITS];
+
+				if ( (int)pc.hiddenNav.size() != n->G ) {
+					pc.hiddenNav.assign( n->G, 0.0f );
+				}
+				Net_Forward( *n->navigation, *seen, Pad_Style( pc.styleNetNav, pc.styleNav, *n->navigation ),
+					pc.hiddenNav.data(), going, pc.obs.goalF );
+				if ( navChooses ) {
+					memcpy( pc.logits, going, sizeof( going ) );
 				}
 			}
 			Pad_Choose( pc, pc.logits, pc.act );
@@ -1259,6 +1843,7 @@ void SV_AIPadawan_BeforeCall( int callnum, int time ) {
 			memset( &pc.memory, 0, sizeof( pc.memory ) );
 			memset( &pc.memoryOld, 0, sizeof( pc.memoryOld ) );
 			memset( &pc.intentMemory, 0, sizeof( pc.intentMemory ) );
+			Nav_Clear( pc.nav, i );
 			pad.replayHas[i] = qfalse;
 			pad.dealt[i] = 0;
 			pad.haveLife[i] = qfalse;
@@ -1269,6 +1854,10 @@ void SV_AIPadawan_BeforeCall( int callnum, int time ) {
 			Net_Load();
 		}
 		Intent_Load();
+		if ( PadWalk_Load( walkMap, sv_mapname->string ) ) {
+			Com_Printf( "AI Padawans: the walking map of %s (%i cells, %i moves)\n", walkMap.map.c_str(),
+				(int)walkMap.steps.size(), (int)walkMap.outTo.size() );
+		}
 	}
 }
 
@@ -1452,6 +2041,11 @@ static void Net_WriteRandom( const char *name, unsigned seed, int H, int E, int 
 	Com_Printf( "ai_padawan_net: wrote " NET_FOLDER "/%s" NET_EXT " (random weights, H %i E %i heads %i G %i)\n", name, H, E, heads, G );
 }
 
+// ai_padawan_walk [x y z x y z]: this level's walking map, or the way from one place to another on it
+static void SV_AIPadawanWalk_f( void ) {
+	PadWalk_Command( walkMap );
+}
+
 static void SV_AIPadawanNet_f( void ) {
 	if ( !Q_stricmp( Cmd_Argv( 1 ), "random" ) && Cmd_Argc() >= 3 ) {
 		char name[MAX_QPATH];
@@ -1496,5 +2090,7 @@ void SV_AIPadawan_Init( void ) {
 	sv_ai_padawanObs = Cvar_Get( "sv_ai_padawanObs", "0", CVAR_TEMP | CVAR_SERVERINFO );	// (3: games ask their player)
 	sv_ai_padawanObsFile = Cvar_Get( "sv_ai_padawanObsFile", "", CVAR_TEMP );
 	sv_ai_padawanIntent = Cvar_Get( "sv_ai_padawanIntent", "", CVAR_TEMP );
+	sv_ai_padawanDrill = Cvar_Get( "sv_ai_padawanDrill", "0", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_net", SV_AIPadawanNet_f );
+	Cmd_AddCommand( "ai_padawan_walk", SV_AIPadawanWalk_f );
 }

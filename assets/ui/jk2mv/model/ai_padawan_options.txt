@@ -1,11 +1,13 @@
 // ai_padawan_options.menu in the menu model (tools/menu-model/convert_panels.py): what it is and does; where
 // everything is and how it looks: the default look, ui/themes/default/panels.style
 //
-//  The options of an AI Padawan's run, opened by COMBAT TRAINING and REFLECTION on its page (ai_padawan_page.menu; uiScript
-//  ai_padawan options practice|train, ui_ai_padawans.c): rows of the engine's settings list (ui/jk2mv/settings.txt,
-//  pages aipractice and aitrain, then its teacher's: aiteach), each with its help. START queues the run (uiScript ai_padawan run practice|train);
-//  the engine passes the options to the trainer (client/cl_ai_padawan_train.cpp, Pad_PracticeArgs and Pad_TrainArgs).
-//  ui_ai_padawanPracMaps says where it practises (ui_ai_padawans.c, AIPadawan_PracticeFrame).
+//  The options of an AI Padawan's run, opened by COMBAT TRAINING, NAVIGATION TRAINING and REFLECTION on its page
+//  (ai_padawan_page.menu; uiScript ai_padawan options practice|navigate|train, ui_ai_padawans.c): rows of the engine's
+//  settings list (ui/jk2mv/settings.txt, pages aipractice, aimaps (where it trains: both trainings'), aipracticemore,
+//  ainavigate and aitrain, then its teacher's: aiteach), each with its help. START queues the run (uiScript ai_padawan
+//  run practice|navigate|train); the engine passes the options to the trainer (client/cl_ai_padawan_train.cpp,
+//  Pad_PracticeArgs, Pad_NavigateArgs and Pad_TrainArgs). ui_ai_padawanPracMaps says where it trains (ui_ai_padawans.c,
+//  AIPadawan_PracticeFrame).
 
 screen ai_padawan_practice {
 	role panel
@@ -15,11 +17,27 @@ screen ai_padawan_practice {
 	text screenTitle { role title label "Combat Training" }
 	text about { cvar "ui_ai_padawanPageName" }
 	text aboutLine { label "Games of its own on servers nobody sees: its fighting learns from how they went. Its options:" }
-	// a row a setting of the engine's settings list, page aipractice (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
-	row practicerows { engineRows "aipractice aiteach" 9 24 }
+	// a row a setting of the engine's settings list, pages aipractice, aimaps and aipracticemore (ui/jk2mv/settings.txt;
+	// engineRows, ui_shared.c)
+	row practicerows { engineRows "aipractice aimaps aipracticemore aiteach" 9 24 }
 	text maps { cvar "ui_ai_padawanPracMaps" }
 	button startText { label "START" help "Starts its combat training now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run practice ; close ai_padawan_practice } }
 	button cancelText { label "CANCEL" do { close ai_padawan_practice } }
+}
+
+screen ai_padawan_navigate {
+	role panel
+	context both
+	onOpen { setFocus startText }
+	onEsc { close ai_padawan_navigate }
+	text screenTitle { role title label "Navigation Training" }
+	text about { cvar "ui_ai_padawanPageName" }
+	text aboutLine { label "Games and drills of its own on servers nobody sees: its getting about learns from them. Its options:" }
+	// a row a setting of the engine's settings list, pages ainavigate and aimaps (ui/jk2mv/settings.txt; engineRows, ui_shared.c)
+	row navigaterows { engineRows "ainavigate aimaps aiteach" 9 24 }
+	text maps { cvar "ui_ai_padawanPracMaps" }
+	button startText { label "START" help "Starts its navigation training now, or after the run before it (it waits its turn)." do { uiScript ai_padawan run navigate ; close ai_padawan_navigate } }
+	button cancelText { label "CANCEL" do { close ai_padawan_navigate } }
 }
 
 screen ai_padawan_trainopts {

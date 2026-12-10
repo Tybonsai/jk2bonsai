@@ -43,6 +43,9 @@ typedef struct {
 	int			sinceDealt, sinceTaken;		// steps
 	qboolean	combat;
 	int			held, low;
+	// its goals model's (ai_padawan_goals.h): steps since it knew of an enemy, the goal and the steps it has had it
+	int			sinceKnown;
+	int			goal, goalHeld;
 } padIntentMemory_t;
 
 extern const char *const	padIntentInputs[PAD_INTENT_INPUTS];

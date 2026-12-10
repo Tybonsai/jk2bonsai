@@ -43,6 +43,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -99,9 +100,10 @@ class Stopped(Exception):
 class A1(nn.Module):
     """The engine's network, kind A1 (Net_Forward in sv_ai_padawan.cpp), over sequences."""
 
-    def __init__(self, spec, H=256, E=128, heads=4, G=256, styles=(), D=16):
+    def __init__(self, spec, H=256, E=128, heads=4, G=256, styles=(), D=16, goal=0):
         super().__init__()
         self.spec, self.H, self.E, self.heads, self.G = spec, H, E, heads, G
+        self.goal_in = goal                                             # a navigation specialist's goal inputs
         self.styles, self.D = list(styles), D if styles else 0        # kind A2: a style per player
         if self.styles:
             self.style = nn.Embedding(len(self.styles), D)
@@ -114,7 +116,7 @@ class A1(nn.Module):
         self.self0, self.self1 = nn.Linear(self_in, H), nn.Linear(H, H)
         self.ent0, self.ent1 = nn.Linear(ent_in, E), nn.Linear(E, E)
         self.query = nn.Linear(H, heads * E)
-        self.trunk = nn.Linear(H + heads * E + E + self.D, H)
+        self.trunk = nn.Linear(H + heads * E + E + self.D + self.goal_in, H)
         self.gru = nn.GRU(H, G, batch_first=True)
         self.head0, self.head1 = nn.Linear(G + H, H), nn.Linear(H, spec.logits)
 
@@ -132,20 +134,24 @@ class A1(nn.Module):
         v = self.style(who.clamp(min=0)) * (who >= 0).float().unsqueeze(-1)
         return v if keep is None else v * keep.unsqueeze(-1)
 
-    def forward(self, sf, sc, ef, ec, there, hidden=None, style=None):
+    def forward(self, sf, sc, ef, ec, there, hidden=None, style=None, goal=None):
         """sf (B,T,selffloats), sc (B,T,selfcats), ef (B,T,S,entfloats), ec (B,T,S,entcats), there (B,T,S);
-        style (B,D) for kind A2 (None: zeros). The logits (B,T,choices) and what it remembers (1,B,G)."""
-        z, hidden = self.features(sf, sc, ef, ec, there, hidden, style)
+        style (B,D) for kind A2 (None: zeros); goal (B,T,goal inputs) for a navigation specialist (None: zeros).
+        The logits (B,T,choices) and what it remembers (1,B,G)."""
+        z, hidden = self.features(sf, sc, ef, ec, there, hidden, style, goal)
         return self.head1(torch.relu(self.head0(z))), hidden
 
     @classmethod
-    def from_network(cls, path, spec, part="copy"):
+    def from_network(cls, path, spec, part="copy", goal=None):
         """A network file (or a network.Network) as a model for this spec: its copy, or another part of a padawan's
-        file ("combat"). A file made for an older version of what a bot sees (version 2, before its place and
-        hearing) gets the numbers that version lacked with weights of zero: it answers as it did, whatever they
-        are, until it learns to use them."""
+        file ("combat", "navigation"). A file made for an older version of what a bot sees (version 2, before its
+        place and hearing) gets the numbers that version lacked with weights of zero: it answers as it did, whatever
+        they are, until it learns to use them. goal: the goal inputs it takes (a navigation specialist made from a
+        copy: those it lacks with weights of zero, so it plays as the copy until it learns to use them)."""
         net = path if isinstance(path, network.Network) else network.Network(path)
         net = net.part(part)
+        has_goal = int(net.header.get("goal", 0) or 0)
+        goal = has_goal if goal is None else goal
         path = getattr(path, "name", None) or str(path)
         made_for = int(net.header["spec"])
         old = spec if made_for == spec.hash else spec.older(2)
@@ -153,7 +159,7 @@ class A1(nn.Module):
             raise ValueError(f"{Path(path).name} was made for another version of what a bot sees")
         s = net.sizes
         styles = net.styles if net.header.get("arch") == "A2" else []
-        model = cls(spec, s["H"], s["E"], s["heads"], s["G"], styles, int(net.header.get("D", 16)))
+        model = cls(spec, s["H"], s["E"], s["heads"], s["G"], styles, int(net.header.get("D", 16)), goal)
         t = {k: torch.as_tensor(v) for k, v in net.tensors.items()}
 
         def columns(sp, floats, cats):
@@ -174,10 +180,16 @@ class A1(nn.Module):
                     model.emb[table].weight.copy_(t["emb." + table])
             widen(model.self0, "self.0", columns(spec, spec.self_floats, spec.self_cats), columns(old, old.self_floats, old.self_cats))
             widen(model.ent0, "ent.0", columns(spec, spec.ent_floats, spec.ent_cats), columns(old, old.ent_floats, old.ent_cats))
-            for name, layer in (("self.1", model.self1), ("ent.1", model.ent1), ("query", model.query), ("trunk", model.trunk),
+            for name, layer in (("self.1", model.self1), ("ent.1", model.ent1), ("query", model.query),
                                 ("head.0", model.head0), ("head.1", model.head1)):
                 layer.weight.copy_(t[name + ".w"])
                 layer.bias.copy_(t[name + ".b"])
+            # the layer that joins it all: the file's columns, then the goal inputs it lacks with weights of zero
+            w = torch.zeros(model.trunk.weight.shape)
+            keep = min(t["trunk.w"].shape[1], w.shape[1])
+            w[:, :keep] = t["trunk.w"][:, :keep]
+            model.trunk.weight.copy_(w)
+            model.trunk.bias.copy_(t["trunk.b"])
             model.gru.weight_ih_l0.copy_(t["gru.wih"])
             model.gru.weight_hh_l0.copy_(t["gru.whh"])
             model.gru.bias_ih_l0.copy_(t["gru.bih"])
@@ -186,7 +198,7 @@ class A1(nn.Module):
                 model.style.weight.copy_(t["style"])
         return model
 
-    def features(self, sf, sc, ef, ec, there, hidden=None, style=None):
+    def features(self, sf, sc, ef, ec, there, hidden=None, style=None, goal=None):
         """What the two last layers make the choices of: what it remembers and the layer that joined it all
         (B,T,G+H); and what it remembers after the last step."""
         relu = torch.relu
@@ -206,6 +218,8 @@ class A1(nn.Module):
         if self.D:
             s = torch.zeros(sf.shape[0], self.D, device=sf.device) if style is None else style
             joined.append(s.unsqueeze(1).expand(-1, sf.shape[1], -1))
+        if self.goal_in:
+            joined.append(torch.zeros(*sf.shape[:2], self.goal_in, device=sf.device) if goal is None else goal)
         x = relu(self.trunk(torch.cat(joined, -1)))
         memory, hidden = self.gru(x, hidden)
         return torch.cat([memory, x], -1), hidden
@@ -218,6 +232,8 @@ class A1(nn.Module):
         if self.D:
             net.header.update({"D": self.D, "styles": " ".join(self.styles)})
             net.tensors["style"] = f(self.style.weight)
+        if self.goal_in:
+            net.header["goal"] = self.goal_in
         for t in self.spec.tables:
             net.tensors["emb." + t] = f(self.emb[t].weight)
         for name, layer in (("self.0", self.self0), ("self.1", self.self1), ("ent.0", self.ent0), ("ent.1", self.ent1),
@@ -342,9 +358,11 @@ def main():
     ap.add_argument("--stop-file", help="when this file is there, stop and write nothing (exit code 3)")
     ap.add_argument("--pause-file", help="while this file is there and was renewed in the last 30 s, wait")
     ap.add_argument("--from-bots", action="store_true", help="learn from the stock bots (to prove the tools only)")
-    ap.add_argument("--minutes", type=float, help="how long to train at most (copy: 5, practice: 60)")
-    ap.add_argument("--kind", choices=("copy", "practice", "grade"), default="copy",
-                    help="copy: learn from the players' play (the default); practice: learn from rewards in games (practice.py)")
+    ap.add_argument("--minutes", type=float, help="how long to train at most (copy: 5, practice and navigation: 60)")
+    ap.add_argument("--kind", choices=("copy", "practice", "navigation", "grade"), default="copy",
+                    help="copy: learn from the players' play (the default); practice: COMBAT TRAINING, its combat specialist "
+                    "learns from rewards in games (practice.py); navigation: NAVIGATION TRAINING, its navigation specialist "
+                    "(practice.py, navigation.py)")
     cu = ap.add_argument_group("a Custom Padawan's own network (the game's padawan page)")
     cu.add_argument("--padawan", help="the run is for this Custom Padawan (its id): the file is named pad_<id>_<date>_<time>.jkpn "
                     "and the status says whose it is")
@@ -380,6 +398,8 @@ def main():
     pr.add_argument("--force-disable", type=int, default=0, help="the practice games' g_forcePowerDisable (a bit a power off)")
     pr.add_argument("--force-fixed", default="0", help="their g_forcePowerFixed (a digit a power: the level every player has)")
     pr.add_argument("--saber-only", type=int, default=0, help="1: sabers only (g_weaponDisable every weapon but the saber)")
+    pr.add_argument("--drills", type=float, default=0.3, help="navigation: the share of games that are drills (its learners "
+                    "alone, sent to high places, places that show much of the map and the edge of what they see)")
     te = ap.add_argument_group("teachers (teachers.py): other padawans' networks it learns from beside its person's play")
     te.add_argument("--teachers", help="<network>:<share in percent>, by commas (pad_ab12:40 is 40 %% that network, the rest its "
                     "person's own play); copy: their play in games of their own is copied; practice: the pull is toward them too")
@@ -409,9 +429,9 @@ def main():
     if not args.out and not args.out_dir and args.kind != "grade":
         sys.exit("give --out or --out-dir")
     if args.minutes is None:
-        args.minutes = 60.0 if args.kind == "practice" else 5.0
+        args.minutes = 60.0 if args.kind in ("practice", "navigation") else 5.0
     if not args.out and args.kind != "grade":
-        prefix = f"pad_{args.padawan}" if args.padawan else "practice" if args.kind == "practice" else "padawan"
+        prefix = f"pad_{args.padawan}" if args.padawan else args.kind if args.kind in ("practice", "navigation") else "padawan"
         args.out = str(Path(args.out_dir) / time.strftime(prefix + "_%Y%m%d_%H%M%S.jkpn"))
     status = Status(args.status, args.minutes)
     status.v["kind"] = args.kind
@@ -420,7 +440,7 @@ def main():
     if args.stop_file:
         Path(args.stop_file).unlink(missing_ok=True)       # (one left by an earlier run)
     try:
-        if args.kind == "practice":
+        if args.kind in ("practice", "navigation"):
             import practice
             if not args.data:
                 sys.exit("practice needs --data, the game's AI Padawans' folder")
@@ -711,11 +731,14 @@ def train(args, status):
 
 
 def reflect(args, copy, start, status):
-    """REFLECTION's other part: the master's intent model (when they fight, intent.py), learned again from their
-    recordings beside the copy; and the combat specialist of the network it carried on from, kept (COMBAT TRAINING
-    held it close to that copy, which this one carries on from). The padawan's file of parts (network.bundle) and
-    what the report says of them."""
+    """REFLECTION's other part: the master's intent model (when they fight, intent.py) and goals model (what they are
+    doing out of a fight, goals.py), learned again from their recordings beside the copy; the walking maps of the maps
+    they played, grown with their play (walking.py: the AI Padawans' folder's walking/); and the specialists of the
+    network it carried on from, kept (COMBAT and NAVIGATION TRAINING held them close to that copy, which this one
+    carries on from). The padawan's file of parts (network.bundle) and what the report says of them."""
+    import goals
     import intent
+    import walking
     status.set(state="training", message="when it fights")
     if args.obs:
         paths, bots = args.obs, bool(args.from_bots)
@@ -727,21 +750,53 @@ def reflect(args, copy, start, status):
     except (intent.TooLittle, FileNotFoundError, ValueError) as e:
         model, said["intent"] = None, {"none": str(e)}
         print(f"intent: none ({e})")
-    fighter = None
+    goals_net = None
+    if model is not None:
+        status.set(state="training", message="where it goes")
+        try:
+            goals_net, said["goals"] = goals.learn(paths, model, bots, args.person or "me")
+        except (intent.TooLittle, FileNotFoundError, ValueError) as e:
+            said["goals"] = {"none": str(e)}
+            print(f"goals: none ({e})")
+    if args.data and not args.obs:
+        # the walking maps: where its person went, made again from all their recordings (merged with what padawans
+        # walked in training and on servers: walking_added/ is that, kept apart so it is not counted twice)
+        try:
+            folder = Path(args.data) / "walking"
+            people = Path(args.data) / "walking_people"
+            if people.exists():
+                shutil.rmtree(people)
+            added = walking.build(paths, people, say=print)
+            for f in sorted(people.glob("*.jkpw")):
+                whole = walking.WalkingMap.load(f)
+                own = Path(args.data) / "walking_added" / f.name
+                if own.exists():
+                    whole.merge(walking.WalkingMap.load(own))
+                folder.mkdir(parents=True, exist_ok=True)
+                whole.save(folder / f.name)
+            said["walking"] = {m: len(walking.WalkingMap.load(folder / f"{m}.jkpw").nodes) for m in added if added[m]}
+            shutil.rmtree(people, ignore_errors=True)
+        except (OSError, ValueError) as e:
+            said["walking"] = {"none": str(e)}
+            print(f"walking maps: none ({e})")
+    kept = {}
     if start:
         was = network.Network(start)
-        if was.has("combat"):
-            fighter = was.part("combat")
+        for name in ("combat", "navigation"):
+            if not was.has(name):
+                continue
+            part = was.part(name)
             if "style" in copy.tensors:                 # (its style table as the copy's now: rows for new players)
-                fighter.tensors["style"], fighter.header["styles"] = copy.tensors["style"], copy.header.get("styles", "")
+                part.tensors["style"], part.header["styles"] = copy.tensors["style"], copy.header.get("styles", "")
             try:
-                network.bundle(copy, fighter)
+                network.bundle(copy, **{name: part})
+                kept[name] = part
             except ValueError as e:
-                print(f"its combat specialist is not kept: {e}")
-                fighter = None
-    said["parts"] = ["copy"] + (["combat"] if fighter is not None else []) + (["intent"] if model is not None else [])
+                print(f"its {name} specialist is not kept: {e}")
+    said["parts"] = (["copy"] + (["combat"] if "combat" in kept else []) + (["intent"] if model is not None else [])
+                     + (["goals"] if goals_net is not None else []) + (["navigation"] if "navigation" in kept else []))
     print(f"its parts: {', '.join(said['parts'])}")
-    return network.bundle(copy, fighter, model), said
+    return network.bundle(copy, kept.get("combat"), model, goals_net, kept.get("navigation")), said
 
 
 if __name__ == "__main__":

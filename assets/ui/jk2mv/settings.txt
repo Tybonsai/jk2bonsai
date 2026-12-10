@@ -303,7 +303,8 @@ row aipractice {	// Custom: its own number of minutes
 	showCvar		{ "-1" }
 }
 
-row aipractice {	// where it trains
+// Where a Custom Padawan trains: COMBAT TRAINING's and NAVIGATION TRAINING's pop-ups both show these rows (page aimaps).
+row aimaps {	// where it trains
 	name			practicemaps
 	type			ITEM_TYPE_MULTI
 	text			"Maps:"
@@ -313,7 +314,7 @@ row aipractice {	// where it trains
 	cvarStrList		{ "The Maps Its Person Plays", "played", "One Map", "one", "All Free-For-All Maps", "ffa", "My Own List", "list" }
 }
 
-row aipractice {	// One Map: the free-for-all maps (ui_ai_padawanMap<n>, ui_ai_padawans.c)
+row aimaps {	// One Map: the free-for-all maps (ui_ai_padawanMap<n>, ui_ai_padawans.c)
 	name			practicemap
 	group			practicemapdetail
 	type			ITEM_TYPE_MULTI
@@ -325,7 +326,7 @@ row aipractice {	// One Map: the free-for-all maps (ui_ai_padawanMap<n>, ui_ai_p
 	showCvar		{ "one" }
 }
 
-row aipractice {	// My Own List
+row aimaps {	// My Own List
 	name			practicemaplist
 	group			practicemapdetail
 	type			ITEM_TYPE_EDITFIELD
@@ -338,7 +339,8 @@ row aipractice {	// My Own List
 	showCvar		{ "list" }
 }
 
-row aipractice {
+// The rest of combat training's options (page aipracticemore: after the maps).
+row aipracticemore {
 	name			practicestock
 	type			ITEM_TYPE_MULTI
 	text			"Stock Bots:"
@@ -348,7 +350,7 @@ row aipractice {
 	cvarFloatList	{ "None" 0 "1" 1 "2" 2 "3" 3 "4" 4 "5" 5 "6" 6 }
 }
 
-row aipractice {
+row aipracticemore {
 	name			practiceskill
 	type			ITEM_TYPE_MULTI
 	text			"Their Skill:"
@@ -358,7 +360,7 @@ row aipractice {
 	cvarFloatList	{ "Rising As It Does Better" 0 "1, Fixed" 1 "2, Fixed" 2 "3, Fixed" 3 "4, Fixed" 4 "5, Fixed" 5 }
 }
 
-row aipractice {	// its training partners
+row aipracticemore {	// its training partners
 	name			practicevspadawans
 	type			ITEM_TYPE_YESNO
 	text			"Your Other Padawans:"
@@ -366,7 +368,7 @@ row aipractice {	// its training partners
 	cvar			"cl_ai_padawanPracticeVsPadawans"
 }
 
-row aipractice {
+row aipracticemore {
 	name			practicevsolder
 	type			ITEM_TYPE_YESNO
 	text			"Its Older Selves:"
@@ -374,7 +376,7 @@ row aipractice {
 	cvar			"cl_ai_padawanPracticeVsOlder"
 }
 
-row aipractice {
+row aipracticemore {
 	name			practicevsnets
 	type			ITEM_TYPE_YESNO
 	text			"Your Other Networks:"
@@ -382,7 +384,7 @@ row aipractice {
 	cvar			"cl_ai_padawanPracticeVsNetworks"
 }
 
-row aipractice {	// public AI Padawans downloaded from the registry (the Public part of the AI Padawans' tab)
+row aipracticemore {	// public AI Padawans downloaded from the registry (the Public part of the AI Padawans' tab)
 	name			practicevspublic
 	type			ITEM_TYPE_YESNO
 	text			"Public Padawans:"
@@ -390,7 +392,7 @@ row aipractice {	// public AI Padawans downloaded from the registry (the Public 
 	cvar			"cl_ai_padawanPracticeVsPublic"
 }
 
-row aipractice {	// Force Rules: Host Game's, or its own (SET: the Force Rules pop-up for those)
+row aipracticemore {	// Force Rules: Host Game's, or its own (SET: the Force Rules pop-up for those)
 	name			practiceforce
 	type			ITEM_TYPE_MULTI
 	text			"Force Rules:"
@@ -399,6 +401,42 @@ row aipractice {	// Force Rules: Host Game's, or its own (SET: the Force Rules p
 	cvar			"cl_ai_padawanPracticeForce"
 	cvarFloatList	{ "Host Game's" 0 "Its Own" 1 }
 	rowButton		practiceforceset, "SET", "uiScript ai_padawan forceRules ; ", "Opens the Force Rules chosen: Host Game's, or combat training's own."
+}
+
+// A Custom Padawan's navigation training options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_navigate:
+// NAVIGATION TRAINING on its page; then the maps, page aimaps). The engine passes them to the trainer
+// (src/client/cl_ai_padawan_train.cpp, Pad_NavigateArgs; trainer/practice.py, navigation.py).
+row ainavigate {	// how long NAVIGATION TRAINING plays
+	name			navigateminutes
+	type			ITEM_TYPE_MULTI
+	text			"Navigation Training Time:"
+	descText		"How long it plays games and drills of its own, at most. It keeps the best it reached."
+	descTextLong	"NAVIGATION TRAINING has an AI Padawan play games and drills of its own on servers nobody sees, and its getting about the maps learn from them: finding players, getting away, reaching items and high places. Its fighting stays as it is. This is how long it plays, at most; STOP ends it sooner, keeping the network it had."
+	cvar			"cl_ai_padawanNavigateMinutes"
+	cvarFloatList	{ "15 Minutes" 15 "30 Minutes" 30 "1 Hour" 60 "2 Hours" 120 "4 Hours" 240 "Custom" -1 }
+}
+
+row ainavigate {	// Custom: its own number of minutes
+	name			navigatecustom
+	group			navigatecustomdetail
+	type			ITEM_TYPE_NUMERICFIELD
+	text			"Navigation Training Minutes:"
+	descText		"How many minutes its navigation training lasts at most: 1 to 1440 (a day)."
+	cvar			"cl_ai_padawanNavigateCustom"
+	maxChars		4
+	maxPaintChars	6
+	cvarTest		"cl_ai_padawanNavigateMinutes"
+	showCvar		{ "-1" }
+}
+
+row ainavigate {	// the share of its games that are drills
+	name			navigatedrills
+	type			ITEM_TYPE_MULTI
+	text			"Drills:"
+	descText		"How many of its games are drills: alone, sent to high places and far corners."
+	descTextLong	"A drill is a game with no stock bots, where it is sent to places to reach: high places that take a jump, places that show much of the map, and the edge of what it has seen (on a map nobody has walked yet, all of it is exploring). The other games are ordinary games with the stock bots, where it goes where its person would."
+	cvar			"cl_ai_padawanNavigateDrills"
+	cvarFloatList	{ "None" 0 "A Few" 15 "Some" 30 "Half" 50 "Most" 75 }
 }
 
 // A Custom Padawan's reflection options (ui/jk2mv/model/ai_padawan_options.txt, menu ai_padawan_trainopts: REFLECTION on its page;

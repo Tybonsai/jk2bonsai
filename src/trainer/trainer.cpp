@@ -3,7 +3,7 @@ jk2bonsaitrainer.exe: trains the network that plays AI Padawans, in the backgrou
 the taskbar's notification area. The game starts it (the AI Padawans' tab, TRAIN; ai_padawan_train) and it
 keeps going when the game quits.
 
-  jk2bonsaitrainer.exe train [--kind copy|practice] [--from <network>] [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>]
+  jk2bonsaitrainer.exe train [--kind copy|practice|navigation] [--from <network>] [--basepath <game>] [--gpu cpu|cuda] [--minutes <m>]
                              [--python <python.exe>] [--manifest <runtime.txt>] [--data <folder>] [--trainer <folder>]
                              [--get-only] [--no-icon] [--padawan <id>] [--person <player>] [--args "<train.py options>"]
                              [--queued]
@@ -18,10 +18,10 @@ the queue's first, then the next, until it is empty (read again after each run, 
 one goes waits its turn, also with the game closed). The game's STOP ends the run going (the next one
 starts); the icon's Stop ends it and empties the queue.
 
-Two kinds of run (--kind): copy (TRAIN, 5 minutes by default) learns from the players' play; practice
-(PRACTICE, 60 minutes by default) has the network --from (a name in networks/) play games on servers
-without a window, this program's jk2bonsai.exe with the game's folder (--basepath, by default this
-program's), and learn from how they went.
+Three kinds of run (--kind): copy (REFLECTION, 5 minutes by default) learns from the players' play; practice
+(COMBAT TRAINING, 60 minutes by default) and navigation (NAVIGATION TRAINING, 60 too) have the network --from (a
+name in networks/) play games on servers without a window, this program's jk2bonsai.exe with the game's folder
+(--basepath, by default this program's), and learn from how they went.
 
 1. One at a time: a second start while one runs ends at once.
 2. The trainer is Python with PyTorch. The first time, what trainer/runtime.txt lists is downloaded
@@ -220,7 +220,7 @@ static void Status( const char *state, const std::string &message, long long don
 	std::map<std::string, std::string> v;
 
 	v["state"] = state;
-	v["kind"] = kind == L"practice" ? "practice" : "copy";
+	v["kind"] = kind == L"practice" ? "practice" : kind == L"navigation" ? "navigation" : "copy";
 	if ( !padawan.empty() ) {
 		v["padawan"] = Utf8( padawan );
 	}
@@ -516,7 +516,7 @@ static bool RunArg( const std::wstring &a, const std::wstring &next, int &i ) {
 	} else if ( a == L"--minutes" ) {
 		minutes = _wtof( next.c_str() ) > 0 ? _wtof( next.c_str() ) : minutes;
 	} else if ( a == L"--kind" ) {
-		kind = next == L"practice" ? L"practice" : L"copy";
+		kind = next == L"practice" ? L"practice" : next == L"navigation" ? L"navigation" : L"copy";
 	} else {
 		return false;
 	}
@@ -568,7 +568,7 @@ static bool NextQueued( void ) {
 		LocalFree( argv );
 	}
 	if ( minutes <= 0 ) {
-		minutes = kind == L"practice" ? 60 : 5;
+		minutes = kind != L"copy" ? 60 : 5;
 	}
 	return true;
 }
@@ -615,10 +615,10 @@ static void Work( void ) {
 	if ( !padawan.empty() ) {
 		cmd += L" --padawan " + Quote( padawan );		// a Custom Padawan's own run: its file is named after it
 	}
-	if ( !person.empty() && kind != L"practice" ) {
+	if ( !person.empty() && kind != L"practice" ) {		// (navigation: its person's goals and maps)
 		cmd += L" --person " + Quote( person );
 	}
-	if ( !fromNet.empty() && kind != L"practice" ) {
+	if ( !fromNet.empty() && kind == L"copy" ) {
 		cmd += L" --from " + Quote( fromNet );			// (copy: carry on from the padawan's own network)
 	}
 	if ( !trainArgs.empty() ) {
@@ -628,7 +628,7 @@ static void Work( void ) {
 	// game's own folder for the maps
 	cmd += L" --engine " + Quote( installDir + L"\\jk2bonsai.exe" ) + L" --basepath "
 		+ Quote( gameBase.empty() ? installDir : gameBase );
-	if ( kind == L"practice" && !fromNet.empty() ) {
+	if ( kind != L"copy" && !fromNet.empty() ) {
 		cmd += L" --from " + Quote( fromNet );
 	}
 	MakeFolders( dataDir + L"\\networks" );
@@ -674,20 +674,23 @@ static void Work( void ) {
 		std::string		line = ( padawan.empty() ? std::string( "-" ) : Utf8( padawan ) ) + " " + st["out"] + "\n";
 
 		WriteText( finished, ReadText( finished ) + line );
-		endTitle = kind == L"practice" ? L"AI Padawans: combat training is over, a new network is ready" : L"AI Padawans: a new network is ready";
+		endTitle = kind == L"practice" ? L"AI Padawans: combat training is over, a new network is ready"
+			: kind == L"navigation" ? L"AI Padawans: navigation training is over, a new network is ready" : L"AI Padawans: a new network is ready";
 		endText = L"Your AI Padawans play with it from the next map (" + Wide( st["out"] ) + L").";
 	} else if ( code == 2 ) {
 		endTitle = L"AI Padawans: nothing to train from yet";
 		endText = Wide( st["message"] );
 	} else if ( code == 3 ) {
-		endTitle = kind == L"practice" ? L"AI Padawans: combat training stopped" : L"AI Padawans: training stopped";
+		endTitle = kind == L"practice" ? L"AI Padawans: combat training stopped" : kind == L"navigation"
+			? L"AI Padawans: navigation training stopped" : L"AI Padawans: training stopped";
 		endText = L"Your AI Padawans keep the network they had.";
 	} else {
 		if ( st["state"] != "failed" ) {
 			Status( "failed", LastLine( log ) );
 			st = ReadStatus();
 		}
-		endTitle = kind == L"practice" ? L"AI Padawans: combat training failed" : L"AI Padawans: training failed";
+		endTitle = kind == L"practice" ? L"AI Padawans: combat training failed" : kind == L"navigation"
+			? L"AI Padawans: navigation training failed" : L"AI Padawans: training failed";
 		endText = Wide( st["message"] ) + L" (ai_padawan\\training\\train.log)";
 	}
 }
@@ -708,8 +711,9 @@ static std::wstring Tooltip( void ) {
 		int		el = atoi( v["elapsed"].c_str() );
 		double	most = atof( v["minutes"].c_str() );
 
-		if ( kind == L"practice" ) {
-			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans combat training%s, %d of %g min%s%s", s == "paused" ? L" (paused)" : L"",
+		if ( kind != L"copy" ) {
+			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans %s training%s, %d of %g min%s%s", kind == L"practice" ? L"combat" : L"navigation",
+				s == "paused" ? L" (paused)" : L"",
 				el / 60, most, v["rounds"].empty() ? L"" : L", games: ", v["rounds"].empty() ? L"" : Wide( v["rounds"] ).c_str() );
 		} else {
 			swprintf( t, ARRAYSIZE( t ), L"jk2bonsai: AI Padawans reflecting%s, %d of %g min%s%s%s", s == "paused" ? L" (paused)" : L"",
@@ -872,7 +876,7 @@ int WINAPI wWinMain( HINSTANCE inst, HINSTANCE, LPWSTR, int ) {
 	}
 	LocalFree( argv );
 	if ( minutes <= 0 ) {
-		minutes = kind == L"practice" ? 60 : 5;
+		minutes = kind != L"copy" ? 60 : 5;
 	}
 	if ( manifestPath.empty() ) {
 		manifestPath = trainerDir + L"\\runtime.txt";

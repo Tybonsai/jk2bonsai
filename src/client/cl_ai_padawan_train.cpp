@@ -33,7 +33,7 @@ there), for the AI Padawans tab's list.
 
   ai_padawan_train              train now, everyone's network (asks first if the trainer was never downloaded)
   ai_padawan_train practice     practise now, the network in use (the same question first)
-  ai_padawan_train padawan <id> train|practice   a padawan's run (it waits its turn if one goes)
+  ai_padawan_train padawan <id> train|practice|navigate   a padawan's run (it waits its turn if one goes)
   ai_padawan_train cpu|cuda     the answer: download the trainer for the processor or an NVIDIA
                                 graphics card, then run what waits
   ai_padawan_train cancel       no download (and nothing waits)
@@ -52,6 +52,7 @@ there), for the AI Padawans tab's list.
                                 renewed every 10 s: train.py ignores one older than 30 s)
   cl_ai_padawanTrainMinutes     how long a run trains at most (-1: cl_ai_padawanTrainCustom's minutes, 1 to 1440)
   cl_ai_padawanPracticeMinutes  how long a practice run plays at most (60; -1: cl_ai_padawanPracticeCustom's)
+  cl_ai_padawanNavigateMinutes  how long NAVIGATION TRAINING plays at most (60; -1: cl_ai_padawanNavigateCustom's)
   cl_ai_padawanTrainGpu         cpu or cuda: what the trainer was downloaded for (the answer)
   cl_ai_padawanTrainPython      (development) a python.exe with torch to run train.py with: no download
 ===========================================================================
@@ -89,6 +90,23 @@ static cvar_t	*cl_ai_padawanTrainAfterGame;
 static cvar_t	*cl_ai_padawanTrainPause;
 static cvar_t	*cl_ai_padawanTrainMinutes;
 static cvar_t	*cl_ai_padawanPracticeMinutes;
+static cvar_t	*cl_ai_padawanNavigateMinutes;
+
+// a run's kind: REFLECTION (the trainer's --kind copy), COMBAT TRAINING (practice) or NAVIGATION TRAINING (navigation)
+enum { RUN_REFLECT, RUN_COMBAT, RUN_NAVIGATE };
+
+static const char *Run_Kind( int run ) {
+	return run == RUN_COMBAT ? "practice" : run == RUN_NAVIGATE ? "navigation" : "copy";
+}
+
+static const char *Run_Word( int run ) {
+	return run == RUN_COMBAT ? "combat training" : run == RUN_NAVIGATE ? "navigation training" : "reflection";
+}
+
+// the kind of the run a status (training/status.txt) is of
+static int Run_Of( const std::string &kind ) {
+	return kind == "practice" ? RUN_COMBAT : kind == "navigation" ? RUN_NAVIGATE : RUN_REFLECT;
+}
 static cvar_t	*cl_ai_padawanTrainGpu;
 static cvar_t	*cl_ai_padawanTrainApplied;
 static cvar_t	*cl_ai_padawanTrainPython;
@@ -96,7 +114,7 @@ static cvar_t	*cl_ai_padawanTrainPython;
 static struct {
 	int			nextRead;			// cls.realtime of the next look at the status
 	int			asking;				// 0, or the download question: 1 processor only, 2 with an NVIDIA card
-	qboolean	askedPractice;		// the question was asked for a practice run
+	int			askedRun;			// the question was asked for a run of this kind (RUN_*)
 	qboolean	running;			// a run is going (the status says so and its program is there)
 	qboolean	newPlay;			// a game ended since the last run started (Train After Each Game)
 	qboolean	pauseWritten;		// training/pause is ours
@@ -247,15 +265,17 @@ static void Train_RemovePause( void ) {
 	}
 }
 
-static float Train_Minutes( qboolean practice ) {
-	cvar_t	*minutes = practice ? cl_ai_padawanPracticeMinutes : cl_ai_padawanTrainMinutes;
+static float Train_Minutes( int run ) {
+	cvar_t	*minutes = run == RUN_COMBAT ? cl_ai_padawanPracticeMinutes : run == RUN_NAVIGATE ? cl_ai_padawanNavigateMinutes
+		: cl_ai_padawanTrainMinutes;
 
 	if ( minutes->value < 0 ) {			// Custom: its own number of minutes, 1 to a day
-		float custom = Cvar_VariableValue( practice ? "cl_ai_padawanPracticeCustom" : "cl_ai_padawanTrainCustom" );
+		float custom = Cvar_VariableValue( run == RUN_COMBAT ? "cl_ai_padawanPracticeCustom" : run == RUN_NAVIGATE
+			? "cl_ai_padawanNavigateCustom" : "cl_ai_padawanTrainCustom" );
 
 		return custom < 1 ? 1.0f : custom > 1440 ? 1440.0f : custom;
 	}
-	return minutes->value > 0 ? minutes->value : practice ? 60.0f : 10.0f;
+	return minutes->value > 0 ? minutes->value : run != RUN_REFLECT ? 60.0f : 10.0f;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -354,7 +374,7 @@ static qboolean Train_Launch( void ) {
 
 // a run into the queue (line: its arguments); the helper is started if it is not running (after the download
 // question, the first time). One run goes at a time (D3): the others wait their turn.
-static qboolean Train_Queue( const std::string &line, qboolean practice, const char *what ) {
+static qboolean Train_Queue( const std::string &line, int run, const char *what ) {
 	std::vector<std::string> lines = Train_QueueLines();
 
 	lines.push_back( line );
@@ -367,7 +387,7 @@ static qboolean Train_Queue( const std::string &line, qboolean practice, const c
 	if ( !Train_Ready() ) {
 #ifdef _WIN32
 		tr.asking = Train_HasNvidia() ? 2 : 1;		// (the queue waits for the answer)
-		tr.askedPractice = practice;
+		tr.askedRun = run;
 		return qtrue;
 #endif
 	}
@@ -376,19 +396,21 @@ static qboolean Train_Queue( const std::string &line, qboolean practice, const c
 		return qfalse;
 	}
 	Com_Printf( "AI Padawans: %s, in the background (the icon by the clock)\n", what );
-	Cvar_Set( "ui_ai_padawanTrain", practice ? "Combat training is starting." : "Reflection is starting." );
+	Cvar_Set( "ui_ai_padawanTrain", run == RUN_COMBAT ? "Combat training is starting." : run == RUN_NAVIGATE
+		? "Navigation training is starting." : "Reflection is starting." );
 	return qtrue;
 }
 
 // TRAIN or PRACTICE of the base network (the Training part): practice carries on from the network in use
 static qboolean Train_Start( qboolean practice ) {
 	const char	*net = Cvar_VariableString( "sv_ai_padawanNet" );
-	std::string	line = va( "--kind %s --minutes %g", practice ? "practice" : "copy", Train_Minutes( practice ) );
+	const int	run = practice ? RUN_COMBAT : RUN_REFLECT;
+	std::string	line = va( "--kind %s --minutes %g", Run_Kind( run ), Train_Minutes( run ) );
 
 	if ( practice && net[0] && !strchr( net, '"' ) && !strchr( net, ' ' ) ) {
 		line += va( " --from %s", net );
 	}
-	return Train_Queue( line, practice, va( "%s, up to %g minutes", practice ? "combat training" : "reflecting", Train_Minutes( practice ) ) );
+	return Train_Queue( line, run, va( "%s, up to %g minutes", practice ? "combat training" : "reflecting", Train_Minutes( run ) ) );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -850,15 +872,29 @@ static std::string Pad_PracticeArgs( void ) {
 	return a;
 }
 
+// a padawan's navigation training options (the pop-up NAVIGATION TRAINING opens, the settings list's pages ainavigate and
+// aimaps): where (combat training's rows), the share of drills; the stock bots of its ordinary games and the Force Rules
+// are combat training's, no training partners (its games are for getting about)
+static std::string Pad_NavigateArgs( void ) {
+	std::string a = Pad_PracticeArgs();
+	size_t		cut = a.find( " --skill" ), force = a.find( " --force-disable" );
+
+	if ( cut == std::string::npos ) {
+		cut = a.find( " --vs-padawans" );
+	}
+	return a.substr( 0, cut ) + " --vs-padawans 0 --older 0 --others 0 --public 0" + a.substr( force )
+		+ va( " --drills %g", Pad_Clamp( "cl_ai_padawanNavigateDrills", 0, 100 ) / 100.0 );
+}
+
 // a padawan's training options (the train pop-up: the settings list's page aitrain) as train.py takes them: when it
 // stops (what it learns from is its person's play, the player's own, and its teachers')
 static std::string Pad_TrainArgs( void ) {
 	return va( "--patience %i", Pad_Clamp( "cl_ai_padawanTrainPatience", 0, 60 ) );
 }
 
-// a padawan's run into the queue: TRAIN carries on from its own network toward the player it copies,
-// PRACTICE carries on from its own network; each with its options (the pop-ups TRAIN and PRACTICE open first)
-static void Pad_Run( int n, qboolean practice ) {
+// a padawan's run into the queue: REFLECTION carries on from its own network toward the player it copies, COMBAT
+// and NAVIGATION TRAINING carry on from its own network; each with its options (the pop-ups their buttons open first)
+static void Pad_Run( int n, int run ) {
 	std::string	id = Pad_Value( n, "id" ), net = Pad_Value( n, "net" ), who = Pad_Who( n ), name = Pad_Value( n, "n" );
 	char		clean[64];
 
@@ -884,7 +920,7 @@ static void Pad_Run( int n, qboolean practice ) {
 	if ( !Pad_NetThere( net ) ) {
 		net = Pad_NewNetwork( n, "" );			// (none yet, or it went: the base network's copy; none at all: from scratch)
 	}
-	std::string line = va( "--kind %s --minutes %g --padawan %s", practice ? "practice" : "copy", Train_Minutes( practice ), id.c_str() );
+	std::string line = va( "--kind %s --minutes %g --padawan %s", Run_Kind( run ), Train_Minutes( run ), id.c_str() );
 
 	if ( who.find_first_of( " \"" ) == std::string::npos ) {
 		line += " --person " + who;			// (practice: its person's maps)
@@ -892,11 +928,12 @@ static void Pad_Run( int n, qboolean practice ) {
 	if ( !net.empty() ) {
 		line += " --from " + net;
 	}
-	line += " --args \"" + ( practice ? Pad_PracticeArgs() : Pad_TrainArgs() ) + Pad_TeachArgs( n ) + "\"";
-	if ( practice ) {
+	line += " --args \"" + ( run == RUN_COMBAT ? Pad_PracticeArgs() : run == RUN_NAVIGATE ? Pad_NavigateArgs() : Pad_TrainArgs() )
+		+ Pad_TeachArgs( n ) + "\"";
+	if ( run != RUN_REFLECT ) {
 		Pad_WriteMaps();
 	}
-	Train_Queue( line, practice, va( "%s %s, up to %g minutes", practice ? "combat training of" : "reflection of", clean, Train_Minutes( practice ) ) );
+	Train_Queue( line, run, va( "%s of %s, up to %g minutes", Run_Word( run ), clean, Train_Minutes( run ) ) );
 }
 
 // a new network a run made (training/finished.txt, "<padawan or -> <file>" a line): a padawan's is its own at
@@ -981,6 +1018,9 @@ static std::string Pad_State( const std::string &id, std::map<std::string, std::
 		if ( v["kind"] == "practice" ) {
 			return va( "Combat training: round %i%s", atoi( v["rounds"].c_str() ), v["skill"].empty() ? "" : va( ", skill %s", v["skill"].c_str() ) );
 		}
+		if ( v["kind"] == "navigation" ) {
+			return va( "Navigation training: round %i", atoi( v["rounds"].c_str() ) );
+		}
 		return va( "Reflecting %i%%", mins > 0 ? Com_Clampi( 0, 100, (int)( el / ( mins * 60 ) * 100 ) ) : 0 );
 	}
 	for ( size_t i = 0; i < lines.size(); i++ ) {
@@ -994,7 +1034,7 @@ static std::string Pad_State( const std::string &id, std::map<std::string, std::
 	// its last run went wrong (training/status.txt keeps that until the next run starts): said, with why, not Idle
 	if ( !tr.running && v["state"] == "failed" && !Q_stricmp( v["padawan"].c_str(), id.c_str() ) ) {
 		*run = 3;
-		return va( "Its last %s failed: %s", v["kind"] == "practice" ? "combat training" : "reflection",
+		return va( "Its last %s failed: %s", Run_Word( Run_Of( v["kind"] ) ),
 			v["message"].empty() ? "see ai_padawan/training/train.log" : v["message"].c_str() );
 	}
 	return "Idle";
@@ -1048,7 +1088,7 @@ static std::string Pad_NetKind( const std::string &name ) {
 	}
 	// (whole-network practice, before COMBAT TRAINING, wrote "practice")
 	return kind == "combat" ? "combat training" : kind == "practice" ? "combat training (whole network)"
-		: kind == "copy" ? "reflection" : kind;
+		: kind == "navigation" ? "navigation training" : kind == "copy" ? "reflection" : kind;
 }
 
 // A network's Self-Reported Grade, from its report (networks/<name>.json, "grade": { "grade": <0 to 5>, ... }, written
@@ -1175,15 +1215,16 @@ static void Pad_ShowStarts( void ) {
 
 /*
 What a padawan's network file holds beside its copy (trainer/network.py, "parts"; read from its header): its intent
-model (REFLECTION learns it: when its person fights) and its combat specialist (COMBAT TRAINING); only those it has
-are named. "" for no file.
+model (REFLECTION learns it: when its person fights), its goals (REFLECTION too: what its person does out of a
+fight), its combat specialist (COMBAT TRAINING) and its navigation specialist (NAVIGATION TRAINING); only those it
+has are named. "" for no file.
 */
 static std::string Pad_NetParts( const std::string &name ) {
 	fileHandle_t	f;
 	int				len = name.empty() ? -1 : FS_AIPadawanOpenRead( va( "networks/%s.jkpn", name.c_str() ), &f );
 	unsigned		head[3] = { 0, 0, 0 };
 	std::string		header;
-	qboolean		intent, combat;
+	qboolean		intent, goals, combat, navigation;
 
 	if ( len < 0 || !f ) {
 		return "";
@@ -1195,8 +1236,11 @@ static std::string Pad_NetParts( const std::string &name ) {
 	FS_FCloseFile( f );
 	header = "\n" + header;
 	intent = (qboolean)( header.find( "\nintent." ) != std::string::npos );
+	goals = (qboolean)( header.find( "\ngoals." ) != std::string::npos );
 	combat = (qboolean)( header.find( "\ncombat 1" ) != std::string::npos );
-	return va( " Its parts: copy%s%s.", intent ? ", intent model" : "", combat ? ", combat specialist" : "" );
+	navigation = (qboolean)( header.find( "\nnavigation 1" ) != std::string::npos );
+	return va( " Its parts: copy%s%s%s%s.", intent ? ", intent model" : "", goals ? ", goals" : "", combat ? ", combat specialist" : "",
+		navigation ? ", navigation specialist" : "" );
 }
 
 #define PAGE_HISTORY	6			// networks a padawan's page lists
@@ -1225,10 +1269,23 @@ static void Pad_ShowPage( std::map<std::string, std::string> &v, qboolean full )
 		int el = atoi( v["elapsed"].c_str() ) / 60, mins = (int)atof( v["minutes"].c_str() );
 
 		if ( v["state"] == "grading" ) {
-			prog[0] = va( "Its %s is done and its new network written.", v["kind"] == "practice" ? "combat training" : "reflection" );
+			prog[0] = va( "Its %s is done and its new network written.", Run_Word( Run_Of( v["kind"] ) ) );
 			prog[1] = va( "Testing it for its Self-Reported Grade: duels with a stock bot at each skill%s.",
 				v["grading"].empty() ? "" : va( ", game %s", v["grading"].c_str() ) );
 			prog[2] = "Lightsabers only; Force Jump, Saber Attack and Saber Defend at their highest.";
+		} else if ( v["kind"] == "navigation" ) {
+			prog[0] = va( "Navigation training for %i of %i minutes: %i round%s of games and drills played.", el, mins,
+				atoi( v["rounds"].c_str() ), atoi( v["rounds"].c_str() ) == 1 ? "" : "s" );
+			if ( !v["map"].empty() ) {
+				prog[1] = va( "The map now: %s.", v["map"].c_str() );
+			}
+			if ( !v["score"].empty() ) {
+				prog[2] = va( "Score (places reached less stuck and dying, a minute): %s now, %s at the start%s%s.", v["score"].c_str(),
+					v["first"].empty() ? "-" : v["first"].c_str(), v["best"].empty() ? "" : "; the best so far: ", v["best"].c_str() );
+			}
+			if ( !v["versus"].empty() ) {
+				prog[3] = v["versus"] + ".";
+			}
 		} else if ( v["kind"] == "practice" ) {
 			prog[0] = va( "Combat training for %i of %i minutes: %i round%s of games played.", el, mins, atoi( v["rounds"].c_str() ),
 				atoi( v["rounds"].c_str() ) == 1 ? "" : "s" );
@@ -1375,7 +1432,7 @@ static void Pad_ShowStates( std::map<std::string, std::string> &v ) {
 		Train_Set( va( "ui_ai_padawanRowName%i", n ), Pad_Value( n, "n" ).c_str() );
 		text = Pad_State( id, v, lines, &run );
 		if ( run == 3 ) {		// (its page says why)
-			text = va( "Its last %s failed: see its page", v["kind"] == "practice" ? "combat training" : "reflection" );
+			text = va( "Its last %s failed: see its page", Run_Word( Run_Of( v["kind"] ) ) );
 		}
 		// its training, then its duelling once it is public (its Bonsai Grade is the icon beside its name); a padawan
 		// that is not public: its Self-Reported Grade, once its network was tested
@@ -1546,8 +1603,10 @@ static void Train_Set( const char *name, const char *value ) {
 static void Train_Show( std::map<std::string, std::string> &v ) {
 	const std::string	&s = v["state"];
 	const char			*mode = "train", *text;
-	qboolean			practice = (qboolean)( v["kind"] == "practice" );
-	const char			*Run = practice ? "Combat training" : "Reflection", *run = practice ? "combat training" : "reflection";
+	const int			kind = Run_Of( v["kind"] );
+	qboolean			practice = (qboolean)( kind != RUN_REFLECT );		// (combat or navigation training: games, not copying)
+	const char			*Run = kind == RUN_COMBAT ? "Combat training" : kind == RUN_NAVIGATE ? "Navigation training" : "Reflection";
+	const char			*run = Run_Word( kind );
 	int					right = v["right"].empty() ? -1 : (int)( atof( v["right"].c_str() ) * 100 + 0.5f );
 
 #ifndef _WIN32
@@ -1574,9 +1633,9 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 		int el = atoi( v["elapsed"].c_str() ), rounds = atoi( v["rounds"].c_str() );
 
 		mode = "stop";
-		text = va( "Combat training%s: %i of %g minutes, %i round%s of games%s. STOP ends it, keeping the network you have.",
+		text = va( "%s%s: %i of %g minutes, %i round%s of games%s. STOP ends it, keeping the network you have.", Run,
 			s == "paused" ? " (waiting while you play)" : "", el / 60, atof( v["minutes"].c_str() ), rounds, rounds == 1 ? "" : "s",
-			v["skill"].empty() ? "" : va( ", against stock bots of skill %s", v["skill"].c_str() ) );
+			v["skill"].empty() || kind == RUN_NAVIGATE ? "" : va( ", against stock bots of skill %s", v["skill"].c_str() ) );
 	} else if ( tr.running && ( s == "training" || s == "paused" ) ) {
 		int el = atoi( v["elapsed"].c_str() );
 
@@ -1594,7 +1653,8 @@ static void Train_Show( std::map<std::string, std::string> &v ) {
 		mode = "stop";
 		text = va( "%s is starting.", Run );
 	} else if ( Train_Going( s ) ) {
-		text = va( "The last %s ended without finishing (the trainer was closed). %s starts again.", run, practice ? "COMBAT TRAINING" : "REFLECTION" );
+		text = va( "The last %s ended without finishing (the trainer was closed). %s starts again.", run,
+			kind == RUN_COMBAT ? "COMBAT TRAINING" : kind == RUN_NAVIGATE ? "NAVIGATION TRAINING" : "REFLECTION" );
 	} else if ( s == "done" && !v["out"].empty() && !Q_stricmpn( v["out"].c_str(), "pad_", 4 ) ) {
 		// a padawan's run (its page, the queue): its own next network, which plays that padawan, not the base network
 		std::string	net = v["out"].substr( 0, v["out"].rfind( '.' ) );
@@ -1827,15 +1887,15 @@ static void CL_AIPadawanTrain_f( void ) {
 		int			n = Pad_Find( Cmd_Argv( 2 ) );
 		const char	*what = Cmd_Argv( 3 );
 
-		if ( n < 0 || ( Q_stricmp( what, "train" ) && Q_stricmp( what, "practice" ) ) ) {
-			Com_Printf( "ai_padawan_train padawan <padawan's id> train|practice%s\n", n < 0 ? ": no AI Padawan has that id" : "" );
+		if ( n < 0 || ( Q_stricmp( what, "train" ) && Q_stricmp( what, "practice" ) && Q_stricmp( what, "navigate" ) ) ) {
+			Com_Printf( "ai_padawan_train padawan <padawan's id> train|practice|navigate%s\n", n < 0 ? ": no AI Padawan has that id" : "" );
 			return;
 		}
-		Pad_Run( n, (qboolean)!Q_stricmp( what, "practice" ) );
+		Pad_Run( n, !Q_stricmp( what, "practice" ) ? RUN_COMBAT : !Q_stricmp( what, "navigate" ) ? RUN_NAVIGATE : RUN_REFLECT );
 	} else if ( !arg[0] || !Q_stricmp( arg, "start" ) || !Q_stricmp( arg, "practice" ) ) {
 		Train_Start( (qboolean)!Q_stricmp( arg, "practice" ) );
 	} else {
-		Com_Printf( "ai_padawan_train [start | practice | padawan <id> train|practice | stop [<id>] | takeout <id> | queue | cpu | cuda | cancel | status]\n" );
+		Com_Printf( "ai_padawan_train [start | practice | padawan <id> train|practice|navigate | stop [<id>] | takeout <id> | queue | cpu | cuda | cancel | status]\n" );
 		return;
 	}
 	CL_AIPadawanTrain_Frame();
@@ -1846,6 +1906,9 @@ void CL_AIPadawanTrain_Init( void ) {
 	cl_ai_padawanTrainPause = Cvar_Get( "cl_ai_padawanTrainPause", "0", CVAR_ARCHIVE );
 	cl_ai_padawanTrainMinutes = Cvar_Get( "cl_ai_padawanTrainMinutes", "10", CVAR_ARCHIVE );
 	cl_ai_padawanPracticeMinutes = Cvar_Get( "cl_ai_padawanPracticeMinutes", "60", CVAR_ARCHIVE );
+	cl_ai_padawanNavigateMinutes = Cvar_Get( "cl_ai_padawanNavigateMinutes", "60", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanNavigateCustom", "90", CVAR_ARCHIVE );
+	Cvar_Get( "cl_ai_padawanNavigateDrills", "30", CVAR_ARCHIVE );		// (percent of its games)
 	Cvar_Get( "cl_ai_padawanTrainCustom", "45", CVAR_ARCHIVE );		// (Custom: ...Minutes -1)
 	Cvar_Get( "cl_ai_padawanPracticeCustom", "90", CVAR_ARCHIVE );
 	// a padawan's practice and training options (Pad_PracticeArgs, Pad_TrainArgs)

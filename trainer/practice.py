@@ -61,6 +61,17 @@ it was kept at, no help toward opponents, held to the copy its first practice be
 another stay in its players' style), its practised self the first older version it plays; its report counts the
 practices, rounds and hours of play so far. Each run's first round learns what to expect before it changes the
 network (--warmup).
+
+NAVIGATION TRAINING (train.py --kind navigation) runs the same way for the navigation specialist (navigation.py): the
+steps it chose (a goal of hunt, escape, item or roam: goals.py, the file's goals model, learned from its person's
+play first if it has none) teach it, with navigation.py's rewards (the way there shortened, arrivals, enemies found
+sooner, new places; stuck and dying cost); the copy, the intent and goals models and the combat specialist are
+written back as they were. Some games are drills (--drills, a share): two learners alone, sent by the engine to high
+places reached by jumps, places that show much of the map and the edge of what they see (sv_ai_padawanDrill). The
+games use the walking maps of the AI Padawans' folder (walking/, walking.py), and what the learners walk is added
+round by round, and to the folder's at the end. Its person's own going places is copied alongside, with the way to
+where they went as its goal (navigation.hindsight). The stock bots stay at their skill; it keeps the round that
+arrived most (less stuck and dying) a minute.
 """
 import json
 import math
@@ -79,10 +90,13 @@ from torch import nn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import corpus  # noqa: E402
+import goals  # noqa: E402
 import intent  # noqa: E402
+import navigation  # noqa: E402
 import network  # noqa: E402
 import observations  # noqa: E402
 import train  # noqa: E402
+import walking  # noqa: E402
 
 STOCK_BOTS = ["Kyle", "Desann", "Tavion", "Lando"]          # Jedi Knight II's own bots
 SABER_ONLY = 0xFFFF & ~(1 << 2)                             # g_weaponDisable: every weapon but the saber (WP_SABER 2)
@@ -169,9 +183,10 @@ class Servers:
         self.procs = []
         self.force = []                                     # (the Force Rules of its games: "+set" lines)
 
-    def start(self, rnd, learners, stock, skill, league):
+    def start(self, rnd, learners, stock, skill, league, drills=None):
         """Starts a round: count servers, each a game. learners: how many AI Padawans of the network being learned
-        each server has; league: [network name or None] per server; returns what each plays."""
+        each server has; league: [network name or None] per server; drills: [True: a drill, its learners alone, sent
+        where drills go (NAVIGATION TRAINING)] per server; returns what each plays."""
         games = []
         (self.work / "rounds").mkdir(parents=True, exist_ok=True)
         frames = int(self.game_minutes * 60 * 20)
@@ -189,16 +204,17 @@ class Servers:
                                "c1", "1", "c2", "1", "s", "4", "id", "league", "net", league[k]])
                 lines.append(f'ai_padawan_add "{line}"')
             # each of the game's own bots once, in a random order; more than there are: round again
-            names = [n for _ in range(-(-stock // len(STOCK_BOTS))) for n in self.rng.permutation(STOCK_BOTS)][:stock]
+            drill = bool(drills and drills[k])
+            names = [n for _ in range(-(-stock // len(STOCK_BOTS))) for n in self.rng.permutation(STOCK_BOTS)][:0 if drill else stock]
             for name in names:
                 lines.append(f"addbot {name} {skill}")
             lines += [f"wait {frames}", "quit"]
-            game = self.game(k, lines, f"rounds/r{rnd}_s{k}.obs")
-            game.update(map=gmap, league=league[k], skill=skill)
+            game = self.game(k, lines, f"rounds/r{rnd}_s{k}.obs", ["+set", "sv_ai_padawanDrill", "1"] if drill else [])
+            game.update(map=gmap, league=league[k], skill=skill, drill=drill)
             games.append(game)
         return games
 
-    def game(self, k, lines, obs):
+    def game(self, k, lines, obs, extra=()):
         """Starts server k on a game: lines, the commands it runs (its map first: what the command line gives after
         +exec runs after all of the file); obs, the file its AI Padawans' steps go to (in the work folder). Returns
         where its files are: {obs, log, home}."""
@@ -212,7 +228,7 @@ class Servers:
                "+set", "sv_master1", "", "+set", "sv_turbo", "1", "+set", "bot_enable", "1", "+set", "sv_maxclients", "10",
                "+set", "g_gametype", "0", "+set", "fraglimit", "0", "+set", "timelimit", "0", "+set", "sv_gameRecord", "0",
                "+set", "sv_ai_padawanNet", "current", "+set", "sv_ai_padawanTemp", "1", "+set", "sv_ai_padawanObs", "2",
-               "+set", "sv_ai_padawanObsFile", obs, *self.force, "+exec", "practice"]
+               "+set", "sv_ai_padawanObsFile", obs, *self.force, *extra, "+exec", "practice"]
         flags = 0
         if os.name == "nt":
             flags = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
@@ -307,7 +323,8 @@ def carry_on(start, nets, args):
     prev = None
     try:
         report = json.loads(start.with_suffix(".json").read_text(encoding="utf-8"))
-        prev = report if report.get("kind") in ("practice", "combat") else None
+        kinds = ("navigation",) if getattr(args, "kind", "") == "navigation" else ("practice", "combat")
+        prev = report if report.get("kind") in kinds else None
     except (OSError, ValueError):
         pass
     teacher = start
@@ -453,7 +470,7 @@ def other_networks(nets, leave_out, most=8, padawan="", pads=True, older=True, o
             report = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             report = {}
-        if report.get("kind") not in ("practice", "combat") and no_better_than_guessing(report):
+        if report.get("kind") not in ("practice", "combat", "navigation") and no_better_than_guessing(report):
             out[path.stem] = "no better than guessing"
         elif len(keep) >= most:
             out[path.stem] = f"past the newest {most}"
@@ -538,10 +555,28 @@ def practice(args, status):
             log("  it had no intent model: one was learned from its person's play first (REFLECTION learns it too)")
         except intent.TooLittle as e:
             raise train.NothingToLearn(f"combat training needs to know when it fights, and {e}")
-    fighter_start = whole.part("combat") if whole.has("combat") else copy_net
+    nav = getattr(args, "kind", "") == "navigation"
+    word = "navigation training" if nav else "combat training"
+    goals_net, goals_said = (whole.part("goals"), "its own") if whole.has("goals") else (None, "")
+    if nav and goals_net is None:
+        try:
+            goals_net, _r = goals.learn([data / "me"], intent_net, person=getattr(args, "person", None) or "me", say=log)
+            goals_said = "learned first, from its person's play"
+            log("  it had no goals model: one was learned from its person's play first (REFLECTION learns it too)")
+        except intent.TooLittle as e:
+            raise train.NothingToLearn(f"navigation training needs to know where its person goes, and {e}")
+    fighter_kept = whole.part("combat") if whole.has("combat") else None
+    navigator_kept = whole.part("navigation") if whole.has("navigation") else None
+    # the specialist it learns (the other parts are written back as they were)
+    if nav:
+        fighter_start = navigator_kept if navigator_kept is not None else navigation.from_copy(copy_net)
+    else:
+        fighter_start = fighter_kept if fighter_kept is not None else copy_net
 
-    def bundled(fighter):
-        return network.bundle(copy_net, fighter, intent_net)
+    def bundled(learned):
+        if nav:
+            return network.bundle(copy_net, fighter_kept, intent_net, goals_net, learned)
+        return network.bundle(copy_net, learned, intent_net, goals_net, navigator_kept)
 
     work = data / "training" / "practice"
     shutil.rmtree(work, ignore_errors=True)
@@ -561,9 +596,14 @@ def practice(args, status):
         except (OSError, AttributeError):
             return False
 
-    log(f"combat training: from {start.name} ({'its combat specialist' if whole.has('combat') else 'a combat specialist begun as its copy'}; "
-        f"intent model {intent_said}), {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
-        f"learning on {device}")
+    if nav:
+        log(f"navigation training: from {start.name} ({'its navigation specialist' if navigator_kept is not None else 'a navigation specialist begun as its copy'}; "
+            f"intent model {intent_said}, goals {goals_said}), {count} servers at once, {args.game_minutes:g} minutes a game, "
+            f"{args.drills:.0%} of them drills, on {', '.join(maps)}, learning on {device}")
+    else:
+        log(f"combat training: from {start.name} ({'its combat specialist' if whole.has('combat') else 'a combat specialist begun as its copy'}; "
+            f"intent model {intent_said}), {count} servers at once, {args.game_minutes:g} minutes a game, on {', '.join(maps)}, "
+            f"learning on {device}")
     if maps_why:
         log(f"  the maps: {maps_why.lstrip('; ')}")
     if args.force_disable or fixed.strip("0") or args.saber_only or args.skill_fixed:
@@ -572,11 +612,17 @@ def practice(args, status):
     if was["prev"]:
         log(f"  carrying on: {was['runs']} practice{'' if was['runs'] == 1 else 's'} before, {was['rounds']} rounds; "
             f"the stock bots at skill {was['skill']}; held to {was['teacher'].name}")
-    status.set(state="training", kind="practice", device=device, message=f"combat training {start.stem}")
+    status.set(state="training", kind="navigation" if nav else "practice", device=device, message=f"{word} {start.stem}")
 
     # round 0 plays the network as it is; its files give the version of what a bot sees this engine makes, and the
     # model is made for that
     bundled(fighter_start).save(work / "networks" / "current.jkpn")
+    # the walking maps its games use (the folder's own: fs_aiPadawanPath is the work folder), grown round by round with
+    # what its learners walk (walking_added: what goes back to the folder's at the end)
+    walk_dir, added_dir = work / "walking", work / "walking_added"
+    walk_dir.mkdir()
+    for wm in sorted((data / "walking").glob("*.jkpw")) if (data / "walking").is_dir() else []:
+        shutil.copy2(wm, walk_dir / wm.name)
     servers = Servers(args.engine, args.basepath, work, maps, count, args.game_minutes, rng)
     servers.force = ["+set", "g_forcePowerDisable", str(args.force_disable), "+set", "g_forcePowerFixed", fixed,
                      "+set", "g_weaponDisable", str(SABER_ONLY if args.saber_only else 0)]
@@ -615,6 +661,8 @@ def practice(args, status):
     best, report_rounds = None, []
     versus, first_score = {}, None                         # (for the padawan's page: how it does against each, at the start)
     began, paused_for, rnd, steps_total, combat_steps = time.time(), 0.0, 0, 0, 0
+    nav_tot = {k: 0.0 for k in ("arrivals", "stucks", "falls", "found", "explored", "nav_steps", "took_s", "took_n",
+                                "hunt_s", "hunt_n", "deaths")}
 
     def elapsed():
         return time.time() - began - paused_for
@@ -631,11 +679,16 @@ def practice(args, status):
             status.set(state="training")
             continue
         # a round of games
-        learners, leagues = [], []
+        learners, leagues, drills = [], [], []
         for k in range(count):
             n_learn = args.learners
             pick = None
             pool = league + others + public_near(publics, skill)
+            drills.append(bool(nav and rng.random() < args.drills))
+            if drills[-1]:
+                learners.append(2)                      # (a drill: two learners alone)
+                leagues.append(None)
+                continue
             if pool and rng.random() < 0.5:
                 weights = np.array([math.exp(-league_score.get(name, 0.0)) for name in pool])
                 pick = pool[int(rng.choice(len(pool), p=weights / weights.sum()))]
@@ -644,7 +697,10 @@ def practice(args, status):
             learners.append(n_learn)
             leagues.append(pick)
         t0 = time.time()
-        games = servers.start(rnd, learners, args.stock, skill, leagues)
+        known = {}                                      # (the places of each map's walking map as the round began)
+        for gmap in servers.maps:
+            known[gmap] = navigation.known_cells(walk_dir / f"{gmap}.jkpw") if nav else None
+        games = servers.start(rnd, learners, args.stock, skill, leagues, drills)
         finished = servers.wait(stopping, timeout=max(120, args.game_minutes * 60 * 3))
         if stopping():
             raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
@@ -662,7 +718,10 @@ def practice(args, status):
                 info = clients.get(client, {})
                 if not (rows["flags"][0] & observations.FLAG_NETWORK) or info.get("net") != "current" or len(rows) < 80:
                     continue
-                seqs.append({"rows": np.array(rows), "league": g["league"], "spec": obs.spec})
+                seqs.append({"rows": np.array(rows), "league": g["league"], "spec": obs.spec, "known": known.get(g["map"])})
+            if nav:                                     # (where its learners walked: the walking maps grow)
+                for folder in (walk_dir, added_dir):
+                    walking.build([g["obs"]], folder, say=lambda *_a: None, padawans=True)
             g["obs"].unlink(missing_ok=True)
             g["obs"].with_suffix(".clients").unlink(missing_ok=True)
         if not seqs:
@@ -677,7 +736,7 @@ def practice(args, status):
             if int(copy_net.header["spec"]) != spec.hash:
                 raise train.NothingToLearn("its copy was made for an older version of what a bot sees: REFLECTION makes it "
                                            "again first")
-            model = train.A1.from_network(fighter_start, spec).to(device)
+            model = train.A1.from_network(fighter_start, spec, goal=navigation.GOAL if nav else None).to(device)
             teacher = train.A1.from_network(was["teacher"], spec).to(device).eval()
             for p in teacher.parameters():
                 p.requires_grad_(False)
@@ -693,6 +752,12 @@ def practice(args, status):
             opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad] + list(critic.parameters()),
                                     lr=args.lr, weight_decay=0)
             try:
+                if nav:
+                    # its person's own going places, with the way to where they went (hindsight goals)
+                    me = model.styles.index("me") if "me" in model.styles else -1
+                    human = [(w, me, None, gi) for w, gi in navigation.hindsight([data / "me"], spec, walk_dir, args.window,
+                                                                                 rng=rng, say=log)]
+                    raise StopIteration
                 # the players' own fights: the windows of their play its intent model has in combat (half or more)
                 _spec, parts, _who, styles_c = train.from_data(str(data), spec)
                 for p, row in parts:
@@ -702,13 +767,16 @@ def practice(args, status):
                     starts = np.nonzero(fight[args.window:] - fight[:-args.window] >= args.window / 2)[0]
                     if len(starts):
                         human.append((p, model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles
-                                      else -1, starts))
+                                      else -1, starts, None))
+            except StopIteration:
+                pass
             except Exception as e:                       # (no corpus: practice without copying alongside)
                 log(f"  the players' own play is not copied alongside: {e}")
-            log(f"  the combat specialist: {sum(p.numel() for p in model.parameters()):,} weights, made for version "
-                f"{spec.version}; {len(human)} stretches of the players' own fights to copy alongside")
+            log(f"  the {'navigation' if nav else 'combat'} specialist: {sum(p.numel() for p in model.parameters()):,} weights, "
+                f"made for version {spec.version}; {len(human)} stretches of the players' own "
+                f"{'going places' if nav else 'fights'} to copy alongside")
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
-        shaping = was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
+        shaping = 0.0 if nav else was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
         stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
                       warm=args.warmup if rnd == 0 else 0, stopping=stopping, taught=taught)
         if stats is None:
@@ -717,9 +785,15 @@ def practice(args, status):
         combat_steps += stats["combat_steps"]
         rnd += 1
 
-        # how it did: kills less deaths a minute, of the network's AI Padawans
+        # how it did: kills less deaths a minute, of the network's AI Padawans (navigation: arrivals less stuck and
+        # dying a minute of the steps it chose)
         minutes = stats["steps"] * spec.step / 60000
         score = (stats["kills"] - stats["deaths"] - stats["suicides"]) / max(minutes, 1e-6)
+        if nav:
+            for k in nav_tot:
+                nav_tot[k] += stats.get(k, 0.0)
+            nav_min = stats.get("nav_steps", 0.0) * spec.step / 60000
+            score = (stats["arrivals"] - 0.5 * stats["stucks"] - stats["deaths"]) / max(nav_min, 1e-6)
         perf = score if perf is None else 0.8 * perf + 0.2 * score
         for name in set(g["league"] for g in games if g["league"]):
             mine = [s for s in stats["per_seq"] if s["league"] == name]
@@ -733,17 +807,27 @@ def practice(args, status):
                "kl": round(stats["kl"], 4), "entropy": round(stats["entropy"], 3), "value_loss": round(stats["value_loss"], 4),
                "games_s": round(took_games, 1), "learn_s": round(stats["seconds"], 1), "shaping": round(shaping, 3),
                "combat": round(stats["combat_steps"] / max(1, stats["steps"]), 3)}
+        if nav:
+            row.update({"navigation": row.pop("combat"), "drills": sum(1 for g in games if g.get("drill")),
+                        "arrivals": stats["arrivals"], "stucks": stats["stucks"], "falls": stats["falls"],
+                        "found": stats["found"], "explored": stats["explored"]})
+            log(f"  round {rnd}: {minutes:.0f} min of play ({row['navigation']:.0%} going places, learned from; "
+                f"{row['drills']} drill{'' if row['drills'] == 1 else 's'}), arrivals {stats['arrivals']:.0f}, stuck "
+                f"{stats['stucks']:.0f}, falls {stats['falls']:.0f}, enemies found {stats['found']:.0f}, new places "
+                f"{stats['explored']:.0f} (score {score:+.2f}/min, avg {perf:+.2f}), KL {stats['kl']:.3f}, "
+                f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
+        else:
+            log(f"  round {rnd}: skill {skill}, {minutes:.0f} min of play ({row['combat']:.0%} in combat, learned from), "
+                f"kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} "
+                f"(score {score:+.2f}/min, avg {perf:+.2f}), dealt {row['dealt_per_min']}/min, KL {stats['kl']:.3f}, "
+                f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
         report_rounds.append(row)
-        log(f"  round {rnd}: skill {skill}, {minutes:.0f} min of play ({row['combat']:.0%} in combat, learned from), "
-            f"kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} "
-            f"(score {score:+.2f}/min, avg {perf:+.2f}), dealt {row['dealt_per_min']}/min, KL {stats['kl']:.3f}, "
-            f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
         # the best so far: the highest skill, then the best average at it (after a few rounds there)
         at_skill = [r for r in report_rounds if r["skill"] == skill]
         if len(at_skill) >= 3 and (best is None or skill > best["skill"] or (skill == best["skill"] and perf > best["avg"])):
             best = {"skill": skill, "avg": perf, "round": rnd, "state": {k: v.detach().clone() for k, v in model.state_dict().items()}}
         # the stock bots' skill follows how it does (unless it is to stay: --skill-fixed)
-        if args.skill_fixed:
+        if args.skill_fixed or nav:
             pass
         elif len(at_skill) >= 4 and perf > args.promote and skill < 5:
             skill += 1
@@ -782,15 +866,16 @@ def practice(args, status):
     status.set(state="writing", elapsed=int(elapsed()))
     if best is not None:
         model.load_state_dict(best["state"])
-        log(f"kept the network of round {best['round']}: the best at skill {best['skill']} of the stock bots")
+        log(f"kept the network of round {best['round']}: " + ("the most arrivals a minute" if nav else
+                                                             f"the best at skill {best['skill']} of the stock bots"))
     out = Path(args.out)
     net = bundled(model.to_file(spec.hash))
     total_steps = was["steps"] + steps_total
     net.header["practised"] = f"{was['rounds'] + rnd}"
     net.save(out)
-    report = {"kind": "combat", "from": start.name, "teacher": was["teacher"].name, "rounds": report_rounds,
+    report = {"kind": "navigation" if nav else "combat", "from": start.name, "teacher": was["teacher"].name, "rounds": report_rounds,
               "parts": net.parts(), "intent": intent_said, "combat_share": round(combat_steps / max(1, steps_total), 3),
-              "steps": steps_total, "start_skill": was["skill"], "shaping": was["shaping"], "skill": skill,
+              "steps": steps_total, "start_skill": was["skill"], "shaping": 0.0 if nav else was["shaping"], "skill": skill,
               "kept_round": best["round"] if best else rnd, "kept_skill": best["skill"] if best else skill,
               "kept_score": round(best["avg"], 3) if best else None, "device": device, "styles": model.styles,
               "servers": count, "maps": maps, "minutes": round(elapsed() / 60, 1),
@@ -812,6 +897,20 @@ def practice(args, status):
                           "vs_padawans": bool(args.vs_padawans), "older": bool(args.older), "others": bool(args.others),
                           "public": bool(getattr(args, "public", 1)),
                           "force_disable": args.force_disable, "force_fixed": fixed, "saber_only": bool(args.saber_only)}}
+    if nav:
+        hours = nav_tot["nav_steps"] * spec.step / 3600000
+        report.pop("combat_share", None)
+        report.update({"goals": goals_said, "navigation_share": round(combat_steps / max(1, steps_total), 3),
+                       "drills": args.drills,
+                       "arrivals_per_min": round(nav_tot["arrivals"] / max(hours * 60, 1e-6), 2),
+                       "seconds_to_target": navigation.mean_or_none(nav_tot["took_s"], nav_tot["took_n"]),
+                       "seconds_to_find": navigation.mean_or_none(nav_tot["hunt_s"], nav_tot["hunt_n"]),
+                       "stucks_per_hour": round(nav_tot["stucks"] / max(hours, 1e-6), 1),
+                       "falls_per_hour": round(nav_tot["falls"] / max(hours, 1e-6), 1),
+                       "enemies_found": int(nav_tot["found"]), "new_places": int(nav_tot["explored"]),
+                       "walking_maps": navigation.merge_back(added_dir, data / "walking", say=log) if added_dir.is_dir() else {}})
+        if added_dir.is_dir():                          # (kept apart too: REFLECTION makes walking/ again from its
+            navigation.merge_back(added_dir, data / "walking_added", say=lambda *_a: None)   # person's play and these)
     out.with_suffix(".json").write_text(json.dumps(report, indent=1))
     log(f"wrote {out}: practised {rnd} rounds, {steps_total * spec.step / 3600000:.1f} hours of play"
         + (f" ({report['total_rounds']} rounds, {report['total_hours']:g} hours in {report['runs']} practices)" if was["prev"] else ""))
@@ -833,32 +932,39 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
     data, per_seq = [], []
     mine = own_style(model, device)                      # (every AI Padawan of the network plays in its own style)
     theirs = [own_style(m, device) for _n, _w, m in taught]
+    kind = "navigation" if model.goal_in else "combat"
     tot = {"kills": 0.0, "deaths": 0.0, "dealt": 0.0, "taken": 0.0, "suicides": 0.0}
     fights = 0
     for s in seqs:
         rows = s["rows"]
-        r, parts = rewards(rows, spec, shaping)
-        for k in tot:
-            tot[k] += parts[k]
+        r, parts = navigation.rewards(rows, spec, s.get("known")) if kind == "navigation" else rewards(rows, spec, shaping)
+        for k in parts:
+            tot[k] = tot.get(k, 0.0) + parts[k]
         per_seq.append(dict(parts, league=s["league"], minutes=len(rows) * spec.step / 60000))
         t = train.tensors(rows, spec, device)
         logits_old = torch.as_tensor(np.ascontiguousarray(rows["logits"]), dtype=torch.float32, device=device)
         dead = torch.as_tensor(rows["selffloat"][:, spec.self_floats.index("dead")] > 0, device=device)
-        # the steps its combat specialist chose (the intent model said combat): the only ones its choices learn from
-        fight = rows["combat"] == 1 if "combat" in rows.dtype.names else np.zeros(len(rows), bool)
+        # the steps the specialist chose (its goals, or the intent model's combat): the only ones its choices learn from
+        fight = navigation.chosen(rows, kind)
         fights += int(fight.sum())
+        goal = None
+        if model.goal_in:
+            gf = rows["goalf"] if "goalf" in rows.dtype.names else np.zeros((len(rows), model.goal_in), np.float32)
+            goal = torch.as_tensor(np.ascontiguousarray(gf, np.float32), device=device)
         data.append({"t": t, "r": torch.as_tensor(r, device=device), "logits_old": logits_old, "dead": dead, "style": mine,
-                     "fight": torch.as_tensor(fight, device=device), "T": len(rows)})
+                     "fight": torch.as_tensor(fight, device=device), "T": len(rows), "goal": goal})
 
     def run_full(net, d, with_value):
         """The whole sequence, a window at a time: what it remembered at each window's start, its logits, values."""
         h, starts, logits, values = None, [], [], []
         x = [v.unsqueeze(0) for v in d["t"][:5]]
         style = None if d["style"] is None else d["style"].unsqueeze(0)
+        goal = d["goal"].unsqueeze(0) if net.goal_in and d.get("goal") is not None else None
         with torch.no_grad():
             for a in range(0, d["T"], W):
                 starts.append(torch.zeros(1, 1, net.G, device=device) if h is None else h.clone())
-                z, h = net.features(*(v[:, a:a + W] for v in x), hidden=h, style=style)
+                z, h = net.features(*(v[:, a:a + W] for v in x), hidden=h, style=style,
+                                    goal=None if goal is None else goal[:, a:a + W])
                 logits.append(net.head1(torch.relu(net.head0(z))))
                 if with_value:
                     values.append(critic(z).squeeze(-1))
@@ -895,7 +1001,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             pick = [chunks[j] for j in order[b0:b0 + args.batch]]
             L = W
             xs = [[] for _ in range(5)]
-            ch, bt, olp, adv, ret, mask, h0, th0, sty = [], [], [], [], [], [], [], [], []
+            ch, bt, olp, adv, ret, mask, h0, th0, sty, gl = [], [], [], [], [], [], [], [], [], []
             qh0 = [[] for _ in taught]
             for i, a, c in pick:
                 d = data[i]
@@ -910,6 +1016,8 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
                 for j in range(5):
                     xs[j].append(padded(d["t"][j][a:end]))
                 ch.append(padded(d["t"][5][a:end]))
+                if d.get("goal") is not None:
+                    gl.append(padded(d["goal"][a:end]))
                 bt.append(padded(d["t"][6][a:end]))
                 olp.append(padded(d["old_lp"][a:end]))
                 adv.append(padded(d["adv"][a:end]))
@@ -928,7 +1036,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             olp, adv, ret, mask = torch.stack(olp), torch.stack(adv), torch.stack(ret), torch.stack(mask)
             h0, th0 = torch.cat(h0, 1), torch.cat(th0, 1)
             style = None if sty[0] is None else torch.stack(sty)
-            z, _ = model.features(*x, hidden=h0, style=style)
+            z, _ = model.features(*x, hidden=h0, style=style, goal=torch.stack(gl) if gl else None)
             logits = model.head1(torch.relu(model.head0(z)))
             value = critic(z.detach()).squeeze(-1)
             with torch.no_grad():
@@ -968,25 +1076,32 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             stats["value_loss"] += v_loss.item()
             stats["n"] += 1
     n = max(1, stats["n"])
-    return {"steps": sum(d["T"] for d in data), "combat_steps": fights, "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
-            "value_loss": stats["value_loss"] / n, "seconds": time.time() - t0, "per_seq": per_seq, **tot}
+    return {**tot, "steps": sum(d["T"] for d in data), "combat_steps": fights, "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
+            "value_loss": stats["value_loss"] / n, "seconds": time.time() - t0, "per_seq": per_seq}
 
 
 def copy_loss(model, human, spec, device, rng, args):
-    """Copying a batch of the players' own fights (train.py's loss), with their styles: windows of their play the
-    intent model has in combat (human: [(stretch, style row, where such windows start)])."""
+    """Copying a batch of the players' own play (train.py's loss), with their styles: windows of their fights (the
+    intent model has them in combat), or of their going places with the way to where they went (navigation.hindsight).
+    human: [(stretch, style row, where such windows start (None: the stretch is one), goal inputs or None)]."""
     picks = rng.integers(0, len(human), size=min(16, len(human)))
     out = [[] for _ in range(7)]
-    rows_who = []
+    rows_who, gl = [], []
     for k in picks:
-        p, who, starts = human[int(k)]
-        a = int(starts[int(rng.integers(0, len(starts)))])
+        p, who, starts, gi = human[int(k)]
+        a = 0 if starts is None else int(starts[int(rng.integers(0, len(starts)))])
         t = train.tensors(p[a:a + args.window], spec, device)
         for j in range(7):
             out[j].append(t[j])
         rows_who.append(who)
+        if gi is not None:
+            gl.append(torch.as_tensor(gi[:len(t[0])], device=device))
+    if len({len(o) for o in out[0]}) > 1:          # (windows of different lengths: the shortest)
+        n = min(len(o) for o in out[0])
+        out = [[v[:n] for v in o] for o in out]
+        gl = [g[:n] for g in gl]
     x = [torch.stack(o) for o in out]
     style = model.style_of(torch.as_tensor(rows_who, device=device)) if model.D else None
-    logits, _ = model(*x[:5], style=style)
+    logits, _ = model(*x[:5], style=style, goal=torch.stack(gl) if gl and model.goal_in else None)
     loss, _each, _right = train.losses(model, logits, x[5], x[6])
     return loss

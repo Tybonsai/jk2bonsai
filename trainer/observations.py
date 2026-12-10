@@ -35,6 +35,12 @@ HITS = ("who", "hitby", "hitsto", "dealtto")
 # an intent model's score for the player at each step and whether its working setting had it in combat (since
 # 2026-12-09, the server's sv_ai_padawanIntent; trainer/intent.py): -1 when none scored it, as in a file from before
 INTENT = ("intent", "combat")
+# the goal the intent model's goals chose (since 2026-12-10, goals.py: GOALS' rows, 5 combat; -1 none chose), the
+# navigation specialist's goal inputs (walking.py GOAL_INPUTS; zeros when none), where it was going and the seconds the
+# way there took (goalto: x y z seconds), and what happened to its target (goalevent: 1 arrived, 2 stuck, 4 a new one):
+# a file from before has goal -1 and zeros
+GOAL = ("goal",)
+EVENT_ARRIVED, EVENT_STUCK, EVENT_NEW = 1, 2, 4
 # what version 3 of what a bot sees added to version 2 (its place on the map, which map, hearing): each at the end
 # of its part, so a version 2 observation is the first numbers of each part of a version 3 one
 ADDED_IN_3 = {"table": ["map"], "selffloat": ["placed", "posx", "posy", "posz", "mapyawsin", "mapyawcos"],
@@ -141,7 +147,7 @@ def conform(rows, spec_from, spec_to):
         if field not in rows.dtype.names:
             if field == "tally":
                 out["tally"][:, TALLIES.index("dealt")] = -1
-            elif field in HITS or field in INTENT:
+            elif field in HITS or field in INTENT or field in GOAL:
                 out[field] = -1
             continue
         if field in ("selffloat", "selfcat", "entfloat", "entcat"):

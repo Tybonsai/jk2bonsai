@@ -14,6 +14,8 @@ server): both make it from the same things, what a client is sent in a snapshot.
 #define PAD_STEP_MSEC	50			// a step: a choice is made once in this much of the game's time
 #define PAD_SLOTS		12			// things around it that it is told of
 #define PAD_PLAYERS		8			// of them, players at most
+#define PAD_GOAL_INPUTS		12			// a navigation specialist's goal inputs (ai_padawan_walk.h)
+enum { PGE_ARRIVED = 1, PGE_STUCK = 2, PGE_NEW = 4 };	// a target's events (goalEvent)
 #define PAD_FAR			1024.0f		// things that are not players are told of this near
 #define PAD_REMEMBER	5000		// a player out of sight is "last seen there" this long
 #define PAD_OBS_VERSION	3			// what it sees (3: its place on the map, the map, what it hears)
@@ -117,6 +119,14 @@ typedef struct {
 	// setting had it in combat (ai_padawan_intent.h; -1 when no intent model scored it)
 	float	intent;
 	int		combat;
+	// also not seen by a network: the goal its intent model's goals chose (ai_padawan_walk.h PG_*; -1: none chose)
+	// and its navigation specialist's goal inputs at this step (zeros when it plays none)
+	int		goal;
+	float	goalF[PAD_GOAL_INPUTS];
+	// and, for the trainer's rewards, where it is going (x y z) and the seconds the way there takes, and what
+	// happened to its target this step (PGE_*: arrived, stuck, a new one)
+	float	goalTo[4];
+	int		goalEvent;
 } padObs_t;
 
 typedef struct {
