@@ -40,11 +40,20 @@ INTENT = ("intent", "combat")
 # way there took (goalto: x y z seconds), and what happened to its target (goalevent: 1 arrived, 2 stuck, 4 a new one):
 # a file from before has goal -1 and zeros
 GOAL = ("goal",)
+# how far the player could run each of eight ways round (from where it faces, a fraction of 512 units) before a wall or a
+# drop (since 2026-12-11, version 4's files, and version 3's made version 4): what perception learns; -1 unknown
+ROOM = ("room",)
 EVENT_ARRIVED, EVENT_STUCK, EVENT_NEW = 1, 2, 4
 # what version 3 of what a bot sees added to version 2 (its place on the map, which map, hearing): each at the end
 # of its part, so a version 2 observation is the first numbers of each part of a version 3 one
 ADDED_IN_3 = {"table": ["map"], "selffloat": ["placed", "posx", "posy", "posz", "mapyawsin", "mapyawcos"],
               "selfcat": ["map"], "entfloat": ["heard"]}
+# what version 4 added to version 3 (2026-12-11, docs/ai-padawan.md "Version 4"): the depth view and the ground probe,
+# at the end of its own numbers (view<n><dist|height|floor|wall|sky|hazard>, probe<n><height|nofloor|blocked>)
+VIEW_RAYS, VIEW_NUMS, PROBES, PROBE_NUMS = 84, ("dist", "height", "floor", "wall", "sky", "hazard"), 8, ("height", "nofloor", "blocked")
+ADDED_IN_4 = {"selffloat": [f"view{i}{n}" for i in range(VIEW_RAYS) for n in VIEW_NUMS]
+              + [f"probe{i}{n}" for i in range(PROBES) for n in PROBE_NUMS]}
+ADDED = {3: ADDED_IN_3, 4: ADDED_IN_4}
 
 
 def fnv(text):
@@ -104,22 +113,34 @@ class Spec:
         return "".join(line + "\n" for line in self.text.splitlines() if line.partition(" ")[0] in keys)
 
     def older(self, version):
-        """This spec as an older version was (version 3 to 2: without what 3 added), with its hash."""
+        """This spec as an older version was (without what each later version added: 3 its place, the map and hearing,
+        4 the depth view), with its hash."""
         if version >= self.version:
             return self
-        if self.version != 3 or version != 2:
+        if version < 2 or self.version > max(ADDED):
             raise ValueError(f"no way from version {self.version} to {version}")
+        drop = {}
+        for v in range(version + 1, self.version + 1):
+            for key, names in ADDED[v].items():
+                drop.setdefault(key, set()).update(names)
         lines = []
         for line in self.description().splitlines():
             key, _, rest = line.partition(" ")
             if key == "obs":
-                line = "obs 2"
-            elif rest.split()[0] in ADDED_IN_3.get(key, ()):
+                line = f"obs {version}"
+            elif rest.split()[0] in drop.get(key, ()):
                 continue
             lines.append(line)
         text = "".join(line + "\n" for line in lines)
         out = Spec(text + f"spec {fnv(text)}\n")
-        out.record = self.record
+        # (its records: this one's, with the parts that hold what a bot sees the older version's sizes)
+        sizes = {"selffloat": len(out.self_floats), "selfcat": len(out.self_cats),
+                 "entfloat": self.slots * len(out.ent_floats), "entcat": self.slots * len(out.ent_cats)}
+        parts = []
+        for part in self.record.split():
+            name, _, kind = part.partition(":")
+            parts.append(f"{name}:{kind[0]}{sizes[name]}" if name in sizes else part)
+        out.record = " ".join(parts)
         return out
 
     def names(self, part):
@@ -147,7 +168,7 @@ def conform(rows, spec_from, spec_to):
         if field not in rows.dtype.names:
             if field == "tally":
                 out["tally"][:, TALLIES.index("dealt")] = -1
-            elif field in HITS or field in INTENT or field in GOAL:
+            elif field in HITS or field in INTENT or field in GOAL or field in ROOM:
                 out[field] = -1
             continue
         if field in ("selffloat", "selfcat", "entfloat", "entcat"):

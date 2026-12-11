@@ -637,6 +637,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			break;
 		case CA_ACTIVE:
 			CL_CGameRendering( stereoFrame );
+			CL_AIPadawan_DrawView();
 			SCR_DrawDemoRecording();
 			SCR_DrawNowPlaying();
 			CL_AIPadawanTrain_Draw();

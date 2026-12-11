@@ -483,6 +483,8 @@ void CL_AIPadawan_Gamestate( void );
 void CL_AIPadawan_Snapshot( void );
 void CL_AIPadawan_Command( const usercmd_t *cmd );
 void CL_AIPadawan_Stop( void );
+void CL_AIPadawan_ViewScene( const refdef_t *fd );			// cl_ai_padawanShowView: the depth view drawn over the game
+void CL_AIPadawan_DrawView( void );
 void CL_AIPadawanPlay_Init( void );					// the player's own play, kept for them (cl_ai_padawan_play.cpp)
 void CL_AIPadawanPlay_Shutdown( void );
 void CL_AIPadawanTrain_Init( void );					// training AI Padawans from the game (cl_ai_padawan_train.cpp)

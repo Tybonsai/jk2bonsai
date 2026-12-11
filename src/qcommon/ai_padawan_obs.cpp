@@ -108,7 +108,10 @@ static void Spec_Make( int version ) {
 	const char	*p;
 
 	static_assert( ARRAY_LEN( self ) == SF_POWERSACTIVE, "a name for each of its own numbers" );
-	static_assert( ARRAY_LEN( place ) == SF_COUNT - SF_PLACED, "a name for each number of its place" );
+	static const char *view[] = { "dist", "height", "floor", "wall", "sky", "hazard" };
+	static const char *probe[] = { "height", "nofloor", "blocked" };
+	static_assert( ARRAY_LEN( place ) == SF_COUNT_V3 - SF_PLACED, "a name for each number of its place" );
+	static_assert( ARRAY_LEN( view ) == PAD_VIEW_NUMS && ARRAY_LEN( probe ) == PAD_PROBE_NUMS, "a name for each number of a trace" );
 	static_assert( ARRAY_LEN( ent ) == EF_POWERSACTIVE, "a name for each number of a thing" );
 	text.clear();
 	Spec_Line( text, "obs %i", version );
@@ -130,6 +133,16 @@ static void Spec_Make( int version ) {
 	Spec_Line( text, "selffloat ceiling" );
 	for ( i = 0; version >= 3 && i < (int)ARRAY_LEN( place ); i++ ) {
 		Spec_Line( text, "selffloat %s", place[i] );
+	}
+	for ( i = 0; version >= 4 && i < PAD_VIEW_RAYS; i++ ) {
+		for ( j = 0; j < PAD_VIEW_NUMS; j++ ) {
+			Spec_Line( text, "selffloat view%i%s", i, view[j] );
+		}
+	}
+	for ( i = 0; version >= 4 && i < PAD_PROBES; i++ ) {
+		for ( j = 0; j < PAD_PROBE_NUMS; j++ ) {
+			Spec_Line( text, "selffloat probe%i%s", i, probe[j] );
+		}
 	}
 	for ( i = 0; i < selfCats; i++ ) {
 		Spec_Line( text, "selfcat %s %s", padSelfCats[i].name, padTables[padSelfCats[i].table].name );
@@ -207,6 +220,159 @@ static float Obs_Trace( const vec3_t from, const vec3_t to, int mask ) {
 
 	CM_BoxTrace( &tr, from, to, vec3_origin, vec3_origin, 0, mask, qfalse );
 	return tr.startsolid ? 0.0f : tr.fraction;
+}
+
+/*
+The depth view (version 4): traces from its eyes across what it faces (PAD_VIEW_COLS across PAD_VIEW_WIDE degrees,
+PAD_VIEW_ROWS from PAD_VIEW_DOWN below its view to PAD_VIEW_UP above, the lowest row first, each row from its left),
+then PAD_VIEW_AROUND level ones to its left, right and behind. Each tells how far it went (of PAD_VIEW_FAR), how high
+it ended against its feet (in PAD_VIEW_HEIGHT), and what it hit: a floor it can stand on, a wall or a slope too steep,
+the sky, lava or slime, or nothing in reach (all three 0). Then the ground probe: PAD_PROBES points along its way (where
+it moves, standing still where it faces): the floor's height under each against its feet, no floor there (a pit, the
+sky of a map's void, lava), or a wall before it. Against the map only, as the walls are, so a client sees what the server sees.
+*/
+static const float padProbeAt[PAD_PROBES] = { 32, 64, 128, 192, 256, 320, 384, 512 };
+
+static int Obs_Kind( const trace_t &tr ) {
+	if ( tr.startsolid ) {
+		return PVK_WALL;
+	}
+	if ( tr.fraction >= 1.0f ) {
+		return PVK_NOTHING;
+	}
+	if ( tr.contents & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) {
+		return PVK_HAZARD;
+	}
+	if ( tr.surfaceFlags & SURF_SKY ) {
+		return PVK_SKY;
+	}
+	return tr.plane.normal[2] >= 0.7f ? PVK_FLOOR : PVK_WALL;
+}
+
+void PadObs_View( const vec3_t origin, const vec3_t viewangles, float viewheight, const vec3_t velocity, float *out,
+	vec3_t *ends, int *kinds ) {
+	const int	solid = CONTENTS_SOLID | CONTENTS_PLAYERCLIP, seen = solid | CONTENTS_LAVA | CONTENTS_SLIME;
+	const float	feet = origin[2] + DEFAULT_MINS_2;
+	vec3_t		eye, dir, end, a, top;
+	trace_t		tr;
+	int			r, c, i, k;
+
+	VectorCopy( origin, eye );
+	eye[2] += viewheight;
+	for ( i = 0; i < PAD_VIEW_RAYS; i++ ) {
+		float *v = out + i * PAD_VIEW_NUMS;
+
+		if ( i < PAD_VIEW_COLS * PAD_VIEW_ROWS ) {
+			r = i / PAD_VIEW_COLS;
+			c = i % PAD_VIEW_COLS;
+			a[PITCH] = viewangles[PITCH] - ( -PAD_VIEW_DOWN + r * ( PAD_VIEW_UP + PAD_VIEW_DOWN ) / ( PAD_VIEW_ROWS - 1 ) );
+			a[YAW] = viewangles[YAW] + PAD_VIEW_WIDE * 0.5f - c * PAD_VIEW_WIDE / ( PAD_VIEW_COLS - 1 );
+		} else {
+			static const float around[PAD_VIEW_AROUND] = { 90, -90, 150, -150 };
+
+			a[PITCH] = 10;
+			a[YAW] = viewangles[YAW] + around[i - PAD_VIEW_COLS * PAD_VIEW_ROWS];
+		}
+		a[PITCH] = Clampf( a[PITCH], -89, 89 );
+		a[ROLL] = 0;
+		AngleVectors( a, dir, NULL, NULL );
+		VectorMA( eye, PAD_VIEW_FAR, dir, end );
+		CM_BoxTrace( &tr, eye, end, vec3_origin, vec3_origin, 0, seen, qfalse );
+		k = Obs_Kind( tr );
+		memset( v, 0, sizeof( float ) * PAD_VIEW_NUMS );
+		v[PV_DIST] = tr.startsolid ? 0.0f : tr.fraction;
+		if ( k != PVK_NOTHING ) {
+			v[PV_HEIGHT] = Clampf( ( tr.endpos[2] - feet ) / PAD_VIEW_HEIGHT, -8, 8 );
+			v[PV_FLOOR + k - PVK_FLOOR] = 1;
+		}
+		if ( ends ) {
+			VectorCopy( tr.endpos, ends[i] );
+			kinds[i] = k;
+		}
+	}
+
+	// the ground probe
+	{
+		vec3_t	flat, from, at;
+		float	speed = sqrtf( velocity[0] * velocity[0] + velocity[1] * velocity[1] ), *p = out + PAD_VIEW_RAYS * PAD_VIEW_NUMS;
+		bool	blocked = false;
+
+		if ( speed > 60.0f ) {
+			VectorSet( flat, velocity[0] / speed, velocity[1] / speed, 0 );
+		} else {
+			VectorSet( a, 0, viewangles[YAW], 0 );
+			AngleVectors( a, flat, NULL, NULL );
+		}
+		VectorCopy( origin, top );
+		top[2] += 16.0f;			// 40 above its feet: over a step, under a rail
+		for ( i = 0; i < PAD_PROBES; i++ ) {
+			float *v = p + i * PAD_PROBE_NUMS;
+
+			memset( v, 0, sizeof( float ) * PAD_PROBE_NUMS );
+			VectorMA( top, padProbeAt[i], flat, at );
+			if ( !blocked ) {
+				CM_BoxTrace( &tr, top, at, vec3_origin, vec3_origin, 0, solid, qfalse );
+				blocked = tr.startsolid || tr.fraction < 1.0f;
+			}
+			if ( blocked ) {
+				v[PP_BLOCKED] = 1;
+				if ( ends ) {
+					VectorCopy( at, ends[PAD_VIEW_RAYS + i] );
+					kinds[PAD_VIEW_RAYS + i] = PVK_WALL;
+				}
+				continue;
+			}
+			VectorCopy( at, from );
+			VectorCopy( at, end );
+			end[2] -= 1024.0f + 64.0f;
+			CM_BoxTrace( &tr, from, end, vec3_origin, vec3_origin, 0, seen, qfalse );
+			// no floor: nothing below in reach, lava or slime, or the sky (a map's void below its edges)
+			if ( tr.fraction >= 1.0f || ( tr.contents & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) || ( tr.surfaceFlags & SURF_SKY ) ) {
+				v[PP_NOFLOOR] = 1;
+				v[PP_HEIGHT] = tr.fraction >= 1.0f ? -8.0f : Clampf( ( tr.endpos[2] - feet ) / PAD_VIEW_HEIGHT, -8, 8 );
+			} else {
+				v[PP_HEIGHT] = Clampf( ( tr.endpos[2] - feet ) / PAD_VIEW_HEIGHT, -8, 8 );
+			}
+			if ( ends ) {
+				VectorCopy( tr.endpos, ends[PAD_VIEW_RAYS + i] );
+				kinds[PAD_VIEW_RAYS + i] = v[PP_NOFLOOR] ? PVK_NOTHING : PVK_FLOOR;
+			}
+		}
+	}
+}
+
+void PadObs_Room( const vec3_t origin, float yaw, float *out ) {
+	const int	solid = CONTENTS_SOLID | CONTENTS_PLAYERCLIP, below = solid | CONTENTS_LAVA | CONTENTS_SLIME;
+	const float	step = 32.0f;
+	vec3_t		a, dir, at, next, down;
+	trace_t		tr;
+	int			i, k;
+
+	for ( i = 0; i < 8; i++ ) {
+		float run = 0;
+
+		VectorSet( a, 0, yaw + i * 45.0f, 0 );
+		AngleVectors( a, dir, NULL, NULL );
+		VectorCopy( origin, at );
+		for ( k = 1; k * step <= PAD_ROOM_FAR; k++ ) {
+			VectorMA( at, step, dir, next );
+			CM_BoxTrace( &tr, at, next, vec3_origin, vec3_origin, 0, solid, qfalse );
+			if ( tr.startsolid || tr.fraction < 1.0f ) {
+				run += step * ( tr.startsolid ? 0.0f : tr.fraction );
+				break;
+			}
+			VectorCopy( next, down );
+			down[2] -= PAD_ROOM_DROP - DEFAULT_MINS_2;
+			CM_BoxTrace( &tr, next, down, vec3_origin, vec3_origin, 0, below, qfalse );
+			if ( tr.fraction >= 1.0f || ( tr.contents & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) || ( tr.surfaceFlags & SURF_SKY ) ) {
+				break;			// a drop: it runs to the edge, not over it
+			}
+			run += step;
+			VectorCopy( tr.endpos, at );
+			at[2] -= DEFAULT_MINS_2;		// stood on that floor
+		}
+		out[i] = Clampf( run / PAD_ROOM_FAR, 0, 1 );
+	}
 }
 
 typedef struct {
@@ -471,6 +637,9 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 	f[SF_POS_Z] = Clampf( ps->origin[2] / 4096.0f, -4, 4 );
 	f[SF_MAPYAW_SIN] = sinf( DEG2RAD( yaw ) );
 	f[SF_MAPYAW_COS] = cosf( DEG2RAD( yaw ) );
+	if ( version >= 4 ) {
+		PadObs_View( ps->origin, ps->viewangles, (float)ps->viewheight, ps->velocity, f + SF_VIEW );
+	}
 	o.selfC[SC_MAP] = Obs_MapRow( v.map );
 	o.tally[PT_SCORE] = ps->persistant[PERS_SCORE];
 	o.tally[PT_KILLED] = ps->persistant[PERS_KILLED];
@@ -788,7 +957,7 @@ padFile_t *PadFile_Open( fileHandle_t f, const char *name, const char *extraHead
 	header += va( "spec %u\n", PadSpec_Hash() );
 	header += va( "record time:i client:i flags:i msec:i selffloat:f%i selfcat:i%i entfloat:f%i entcat:i%i there:i%i "
 		"choice:i%i button:i%i turn:f2 haslogits:i logits:f%i tally:i%i who:i%i hitby:i%i hitsto:i%i dealtto:i%i "
-		"intent:f combat:i goal:i goalf:f%i goalto:f4 goalevent:i\n",
+		"intent:f combat:i goal:i goalf:f%i goalto:f4 goalevent:i room:f8\n",
 		SF_COUNT, SC_COUNT, PAD_SLOTS * EF_COUNT, PAD_SLOTS * EC_COUNT, PAD_SLOTS, AH_COUNT, PAD_BUTTONS, PAD_LOGITS,
 		PAD_TALLIES, PAD_SLOTS, PAD_SLOTS, PAD_SLOTS, PAD_SLOTS, PAD_GOAL_INPUTS );
 	header += "tally score killed hits dealt\n";
@@ -845,6 +1014,20 @@ void PadFile_Step( padFile_t *pf, int time, int client, int flags, int msec, con
 	Record_Put( r, o.goalF, sizeof( o.goalF ) );
 	Record_Put( r, o.goalTo, sizeof( o.goalTo ) );
 	Record_Put( r, &o.goalEvent, sizeof( o.goalEvent ) );
+	{
+		float	room[8];
+		vec3_t	origin;
+
+		if ( o.selfF[SF_PLACED] > 0.5f ) {
+			VectorSet( origin, o.selfF[SF_POS_X] * 4096.0f, o.selfF[SF_POS_Y] * 4096.0f, o.selfF[SF_POS_Z] * 4096.0f );
+			PadObs_Room( origin, RAD2DEG( atan2f( o.selfF[SF_MAPYAW_SIN], o.selfF[SF_MAPYAW_COS] ) ), room );
+		} else {
+			for ( int i = 0; i < 8; i++ ) {
+				room[i] = -1;
+			}
+		}
+		Record_Put( r, room, sizeof( room ) );
+	}
 	pf->steps++;
 	if ( ++pf->sinceFlush >= FILE_FLUSH_EVERY ) {
 		pf->sinceFlush = 0;
@@ -870,4 +1053,227 @@ int PadFile_Close( padFile_t *pf ) {
 
 const char *PadFile_Name( const padFile_t *pf ) {
 	return pf ? pf->name : "";
+}
+
+/*
+A version 3 file made version 4 (ai_padawan_reobserve): every record as it was, with the depth view and the ground
+probe traced again from what the record says of the player: its place (posx, posy, posz), which way it faced
+(mapyawsin, mapyawcos), its pitch, whether it was ducked (the view height) and its speed forward and to the right
+(the probe's way). The map must be the file's, loaded. The records are read and written as a stream, never whole.
+*/
+static bool Re_Field( const std::string &record, const char *want, int &offset, int &count, int &size ) {
+	size_t	at = 0;
+	int		off = 0;
+
+	size = 0;
+	offset = -1;
+	while ( at < record.size() ) {
+		size_t	sp = record.find( ' ', at );
+		std::string	part = record.substr( at, sp == std::string::npos ? std::string::npos : sp - at );
+		size_t	colon = part.find( ':' );
+
+		if ( colon != std::string::npos && colon + 1 < part.size() ) {
+			std::string	name = part.substr( 0, colon );
+			int			n = colon + 2 < part.size() ? atoi( part.c_str() + colon + 2 ) : 1;
+
+			if ( name == want ) {
+				offset = off;
+				count = n;
+			}
+			off += 4 * ( n > 0 ? n : 1 );
+		}
+		if ( sp == std::string::npos ) {
+			break;
+		}
+		at = sp + 1;
+	}
+	size = off;
+	return offset >= 0;
+}
+
+int PadFile_Reobserve( const char *in, const char *out, const char *map, char *why, int whySize ) {
+	static const char	*specKeys[] = { "obs", "step", "slots", "table", "selffloat", "selfcat", "entfloat", "entcat",
+		"choice", "button", "spec", "record" };
+	fileHandle_t		f, o;
+	unsigned			version, hlen, magic;
+	std::string			header, record, rest, fileMap;
+	std::vector<std::string>	selfNames;
+	unsigned			specHashIn = 0;
+	int					obs = 0, length, off, count, recSize, steps = 0;
+
+	why[0] = 0;
+	length = FS_AIPadawanOpenRead( in, &f );
+	if ( length <= 0 || !f ) {
+		Q_strncpyz( why, va( "%s cannot be read", in ), whySize );
+		return 0;
+	}
+	if ( FS_Read( &magic, 4, f ) != 4 || memcmp( &magic, OBS_MAGIC, 4 ) || FS_Read( &version, 4, f ) != 4
+		|| FS_Read( &hlen, 4, f ) != 4 || version != OBS_FILE_VERSION || hlen > 1 << 20 ) {
+		FS_FCloseFile( f );
+		Q_strncpyz( why, va( "%s is not an observations file this can read", in ), whySize );
+		return 0;
+	}
+	header.resize( hlen );
+	FS_Read( &header[0], (int)hlen, f );
+	{
+		size_t at = 0;
+
+		while ( at < header.size() ) {
+			size_t		nl = header.find( '\n', at );
+			std::string	line = header.substr( at, nl == std::string::npos ? std::string::npos : nl - at );
+			std::string	key = line.substr( 0, line.find( ' ' ) ), value = line.size() > key.size() ? line.substr( key.size() + 1 ) : "";
+			bool		spec = false;
+
+			for ( const char *k : specKeys ) {
+				spec = spec || key == k;
+			}
+			if ( key == "obs" ) {
+				obs = atoi( value.c_str() );
+			} else if ( key == "selffloat" ) {
+				selfNames.push_back( value );
+			} else if ( key == "spec" ) {
+				specHashIn = (unsigned)strtoul( value.c_str(), NULL, 10 );
+			} else if ( key == "record" ) {
+				record = value;
+			} else if ( key == "map" ) {
+				fileMap = value;
+			}
+			if ( !spec && !line.empty() ) {
+				rest += line + "\n";
+			}
+			if ( nl == std::string::npos ) {
+				break;
+			}
+			at = nl + 1;
+		}
+	}
+	if ( obs != 3 || specHashIn != PadSpec_Hash( 3 ) || (int)selfNames.size() != SF_COUNT_V3 ) {
+		FS_FCloseFile( f );
+		Q_strncpyz( why, va( "%s is not of version 3 of what a bot sees (it is %i)", in, obs ), whySize );
+		return 0;
+	}
+	if ( fileMap.empty() || Q_stricmp( fileMap.c_str(), map ) ) {
+		FS_FCloseFile( f );
+		Q_strncpyz( why, va( "%s was recorded on %s: load that map first (devmap %s)", in,
+			fileMap.empty() ? "a map it does not name" : fileMap.c_str(), fileMap.c_str() ), whySize );
+		return 0;
+	}
+	if ( !Re_Field( record, "selffloat", off, count, recSize ) || count != SF_COUNT_V3 ) {
+		FS_FCloseFile( f );
+		Q_strncpyz( why, va( "%s: its records are not as this engine writes them", in ), whySize );
+		return 0;
+	}
+	o = FS_AIPadawanOpenWrite( out );
+	if ( !o ) {
+		FS_FCloseFile( f );
+		Q_strncpyz( why, va( "%s cannot be written", out ), whySize );
+		return 0;
+	}
+	{
+		std::string	newRecord = record, h;
+		std::string	from = va( "selffloat:f%i", SF_COUNT_V3 ), to = va( "selffloat:f%i", SF_COUNT );
+		size_t		at = newRecord.find( from );
+		unsigned	newLen, newVersion = OBS_FILE_VERSION;
+
+		newRecord.replace( at, from.size(), to );
+		h = PadSpec_Text( 4 );
+		h += va( "spec %u\n", PadSpec_Hash( 4 ) );
+		h += "record " + newRecord + " room:f8\n";
+		h += rest;
+		h += "reobserved 3\n";
+		newLen = (unsigned)h.size();
+		FS_Write( OBS_MAGIC, 4, o );
+		FS_Write( &newVersion, 4, o );
+		FS_Write( &newLen, 4, o );
+		FS_Write( h.data(), (int)newLen, o );
+	}
+	{
+		const int			idxPos = SF_POS_X, idxPlaced = SF_PLACED;
+		z_stream			zi, zo;
+		byte				inBuf[32768], outBuf[32768];
+		std::vector<byte>	pending, rec;
+		const int			added = ( SF_COUNT - SF_COUNT_V3 ) * 4;
+		int					left = length - 12 - (int)hlen, ret = Z_OK;
+
+		memset( &zi, 0, sizeof( zi ) );
+		memset( &zo, 0, sizeof( zo ) );
+		inflateInit( &zi );
+		deflateInit( &zo, 6 );
+		auto put = [&]( const byte *data, int len, int flush ) {
+			zo.next_in = (Bytef *)data;
+			zo.avail_in = (uInt)len;
+			do {
+				zo.next_out = outBuf;
+				zo.avail_out = sizeof( outBuf );
+				deflate( &zo, flush );
+				if ( sizeof( outBuf ) - zo.avail_out ) {
+					FS_Write( outBuf, (int)( sizeof( outBuf ) - zo.avail_out ), o );
+				}
+			} while ( zo.avail_out == 0 );
+		};
+		while ( left > 0 && ret != Z_STREAM_END ) {
+			int got = FS_Read( inBuf, left < (int)sizeof( inBuf ) ? left : (int)sizeof( inBuf ), f );
+
+			if ( got <= 0 ) {
+				break;
+			}
+			left -= got;
+			zi.next_in = inBuf;
+			zi.avail_in = (uInt)got;
+			do {
+				byte chunk[65536];
+
+				zi.next_out = chunk;
+				zi.avail_out = sizeof( chunk );
+				ret = inflate( &zi, Z_NO_FLUSH );
+				if ( ret != Z_OK && ret != Z_STREAM_END && ret != Z_BUF_ERROR ) {
+					left = 0;		// cut off badly: what came before
+					break;
+				}
+				pending.insert( pending.end(), chunk, chunk + ( sizeof( chunk ) - zi.avail_out ) );
+				while ( (int)pending.size() >= recSize ) {
+					const float	*sf = (const float *)( pending.data() + off );
+					float		view[SF_COUNT - SF_COUNT_V3];
+					vec3_t		origin, angles, flat, fwd, right, vel;
+
+					memset( view, 0, sizeof( view ) );
+					if ( sf[idxPlaced] > 0.5f ) {
+						VectorSet( origin, sf[idxPos] * 4096.0f, sf[idxPos + 1] * 4096.0f, sf[idxPos + 2] * 4096.0f );
+						angles[YAW] = RAD2DEG( atan2f( sf[SF_MAPYAW_SIN], sf[SF_MAPYAW_COS] ) );
+						angles[PITCH] = sf[SF_PITCH] * 90.0f;
+						angles[ROLL] = 0;
+						VectorSet( flat, 0, angles[YAW], 0 );
+						AngleVectors( flat, fwd, right, NULL );
+						VectorScale( fwd, sf[SF_VEL_FORWARD] * 300.0f, vel );
+						VectorMA( vel, sf[SF_VEL_RIGHT] * 300.0f, right, vel );
+						vel[2] = sf[SF_VEL_UP] * 300.0f;
+						PadObs_View( origin, angles, sf[SF_DUCKED] > 0.5f ? CROUCH_VIEWHEIGHT : DEFAULT_VIEWHEIGHT, vel, view );
+					}
+					rec.assign( pending.begin(), pending.begin() + off + SF_COUNT_V3 * 4 );
+					rec.insert( rec.end(), (const byte *)view, (const byte *)view + added );
+					rec.insert( rec.end(), pending.begin() + off + SF_COUNT_V3 * 4, pending.begin() + recSize );
+					{
+						float room[8];
+
+						if ( sf[idxPlaced] > 0.5f ) {
+							PadObs_Room( origin, angles[YAW], room );
+						} else {
+							for ( int k = 0; k < 8; k++ ) {
+								room[k] = -1;
+							}
+						}
+						rec.insert( rec.end(), (const byte *)room, (const byte *)room + sizeof( room ) );
+					}
+					put( rec.data(), (int)rec.size(), ( ++steps % FILE_FLUSH_EVERY ) ? Z_NO_FLUSH : Z_SYNC_FLUSH );
+					pending.erase( pending.begin(), pending.begin() + recSize );
+				}
+			} while ( zi.avail_out == 0 && ret != Z_STREAM_END );
+		}
+		put( NULL, 0, Z_FINISH );
+		inflateEnd( &zi );
+		deflateEnd( &zo );
+	}
+	FS_FCloseFile( f );
+	FS_FCloseFile( o );
+	return steps ? steps : ( Q_strncpyz( why, va( "%s holds no steps", in ), whySize ), 0 );
 }

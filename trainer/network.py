@@ -24,6 +24,13 @@ A navigation specialist (a padawan's file's "navigation" part) is its copy's sha
 layer takes, after the style: its goal (header "goal": how many numbers, walking.py GOAL_INPUTS), where it is
 going and the way there, which the engine works out each step (ai_padawan_goals.cpp) and writes in the
 observations file (goalf).
+
+Kind P1 is perception (perception_model.py; the engine's ai_padawan_perception.cpp): what every padawan of version 4
+understands of a step, with a memory of each player in the game. Perception here (class Perception) is its arithmetic
+step by step, as the engine does it. Kind A4 is a padawan on it: each part (the copy, the specialists) is A1's shape
+reading perception's numbers in place of what a bot sees (header "perception": the id of the one it was made with;
+perception_model.perceived_spec), and its intent model is of kind I2 (intent.py: I1's inputs and perception's).
+--check of an A4 file works each step out through perception first.
 """
 import argparse
 import struct
@@ -104,10 +111,12 @@ class Network:
         goal: a navigation specialist's goal inputs (zeros if None)."""
         t, f32 = self.tensors, np.float32
         E, G, heads = self.sizes["E"], self.sizes["G"], self.sizes["heads"]
-        own = [row["selffloat"].astype(f32)] + [t["emb." + table][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
+        # (a spec without named numbers, a mode's of kind A4: its records' selfcat and entcat hold nothing)
+        own = [row["selffloat"].astype(f32)] + ([t["emb." + table][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
+                                                if spec.self_cats else [])
         hs = self._linear("self.1", self._linear("self.0", np.concatenate(own), True), True)
         ent_f = row["entfloat"].reshape(spec.slots, -1).astype(f32)
-        ent_c = row["entcat"].reshape(spec.slots, -1)
+        ent_c = row["entcat"].reshape(spec.slots, -1) if spec.ent_cats else np.zeros((spec.slots, 0), np.int64)
         around = []
         for k in range(spec.slots):
             if row["there"][k]:
@@ -162,6 +171,8 @@ class Network:
         if name in ("intent", "goals"):
             out.header = {"arch": "I1" if name == "intent" else "G1", "spec": self.header.get("spec")}
             out.header.update({k[len(pre):]: v for k, v in self.header.items() if k.startswith(pre)})
+            if out.header.pop("kind", None) == "I2":
+                out.header["arch"] = "I2"
         else:
             out.header = plain()
             if name == "navigation":
@@ -198,25 +209,116 @@ class Network:
                   if self.has(name) and (name == "navigation" or self.has("intent"))}
         steps, worst, style = 0, 0.0, copy.own_style()
         styles = {name: net.own_style() for name, net in others.items()}
+        spec, seeing = obs.spec, None
+        if copy.header.get("arch") == "A4":
+            # kind A4: each step through its perception first (found where perception files are kept, or beside the file)
+            import perception_model
+            pid = copy.header.get("perception", "")
+            path = perception_model.find(pid, *perception_model.FOLDERS, Path(obs.path).parent)
+            if path is None:
+                raise ValueError(f"the perception {pid} it was made with is not here")
+            spec = perception_model.perceived_spec(obs.spec)
+        elif str(copy.header.get("spec")) != str(obs.spec.hash):
+            # a network of an older version on a newer recording: it read the first numbers of each part, as here
+            for v in range(obs.spec.version - 1, 1, -1):
+                if str(obs.spec.older(v).hash) == str(copy.header.get("spec")):
+                    spec = obs.spec.older(v)
+                    break
         for _client, rows in obs.by_client().items():
             if not len(rows) or not rows["haslogits"][0]:
                 continue
+            if spec is not obs.spec and copy.header.get("arch") != "A4":
+                rows = observations.conform(rows[:limit], obs.spec, spec)
             hidden = np.zeros(copy.sizes["G"], np.float32)
             memory = {name: np.zeros(copy.sizes["G"], np.float32) for name in others}
+            if copy.header.get("arch") == "A4":
+                seeing = Perception(path, obs.spec)
             for row in rows[:limit]:
                 if not row["haslogits"]:
                     break
                 answers = {}
-                answers["copy"], hidden = copy.forward(obs.spec, row, hidden, style)
+                seen = seeing.perceived(row) if seeing else row
+                answers["copy"], hidden = copy.forward(spec, seen, hidden, style)
                 for name, net in others.items():
                     goal = row["goalf"] if name == "navigation" and "goalf" in row.dtype.names else None
-                    answers[name], memory[name] = net.forward(obs.spec, row, memory[name], styles[name], goal)
+                    answers[name], memory[name] = net.forward(spec, seen, memory[name], styles[name], goal)
                 who = self.chooser(row)
                 if counts is not None:
                     counts[who] = counts.get(who, 0) + 1
                 worst = max(worst, float(np.abs(answers[who] - row["logits"]).max()))
                 steps += 1
         return steps, worst
+
+
+class Perception:
+    """A perception file (kind P1, perception_model.py) worked out step by step as the engine does it
+    (ai_padawan_perception.cpp): for one player, its memories of the others kept between steps (new_game empties them)."""
+
+    CLIENTS, M = 32, 64
+
+    def __init__(self, net, spec):
+        self.net = net if isinstance(net, Network) else Network(net)
+        if self.net.header.get("arch") != "P1":
+            raise ValueError("not a perception network (kind P1)")
+        self.t = {k: np.asarray(v, np.float32) for k, v in self.net.tensors.items()}
+        self.spec = spec
+        self.view_at = spec.self_floats.index("view0dist")
+        ef = {n: i for i, n in enumerate(spec.ent_floats)}
+        self.player, self.dead, self.same = ef["player"], ef["dead"], ef.get("sameteam")
+        self.new_game()
+
+    def new_game(self):
+        self.mem = np.zeros((self.CLIENTS, self.M), np.float32)
+        self.known = np.zeros(self.CLIENTS, bool)
+
+    def _lin(self, name, x, relu):
+        y = self.t[name + ".weight"] @ x + self.t[name + ".bias"]
+        return np.maximum(y, 0) if relu else y
+
+    def step(self, row):
+        """One step of a record: (s, v, e [12, 64], m [12, 64], pred [12, 15], world [11], player [12] whether a
+        slot is a player); the memories move on."""
+        t, spec, f32 = self.t, self.spec, np.float32
+        sf = row["selffloat"].astype(f32)
+        own = [sf[:self.view_at]] + [t[f"emb.{table}.weight"][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
+        s = self._lin("self1", self._lin("self0", np.concatenate(own), True), True)
+        v = self._lin("view1", self._lin("view0", sf[self.view_at:], True), True)
+        ent_f = row["entfloat"].reshape(spec.slots, -1).astype(f32)
+        ent_c = row["entcat"].reshape(spec.slots, -1)
+        e = np.stack([self._lin("ent1", self._lin("ent0", np.concatenate(
+            [ent_f[k]] + [t[f"emb.{table}.weight"][int(c)] for (_n, table), c in zip(spec.ent_cats, ent_c[k])]), True), True)
+            for k in range(spec.slots)])
+        player = (row["there"] > 0) & (ent_f[:, self.player] > 0.5)
+        who = np.full(spec.slots, -1)
+        if "who" in row.dtype.names:
+            w = np.asarray(row["who"])
+            player &= (w >= 0) & (w < self.CLIENTS)
+            who = np.where(player, w, -1)
+        x = np.zeros((self.CLIENTS, self.M + 1), f32)
+        for k in np.nonzero(who >= 0)[0]:
+            x[who[k], :self.M], x[who[k], self.M] = e[k], 1
+            self.known[who[k]] = True
+        sig = lambda a: 1 / (1 + np.exp(-a))     # noqa: E731
+        M = self.M
+        for c in np.nonzero(self.known)[0]:
+            gi = t["mem.weight_ih"] @ x[c] + t["mem.bias_ih"]
+            gh = t["mem.weight_hh"] @ self.mem[c] + t["mem.bias_hh"]
+            r, z = sig(gi[:M] + gh[:M]), sig(gi[M:2 * M] + gh[M:2 * M])
+            n = np.tanh(gi[2 * M:] + r * gh[2 * M:])
+            self.mem[c] = ((1 - z) * n + z * self.mem[c]).astype(f32)
+        m = np.stack([self.mem[w] if w >= 0 else np.zeros(M, f32) for w in who])
+        pred = np.stack([self._lin("pred1", self._lin("pred0", np.concatenate([e[k], m[k], s]), True), False)
+                         for k in range(spec.slots)])
+        world = self._lin("world1", self._lin("world0", np.concatenate([s, v]), True), False)
+        return s, v, e, m, pred, world, player
+
+    def perceived(self, row):
+        """One step as a mode of kind A4 reads it (perception_model.perceive_parts): a record of its own numbers."""
+        import perception_model
+        s, v, e, m, pred, world, player = self.step(row)
+        own, things = perception_model.perceive_parts(s, v, world, e, m, pred, player)
+        return {"selffloat": own, "selfcat": np.zeros(0, np.int64), "entfloat": things.reshape(-1),
+                "entcat": np.zeros((self.spec.slots, 0), np.int64), "there": row["there"]}
 
 
 PARTS = ("combat", "intent", "goals", "navigation")
@@ -250,14 +352,18 @@ def bundle(copy, combat=None, intent=None, goals=None, navigation=None):
         if goal:
             out.header["navigation.goal"] = goal
         out.tensors.update({f"{name}." + k: v for k, v in net.tensors.items()})
-    for name, model, arch in (("intent", intent, "I1"), ("goals", goals, "G1")):
+    for name, model, arch in (("intent", intent, ("I1", "I2")), ("goals", goals, ("G1",))):
         if model is None:
             continue
         if model.parts() != ["copy"]:
             model = model.part(name)
-        if model.header.get("arch") != arch:
-            raise ValueError(f"the {name} model is not kind {arch}")
+        if model.header.get("arch") not in arch:
+            raise ValueError(f"the {name} model is not kind {' or '.join(arch)}")
+        if name == "intent" and (model.header.get("arch") == "I2") != (base.header.get("arch") == "A4"):
+            raise ValueError("a padawan of kind A4 has an intent model of kind I2, and only it")
         out.header.update({f"{name}." + k: v for k, v in model.header.items() if k not in ("arch", "spec")})
+        if model.header.get("arch") == "I2":
+            out.header["intent.kind"] = "I2"
         out.tensors.update({f"{name}." + k: v for k, v in model.tensors.items()})
     return out
 
@@ -305,14 +411,20 @@ if __name__ == "__main__":
               f"{h.get('goals')}; {len(h.get('inputs', '').split())} inputs, {net.weights():,} weights; breaks off a fight "
               f"at {h.get('escape_on')}, holds a goal at least {h.get('hold')} s")
         sys.exit(0)
-    if net.header.get("arch") == "I1":          # an intent model (intent.py)
+    if net.header.get("arch") == "P1":          # perception (perception_model.py)
         h = net.header
-        print(f"{Path(args.file).name}: kind I1, an intent model of {h.get('person')} from {h.get('minutes')} minutes, made for "
+        print(f"{Path(args.file).name}: kind P1, perception {h.get('id', '(no id)')}, made for version {h.get('spec')}, "
+              f"{net.weights():,} weights; predicts {h.get('predict', '')}; the world: {h.get('world', '')}")
+        sys.exit(0)
+    if net.header.get("arch") in ("I1", "I2"):  # an intent model (intent.py)
+        h = net.header
+        print(f"{Path(args.file).name}: kind {h.get('arch')}, an intent model of {h.get('person')} from {h.get('minutes')} minutes, made for "
               f"version {h.get('spec')}, {len(h.get('inputs', '').split())} inputs, {net.weights():,} weights; combat on at "
               f"{h.get('on')}, off under {h.get('off')} for {h.get('release')} s, held at least {h.get('hold')} s")
         sys.exit(0)
     print(f"{Path(args.file).name}: kind {net.header.get('arch')}, made for version {net.header.get('spec')}, sizes {net.sizes}, "
           f"{net.weights():,} weights in {len(net.tensors)} tensors" + (f", styles of {' '.join(net.styles)}" if net.styles else "")
+          + (f", on perception {net.header.get('perception')}" if net.header.get("arch") == "A4" else "")
           + f"; parts: {', '.join(net.parts())}")
     if args.check:
         counts = {}

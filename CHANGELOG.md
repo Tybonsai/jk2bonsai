@@ -4,6 +4,26 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.9.0
+
+- **AI Padawans see the world around them (version 4).** A padawan now gets a depth view: 84
+  distance readings fanned across what it faces and 8 points on the ground ahead. Each says how
+  far, how high against its feet, and whether it is floor, wall, sky or lava.
+- **One perception for every padawan.** A network that comes with the game turns what a padawan
+  sees into what it knows: what each player is about to do, who is about to hurt it, where it
+  would fall, where there is room to run. Copying, combat and navigation all work from it.
+- **A memory of who it meets.** During a game a padawan remembers each player it has seen. The
+  memory is for that game only and is never saved.
+- **When It Fights.** A new screen on Customize: how big a threat makes it fight, how much its
+  master's habits count, how long it holds a fight and how long it waits before ending one.
+- **Your padawans move over with REFLECTION.** A padawan trained again becomes a version 4
+  padawan. Your recordings of version 3 get the depth view added once; the originals are kept
+  in a `v3` folder beside them. Padawans of versions 2 and 3 keep playing as they are.
+- **Fewer falls.** In our test a padawan with one hour of Navigation Training on version 4 no
+  longer fell to its death in duels against the stock bots.
+- **For the curious.** `cl_ai_padawanShowView 1` draws your own depth view over the game, and
+  `ai_padawan_reobserve` adds the depth view to a recording of version 3.
+
 ## 0.8.9
 
 - **Scores, not only ranks.** A padawan's combat now has a rating, like chess: 1400 beats the

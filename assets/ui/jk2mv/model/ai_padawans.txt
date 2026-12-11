@@ -22,6 +22,12 @@
 //  (uiScript ai_padawan force begin, end: UI_ForcePadawan_Begin). They are kept in its line (fp, a player's forcepowers)
 //  and it has them when it joins a game, as far as that server's rules allow (or a training's). A combat or navigation
 //  training whose Force Rules row says Its Own Force Powers opens it too, for the padawan whose page it is.
+//
+//  Both have WHEN IT FIGHTS too, with its settings in a few words beside it (ui_ai_padawanIntentLine): the fourth screen,
+//  ai_padawan_intent, how a padawan of version 4 decides to fight (its intent model of kind I2, which reads what its
+//  perception sees): at how high a threat it fights whatever its master would do, how much its master's habits count
+//  against the threat, how long it holds a fight and how soon it ends one. Kept in its line (iv; uiScript ai_padawan
+//  intent end); they tune the intent, never what it sees (docs/ai-padawan.md "Version 4", 5).
 
 screen ai_padawans {
 	role panel
@@ -45,6 +51,8 @@ screen ai_padawans {
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
 	button forceText { label "FORCE POWERS" help "Its side and Force powers: its own wherever a server lets players choose them." cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { open ai_padawan_force } }
 	text forceLine { cvar "ui_ai_padawanForceLine" cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
+	button intentText { label "WHEN IT FIGHTS" help "How it decides to fight: as its master would, or answering the threats it sees (AI Padawans of version 4)." cvarTest "ui_ai_padawanCount" hideCvar { "0" } do { open ai_padawan_intent } }
+	text intentLine { cvar "ui_ai_padawanIntentLine" cvarTest "ui_ai_padawanCount" hideCvar { "0" } }
 	button backText { role back label "BACK" do { close ai_padawans } }
 }
 
@@ -67,10 +75,29 @@ screen ai_padawan_create {
 	button customizeText { label "CUSTOMIZE" cvarTest "ui_cc_custom" showCvar { "1" } do { open cc_creator } }
 	button forceText { label "FORCE POWERS" help "Its side and Force powers: its own wherever a server lets players choose them." do { open ai_padawan_force } }
 	text forceLine { cvar "ui_ai_padawanForceLine" }
+	button intentText { label "WHEN IT FIGHTS" help "How it decides to fight: as its master would, or answering the threats it sees (AI Padawans of version 4)." do { open ai_padawan_intent } }
+	text intentLine { cvar "ui_ai_padawanIntentLine" }
 	// why it was not made
 	text status { cvar "ui_ai_padawanStatus" }
 	button createText { label "CREATE" help "Makes this AI Padawan, with its own network." do { uiScript ai_padawan create } }
 	button cancelText { role back label "CANCEL" help "Nothing is made." do { close ai_padawan_create } }
+}
+
+// when it fights: its intent model's tuning (a padawan of version 4), four choices
+screen ai_padawan_intent {
+	role panel
+	context both
+	onOpen { setFocus threatRow }
+	onClose { uiScript ai_padawan intent end }
+	onEsc { close ai_padawan_intent }
+	text screenTitle { role title label "When It Fights" }
+	text about1 { label "Its master's habits decide when it fights; its senses see the threats." }
+	text about2 { label "These change how it weighs them, never what it sees. For AI Padawans of version 4." }
+	choice threatRow { label "Fights a Threat Over:" help "At this chance that a player hurts it within a second, it fights, whatever its master would do." cvar "ui_ai_padawanThreat" cvarFloatList { "Never" 100 "95%" 95 "90%" 90 "80%" 80 "70%" 70 "60%" 60 "50%" 50 } }
+	choice habitsRow { label "Its Master's Habits Count:" help "How much its master's habits count against the threat: all of them as learnt, or less, down to the threat alone." cvar "ui_ai_padawanHabits" cvarFloatList { "All" 100 "75%" 75 "50%" 50 "25%" 25 "None" 0 } }
+	choice holdRow { label "Holds a Fight at Least:" help "How long it stays in a fight once it is in one." cvar "ui_ai_padawanHold" cvarFloatList { "As Learnt" -1 "0.5 s" 5 "1 s" 10 "2 s" 20 "3 s" 30 "5 s" 50 } }
+	choice releaseRow { label "Ends a Fight After:" help "How long things must stay calm before it leaves a fight." cvar "ui_ai_padawanRelease" cvarFloatList { "As Learnt" -1 "0.5 s" 5 "1 s" 10 "2 s" 20 "3 s" 30 "5 s" 50 } }
+	button doneText { role back label "DONE" help "Back, with these its own." do { close ai_padawan_intent } }
 }
 
 // its Force powers: its side and a level for each power, as the player's Force page (model/player.txt,

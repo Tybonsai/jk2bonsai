@@ -864,6 +864,7 @@ intptr_t CL_CgameSystemCalls(intptr_t *args) {
 		return 0;
 	case CG_R_RENDERSCENE:
 		re.RenderScene( VMAV(1, const refdef_t) );
+		CL_AIPadawan_ViewScene( VMAV(1, const refdef_t) );
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMAP(1, vec_t, 4) );

@@ -21,6 +21,13 @@ held-out play, how many it catches and how early, how often it turns on for noth
 no damage dealt while on or in the 3 seconds after), and how long it spends in combat; and the same
 for the plain rule it has to beat, combat whenever an enemy is within 256 units (or the player is hit).
 
+Kind I2 (2026-12-11, docs/ai-padawan.md "Version 4", 5): the same, with what perception (a kind P1 file,
+perception_model.py) understands of each step added after I1's inputs (perception_model.PERCEPTION_INPUTS: the
+threats, what the most threatening player does next, room to run, a fall ahead): --perception <file>. Learnt
+from recordings of version 4 (or version 3 ones made version 4); the report has I1 learnt from the same minutes
+and measured on the same held-out play beside it ("compare"), so it says whether perception helped. The header
+names the perception it was made with ("perception": its id).
+
 The file is a network file (network.py) of kind I1: the header names the inputs in order and the working
 setting; tensors mean and sd scale the inputs, then layer l0 (with ReLU) and l1 give one number, the
 score's logit. The engine (qcommon/ai_padawan_intent.cpp) works the inputs, the score and the working setting
@@ -135,8 +142,9 @@ def inputs(rows, spec):
                "use": ~dead & (dead_next == 0)}
 
 
-def read(paths, bots):
-    """[(file name, minutes, [(X, what happened)])], oldest file first, and the spec they are read as."""
+def read(paths, bots, perceive=None):
+    """[(file name, minutes, [(X, what happened)])], oldest file first, and the spec they are read as. perceive(rows, spec):
+    perception's numbers for a stretch, added after I1's (kind I2; only files of version 4 are read then)."""
     files = []
     for p in map(Path, paths):
         files += sorted(p.glob("*.obs")) if p.is_dir() else [p]
@@ -146,7 +154,7 @@ def read(paths, bots):
     spec = corpus.newest(o.spec for o in files)
     out = []
     for o in files:
-        if not corpus.fits(o.spec, spec):
+        if not corpus.fits(o.spec, spec) or (perceive and o.spec.version < 4):
             print(f"  {o.path.name}: another version of what a bot sees: left out")
             continue
         parts, steps = [], 0
@@ -157,7 +165,10 @@ def read(paths, bots):
             rows = np.array(observations.conform(rows, o.spec, spec))
             for part in train.stretches(rows, spec):
                 if len(part) >= 4 * 1000 // spec.step:
-                    parts.append(inputs(part, spec))
+                    X, w = inputs(part, spec)
+                    if perceive:
+                        X = np.concatenate([X, perceive(part, spec)], 1).astype(np.float32)
+                    parts.append((X, w))
                     steps += len(part)
         if parts:
             out.append((o.path.name, steps * spec.step / 60000, parts))
@@ -195,7 +206,7 @@ class Model(nn.Module):
         super().__init__()
         self.register_buffer("mean", torch.as_tensor(mean))
         self.register_buffer("sd", torch.as_tensor(sd))
-        self.l0, self.l1 = nn.Linear(len(INPUTS), width), nn.Linear(width, 1)
+        self.l0, self.l1 = nn.Linear(len(mean), width), nn.Linear(width, 1)
 
     def forward(self, x):
         return self.l1(torch.relu(self.l0((x - self.mean) / self.sd)))[:, 0]
@@ -318,10 +329,15 @@ def setting(model, parts, per_s):
     return round(lo, 4), round(lo / 2, 4)
 
 
-def to_file(model, spec, on, off, person, minutes):
+def to_file(model, spec, on, off, person, minutes, perception=None):
+    """perception: the id of the perception (kind P1) an I2 model was made with; None for kind I1."""
+    import perception_model
     net = network.Network()
-    net.header = {"arch": "I1", "spec": spec.hash, "inputs": " ".join(INPUTS), "on": on, "off": off, "hold": HOLD_S,
-                  "release": RELEASE_S, "ahead": AHEAD_S, "person": person, "minutes": round(minutes, 1)}
+    names = INPUTS + (perception_model.PERCEPTION_INPUTS if perception else ())
+    net.header = {"arch": "I2" if perception else "I1", "spec": spec.hash, "inputs": " ".join(names), "on": on, "off": off,
+                  "hold": HOLD_S, "release": RELEASE_S, "ahead": AHEAD_S, "person": person, "minutes": round(minutes, 1)}
+    if perception:
+        net.header["perception"] = perception
     f = lambda t: t.detach().float().cpu().numpy()      # noqa: E731
     net.tensors = {"mean": f(model.mean), "sd": f(model.sd), "l0.w": f(model.l0.weight), "l0.b": f(model.l0.bias),
                    "l1.w": f(model.l1.weight), "l1.b": f(model.l1.bias)}
@@ -330,8 +346,9 @@ def to_file(model, spec, on, off, person, minutes):
 
 def score_file(net, X):
     """What a kind I1 file scores these inputs, worked out in numpy as the engine would."""
+    import perception_model
     t = net.tensors
-    if net.header.get("inputs", "").split() != list(INPUTS):
+    if net.header.get("inputs", "").split() not in (list(INPUTS), list(INPUTS + perception_model.PERCEPTION_INPUTS)):
         raise ValueError("the file's inputs are not these")
     h = np.maximum(t["l0.w"] @ ((X - t["mean"]) / t["sd"]).T + t["l0.b"][:, None], 0)
     return 1 / (1 + np.exp(-(t["l1.w"] @ h + t["l1.b"][:, None])[0]))
@@ -340,9 +357,30 @@ def score_file(net, X):
 def marks(net, rows, spec):
     """Whether the working setting of an intent model (a kind I1 file, or a padawan's file with its intent part) has a
     player in combat, step by step, over an unbroken stretch of their records."""
-    net = net if net.header.get("arch") == "I1" else net.part("intent")
+    net = net if net.header.get("arch") in ("I1", "I2") else net.part("intent")
     X, w = inputs(rows, spec)
+    if net.header.get("arch") == "I2":
+        X = np.concatenate([X, perceived(net, rows, spec)], 1).astype(np.float32)
     return combat(score_file(net, X), w["hit"], float(net.header["on"]), float(net.header["off"]), 1000.0 / spec.step)
+
+
+_perceivers = {}
+
+
+def perceived(net, rows, spec):
+    """perception_model.features of a stretch, by the perception an I2 model names (found where perception files are
+    kept: the AI Padawans' networks folder, the trainer's own perception folder)."""
+    import perception_model
+    pid = net.header.get("perception", "")
+    key = (pid, spec.hash)
+    if key not in _perceivers:
+        path = perception_model.find(pid, *perception_model.FOLDERS)
+        if path is None:
+            raise ValueError(f"the perception {pid} its intent model was made with is not here")
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        _perceivers[key] = (perception_model.load(path, spec, device), device)
+    model, device = _perceivers[key]
+    return perception_model.features(model, spec, rows, device)
 
 
 def check(obs_path, net_path):
@@ -387,10 +425,11 @@ def main():
     ap.add_argument("--person", default="me", help="whose intent it is (a profile id; the file's name)")
     ap.add_argument("--out", help="where the file goes (<data>/networks)")
     ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--perception", help="a perception file (kind P1): learns kind I2, with I1 beside it")
     args = ap.parse_args()
     data = Path(args.data)
     try:
-        net, report = learn(args.files or [data / "me"], args.bots, args.person, args.epochs)
+        net, report = learn(args.files or [data / "me"], args.bots, args.person, args.epochs, perception=args.perception)
     except TooLittle as e:
         raise SystemExit(str(e))
     out = Path(args.out) if args.out else data / "networks"
@@ -405,12 +444,24 @@ class TooLittle(Exception):
     """Too little play to learn and measure an intent model from."""
 
 
-def learn(paths, bots=False, person="me", epochs=30, say=print):
+def learn(paths, bots=False, person="me", epochs=30, say=print, perception=None):
     """A master's intent model from their recordings (folders or .obs): measured on the newest quarter of the play,
     then learned again from all of it. (the file as a network.Network of kind I1, its report). TooLittle when there
-    is too little play to measure."""
+    is too little play to measure. perception: a kind P1 file: kind I2, with I1 from the same play beside it."""
     started = time.time()
-    files, spec = read(paths, bots)
+    perceive, pid = None, None
+    if perception:
+        import perception_model
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        pnet = network.Network(perception)
+        pid = pnet.header.get("id") or Path(perception).stem
+        models = {}
+
+        def perceive(rows, sp):
+            if sp.hash not in models:
+                models[sp.hash] = perception_model.load(perception, sp, device)
+            return perception_model.features(models[sp.hash], sp, rows, device)
+    files, spec = read(paths, bots, perceive)
     per_s = 1000.0 / spec.step
     minutes = sum(m for _f, m, _p in files)
     learnp, held = split(files, 0.25)
@@ -441,11 +492,27 @@ def learn(paths, bots=False, person="me", epochs=30, say=print):
     ws = report["held_out"]["working_setting"]
     say(f"intent: on the held-out play AUC {report['held_out']['auc_fight_within_3s']}, fight starts in combat "
         f"{ws['caught']:.0%}, {ws['false_alarms_per_min']} false alarms a minute")
+    if perception:
+        # I1 from the same play, measured on the same held-out minutes: whether perception helped
+        n1 = len(INPUTS)
+        cut = lambda parts: [(X[:, :n1], w) for X, w in parts]      # noqa: E731
+        m1, _e1 = fit(X[w["use"]][:, :n1], w["fight"][w["use"]], epochs, Xv[wv["use"]][:, :n1], wv["fight"][wv["use"]])
+        on1, off1 = setting(m1, cut(vparts), per_s)
+        report["compare"] = {
+            "I1": {"auc_fight_within_3s": round(auc(wh["fight"][use], m1.score(Xh[use][:, :n1])), 3),
+                   "auc_fight_starting": round(auc(wh["fight"][start], m1.score(Xh[start][:, :n1])), 3),
+                   "on": on1, "working_setting": measure(m1, cut(hparts), on1, off1, per_s)},
+            "I2": {"auc_fight_within_3s": report["held_out"]["auc_fight_within_3s"],
+                   "auc_fight_starting": report["held_out"]["auc_fight_starting"], "on": on, "working_setting": ws},
+        }
+        w1 = report["compare"]["I1"]["working_setting"]
+        say(f"intent: I1 on the same play AUC {report['compare']['I1']['auc_fight_within_3s']}, fight starts in combat "
+            f"{w1['caught']:.0%}, {w1['false_alarms_per_min']} false alarms a minute")
 
     # then learned again from all of it, as long as it took
     _p, Xa, wa = stack(files)
     final, _e = fit(Xa[wa["use"]], wa["fight"][wa["use"]], epochs)
-    net = to_file(final, spec, on, off, person, minutes)
+    net = to_file(final, spec, on, off, person, minutes, pid)
     saved = network.Network()
     saved.header, saved.tensors = dict(net.header), {k: np.ascontiguousarray(v, "<f4").copy() for k, v in net.tensors.items()}
     gap = float(np.abs(score_file(saved, Xh[:2000]) - final.score(Xh[:2000])).max())

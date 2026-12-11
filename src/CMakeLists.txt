@@ -128,6 +128,7 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/chash.h"
 		"qcommon/cm_local.h"
 		"qcommon/ai_padawan_intent.h"
+		"qcommon/ai_padawan_perception.h"
 		"qcommon/ai_padawan_walk.h"
 		"qcommon/ai_padawan_goals.h"
 		"qcommon/ai_padawan_obs.h"
@@ -146,6 +147,7 @@ if (BuildMVMP OR BuildMVDED)
 		"qcommon/GenericParser2.cpp"
 		"qcommon/RoffSystem.cpp"
 		"qcommon/ai_padawan_intent.cpp"
+		"qcommon/ai_padawan_perception.cpp"
 		"qcommon/ai_padawan_walk.cpp"
 		"qcommon/ai_padawan_goals.cpp"
 		"qcommon/ai_padawan_obs.cpp"
@@ -552,6 +554,9 @@ if (BuildMVMP)
 		endif()
 	endif()
 
+	# the perception every AI Padawan of version 4 shares (assets/ai_padawan, also in assetsmv.pk3 for the game): beside
+	# the trainer's scripts too, which read it (trainer/perception_model.py FOLDERS)
+	file(GLOB PerceptionFiles "${CMAKE_SOURCE_DIR}/assets/ai_padawan/perception_*.jkpn")
 	# the AI Padawans' trainer (src/trainer): a program with an icon in the notification area that gets
 	# the trainer's Python the first time and runs trainer/train.py; the game starts it
 	if(WIN32)
@@ -564,12 +569,14 @@ if (BuildMVMP)
 		install(TARGETS jk2bonsaitrainer RUNTIME DESTINATION ".")
 		install(FILES "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
 			"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py" "${CMAKE_SOURCE_DIR}/trainer/intent.py" "${CMAKE_SOURCE_DIR}/trainer/goals.py" "${CMAKE_SOURCE_DIR}/trainer/navigation.py" "${CMAKE_SOURCE_DIR}/trainer/walking.py"
+			"${CMAKE_SOURCE_DIR}/trainer/perception_model.py" "${CMAKE_SOURCE_DIR}/trainer/perception.py" ${PerceptionFiles}
 			"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" DESTINATION "trainer")
 		# (beside the program in the build too, so the game finds it as installed)
 		add_custom_command(TARGET jk2bonsaitrainer POST_BUILD
 			COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/trainer/train.py" "${CMAKE_SOURCE_DIR}/trainer/corpus.py"
 				"${CMAKE_SOURCE_DIR}/trainer/network.py" "${CMAKE_SOURCE_DIR}/trainer/observations.py" "${CMAKE_SOURCE_DIR}/trainer/practice.py" "${CMAKE_SOURCE_DIR}/trainer/grade.py" "${CMAKE_SOURCE_DIR}/trainer/teachers.py" "${CMAKE_SOURCE_DIR}/trainer/alike.py" "${CMAKE_SOURCE_DIR}/trainer/intent.py" "${CMAKE_SOURCE_DIR}/trainer/goals.py" "${CMAKE_SOURCE_DIR}/trainer/navigation.py" "${CMAKE_SOURCE_DIR}/trainer/walking.py"
+				"${CMAKE_SOURCE_DIR}/trainer/perception_model.py" "${CMAKE_SOURCE_DIR}/trainer/perception.py" ${PerceptionFiles}
 				"${CMAKE_SOURCE_DIR}/trainer/runtime.txt" "$<TARGET_FILE_DIR:jk2bonsaitrainer>/trainer"
 		)
 	endif()

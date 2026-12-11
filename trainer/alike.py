@@ -62,7 +62,8 @@ def likeliest(model, parts, spec, device):
     model = model.to(device).eval()
     with torch.no_grad():
         for rows in parts:
-            t = train.tensors(rows, spec, device)
+            seen = model.perceiver.rows(rows) if getattr(model, "perceiver", None) else rows   # (kind A4: as perception sees it)
+            t = train.tensors(seen, model.spec, device)
             style = model.own_style()                # (each as it plays: in its own style)
             logits, _ = model(*(x.unsqueeze(0) for x in t[:5]), style=None if style is None else style.unsqueeze(0))
             logits, at, cols = logits[0], 0, []
@@ -78,8 +79,9 @@ def alike(net_a, net_b, parts, spec, device="cpu"):
     """{alike: the share of likeliest values that are the same; chance: what their commonest values alone would
     give; each: by choice; moments}. net_a, net_b: network files."""
     names = [name for name, _size, _values in spec.choices] + [f"button {b[0] if isinstance(b, (tuple, list)) else b}" for b in spec.buttons]
-    a = likeliest(train.A1.from_network(net_a, spec), parts, spec, device)
-    b = likeliest(train.A1.from_network(net_b, spec), parts, spec, device)
+    import perception_model
+    a = likeliest(perception_model.model_of(net_a, spec, device), parts, spec, device)
+    b = likeliest(perception_model.model_of(net_b, spec, device), parts, spec, device)
     if not len(a):
         return {"alike": None, "chance": None, "each": {}, "moments": 0}
     same = (a == b).mean(0)

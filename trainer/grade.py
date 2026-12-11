@@ -140,6 +140,8 @@ def run(engine, basepath, data, net, games=4, game_minutes=3.0, servers=0, stopp
     shutil.rmtree(work, ignore_errors=True)
     (work / "networks").mkdir(parents=True)
     shutil.copy2(net, work / "networks" / "current.jkpn")
+    import perception_model
+    perception_model.place(net, work / "networks")          # (kind A4: the perception it sees through)
     bsps, routes, _ffa = practice.game_maps(basepath, data)
     wanted = [m for m in dict.fromkeys(on_maps or []) if m in bsps]
     maps = [m for m in wanted if m in routes] or test_maps(basepath, data)

@@ -10,6 +10,8 @@ line of keys and values, and the bot is made from it as one of bots.txt is.
   s   skill, 1 to 5   id  what its owner's list calls it (letters and digits)
   net the network that plays it, of the server's (its networks folder; letters, digits, _ and -),
       kept in its userinfo as ai_padawan_net; none: the server's sv_ai_padawanNet
+  iv  its owner's tuning of its intent model (a padawan of version 4): "<threat>,<habits>,<hold>,<release>",
+      kept in its userinfo as ai_padawan_iv (server/sv_ai_padawan.cpp; qcommon/ai_padawan_intent.h)
 
   ai_padawan spawn "<line>" [team]   a player's command: that character joins
   ai_padawan remove [id]             their characters leave (one of them, or all)
@@ -243,6 +245,17 @@ static void AIPadawan_Spawn( gentity_t *owner, const char *line, const char *tea
 	// (w_force.c WP_InitForcePowers), and the server's Force Rules and rank apply to them as to a player's
 	Com_sprintf( extra, sizeof( extra ), "\\ai_padawan\\%s\\ai_padawan_owner\\%i\\forcepowers\\%s%s%s", id, ownerNum, fp,
 		net[0] ? "\\ai_padawan_net\\" : "", net );
+	{
+		char iv[32];											// its intent model's tuning (iv): digits, commas, "-"
+		int  k;
+
+		AIPadawan_Value( line, "iv", iv, sizeof( iv ) );
+		for ( k = 0; iv[k] && ( ( iv[k] >= '0' && iv[k] <= '9' ) || iv[k] == ',' || iv[k] == '-' ); k++ ) {
+		}
+		if ( iv[0] && !iv[k] ) {
+			Q_strcat( extra, sizeof( extra ), va( "\\ai_padawan_iv\\%s", iv ) );
+		}
+	}
 	{
 		char hilt[4];											// its lightsaber's hilt (sh, 1-3; 0 JK2's first): saberhilt
 

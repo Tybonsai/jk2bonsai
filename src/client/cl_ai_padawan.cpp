@@ -32,6 +32,7 @@ typedef struct {
 
 static cvar_t	*cl_ai_padawanRecord;
 static cvar_t	*cl_ai_padawanRecording;
+static cvar_t	*cl_ai_padawanShowView;
 
 static struct {
 	padFile_t				*file;
@@ -217,8 +218,57 @@ void CL_AIPadawan_Snapshot( void ) {
 	}
 }
 
+/*
+cl_ai_padawanShowView 1: what an AI Padawan's depth view sees from this player, drawn over the game (version 4 of
+what a bot sees: ai_padawan_obs.h PadObs_View): a mark where each trace ended, by what it hit (green a floor, orange
+a wall, blue the sky, red lava or slime, grey nothing in reach), and the ground probe's points (yellow a floor,
+magenta none, white blocked). Measured from the snapshot's player state, as a recording is.
+*/
+static refdef_t	viewScene;
+static int		viewSceneTime;
+
+void CL_AIPadawan_ViewScene( const refdef_t *fd ) {
+	if ( cl_ai_padawanShowView && cl_ai_padawanShowView->integer && !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
+		viewScene = *fd;
+		viewSceneTime = cls.realtime;
+	}
+}
+
+void CL_AIPadawan_DrawView( void ) {
+	static const float	colour[5][4] = { { 0.6f, 0.6f, 0.6f, 0.9f }, { 0.2f, 1, 0.3f, 0.95f }, { 1, 0.55f, 0.1f, 0.95f },
+		{ 0.3f, 0.6f, 1, 0.95f }, { 1, 0.1f, 0.1f, 1 } };
+	static const float	probe[3][4] = { { 1, 1, 0.2f, 1 }, { 1, 0.2f, 1, 1 }, { 1, 1, 1, 1 } };
+	float				out[SF_COUNT - SF_VIEW], sx = 640.0f / cls.glconfig.vidWidth, sy = 480.0f / cls.glconfig.vidHeight;
+	vec3_t				ends[PAD_VIEW_RAYS + PAD_PROBES];
+	int					kinds[PAD_VIEW_RAYS + PAD_PROBES], i;
+
+	if ( !cl_ai_padawanShowView || !cl_ai_padawanShowView->integer || !cl.snap.valid || cls.realtime - viewSceneTime > 200 ) {
+		return;
+	}
+	PadObs_View( cl.snap.ps.origin, cl.snap.ps.viewangles, (float)cl.snap.ps.viewheight, cl.snap.ps.velocity, out, ends, kinds );
+	for ( i = 0; i < PAD_VIEW_RAYS + PAD_PROBES; i++ ) {
+		const refdef_t	&fd = viewScene;
+		vec3_t			d;
+		float			x, y, z, px, py, size;
+
+		VectorSubtract( ends[i], fd.vieworg, d );
+		x = DotProduct( d, fd.viewaxis[0] );
+		y = DotProduct( d, fd.viewaxis[1] );
+		z = DotProduct( d, fd.viewaxis[2] );
+		if ( x < 4.0f ) {
+			continue;
+		}
+		px = fd.x + fd.width * 0.5f * ( 1.0f - y / x / tanf( DEG2RAD( fd.fov_x * 0.5f ) ) );
+		py = fd.y + fd.height * 0.5f * ( 1.0f - z / x / tanf( DEG2RAD( fd.fov_y * 0.5f ) ) );
+		size = i < PAD_VIEW_RAYS ? 7.0f : 10.0f;
+		SCR_FillRect( px * sx - size * 0.5f, py * sy - size * 0.5f, size, size,
+			i < PAD_VIEW_RAYS ? colour[kinds[i]] : probe[kinds[i] == PVK_FLOOR ? 0 : kinds[i] == PVK_NOTHING ? 1 : 2] );
+	}
+}
+
 void CL_AIPadawan_Init( void ) {
 	cl_ai_padawanRecord = Cvar_Get( "cl_ai_padawanRecord", "1", CVAR_ARCHIVE );
 	cl_ai_padawanRecording = Cvar_Get( "cl_ai_padawanRecording", "0", CVAR_ROM );
+	cl_ai_padawanShowView = Cvar_Get( "cl_ai_padawanShowView", "0", CVAR_TEMP );
 	CL_AIPadawanPlay_Init();
 }

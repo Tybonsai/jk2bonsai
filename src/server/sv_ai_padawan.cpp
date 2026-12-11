@@ -66,6 +66,7 @@ Networks are in networks/ of the AI Padawans' folder (fs_aiPadawanPath), recordi
 #include "../qcommon/ai_padawan_intent.h"
 #include "../qcommon/ai_padawan_walk.h"
 #include "../qcommon/ai_padawan_goals.h"
+#include "../qcommon/ai_padawan_perception.h"
 
 #define NET_MAGIC		"JKPN"
 #define NET_VERSION		1
@@ -87,6 +88,9 @@ intent model ("intent.<name>", header lines "intent.<key>"; ai_padawan_intent.h)
 a goal too, "navigation.<name>", header "navigation 1" and "navigation.goal <numbers>"). With an intent
 model, its working setting and its goals say, step by step, which part chooses (trainer/network.py check):
 in combat the combat specialist, going somewhere the navigation specialist, otherwise the copy.
+A padawan of kind A4 (docs/ai-padawan.md "Version 4") has the same parts, each reading what perception (kind P1,
+ai_padawan_perception.h; the file its header's "perception" names) made of the step in place of what a bot sees,
+and an intent model of kind I2 (it reads perception's numbers too).
 */
 typedef struct padNet_s {
 	qboolean			loaded;
@@ -94,8 +98,11 @@ typedef struct padNet_s {
 	int					H, E, heads, G, D;		// D: the numbers of a style (kind A2; 0 for A1)
 	int					goalIn;					// a navigation specialist's goal inputs (0: none)
 	int					version;				// of what a bot sees, that it was made for (an older one: the first numbers)
-	int					selfFloats, selfCats, entFloats;
+	int					selfFloats, selfCats, entFloats, entCats;
 	int					selfIn, entIn;
+	qboolean			perceived;				// kind A4: it reads perception's numbers (padNetIn_t)
+	char				perceptionId[32];
+	std::shared_ptr<padPerception_t>	perception;	// (A4) the perception it was made with
 	std::vector<std::string>	styles;		// the profile ids of the style table's rows
 	std::vector<float>	style;
 	int					embDim[T_COUNT];
@@ -132,11 +139,33 @@ static float Sigmoid( float x ) {
 	return 1.0f / ( 1.0f + expf( -x ) );
 }
 
+// what a network reads of a step: what a bot sees (Net_In), or for kind A4 what perception made of it
+typedef struct {
+	const float	*selfF;
+	const int	*selfC;
+	const float	*entF[PAD_SLOTS];
+	const int	*entC[PAD_SLOTS];
+	const int	*there;
+} padNetIn_t;
+
+static padNetIn_t Net_In( const padObs_t &o ) {
+	padNetIn_t in;
+
+	in.selfF = o.selfF;
+	in.selfC = o.selfC;
+	for ( int k = 0; k < PAD_SLOTS; k++ ) {
+		in.entF[k] = o.entF[k];
+		in.entC[k] = o.entC[k];
+	}
+	in.there = o.there;
+	return in;
+}
+
 /*
 One step: what it sees and what it remembered (hidden, G numbers, changed) to a number for each
 choice (logits, PAD_LOGITS of them). goal: a navigation specialist's goal inputs (net.goalIn of them).
 */
-static void Net_Forward( const padNet_t &net, const padObs_t &o, const float *style, float *hidden, float *logits,
+static void Net_Forward( const padNet_t &net, const padNetIn_t &o, const float *style, float *hidden, float *logits,
 	const float *goal = NULL ) {
 	std::vector<float>	in, hs( net.H ), tmp, e( PAD_SLOTS * net.E ), q( net.heads * net.E ), cat, x( net.H ), gi, gh, y;
 	int					i, j, k, h, n = 0;
@@ -161,7 +190,7 @@ static void Net_Forward( const padNet_t &net, const padObs_t &o, const float *st
 			continue;
 		}
 		in.assign( o.entF[k], o.entF[k] + net.entFloats );
-		for ( i = 0; i < EC_COUNT; i++ ) {
+		for ( i = 0; i < net.entCats; i++ ) {
 			int t = padEntCats[i].table, d = net.embDim[t];
 			const float *row = &net.emb[t][(size_t)o.entC[k][i] * d];
 
@@ -303,7 +332,7 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 	unsigned		version, headerLen, count, i, hash = 0;
 	int				H = 0, E = 0, heads = 0, G = 0, D = 0, combat = 0, navigation = 0, goalIn = 0;
 	qboolean		hasIntent = qfalse, hasGoals = qfalse;
-	char			arch[32] = "";
+	char			arch[32] = "", perception[32] = "";
 	std::string		header, styles;
 	padTensors_t	fought, going;
 
@@ -341,6 +370,7 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		sscanf( line.c_str(), "combat %i", &combat );
 		sscanf( line.c_str(), "navigation %i", &navigation );
 		sscanf( line.c_str(), "navigation.goal %i", &goalIn );
+		sscanf( line.c_str(), "perception %31s", perception );
 		if ( !line.compare( 0, 7, "styles " ) ) {
 			styles = line.substr( 7 );
 		}
@@ -351,11 +381,12 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		}
 		at = nl + 1;
 	}
-	if ( strcmp( arch, "A1" ) && strcmp( arch, "A2" ) ) {
+	if ( strcmp( arch, "A1" ) && strcmp( arch, "A2" ) && strcmp( arch, "A4" ) ) {
 		why = "this engine does not know its kind of network";
 		return qfalse;
 	}
-	if ( strcmp( arch, "A2" ) ) {
+	net.perceived = (qboolean)!strcmp( arch, "A4" );
+	if ( !strcmp( arch, "A1" ) || ( net.perceived && styles.empty() ) ) {
 		D = 0;
 		styles.clear();
 	} else if ( D < 1 || D > 256 ) {
@@ -367,9 +398,23 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		why = "it was made for another version of what a bot sees and does";
 		return qfalse;
 	}
-	net.selfFloats = net.version >= 3 ? SF_COUNT : SF_COUNT_V2;
-	net.selfCats = net.version >= 3 ? SC_COUNT : SC_COUNT_V2;
-	net.entFloats = net.version >= 3 ? EF_COUNT : EF_COUNT_V2;
+	Q_strncpyz( net.perceptionId, perception, sizeof( net.perceptionId ) );
+	if ( net.perceived ) {
+		// kind A4: perception's numbers, no named ones
+		if ( net.version < 4 || !perception[0] ) {
+			why = "it is of kind A4 without version 4 or a perception";
+			return qfalse;
+		}
+		net.selfFloats = PAD_PERC_SELF;
+		net.selfCats = 0;
+		net.entFloats = PAD_PERC_ENT;
+		net.entCats = 0;
+	} else {
+		net.selfFloats = net.version >= 4 ? SF_COUNT : net.version >= 3 ? SF_COUNT_V3 : SF_COUNT_V2;
+		net.selfCats = net.version >= 3 ? SC_COUNT : SC_COUNT_V2;
+		net.entFloats = net.version >= 3 ? EF_COUNT : EF_COUNT_V2;
+		net.entCats = EC_COUNT;
+	}
 	if ( H < 1 || H > 4096 || E < 1 || E > 4096 || heads < 1 || heads > 16 || G < 1 || G > 4096 ) {
 		why = "its sizes are not sizes";
 		return qfalse;
@@ -458,6 +503,9 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		c->selfFloats = net.selfFloats;
 		c->selfCats = net.selfCats;
 		c->entFloats = net.entFloats;
+		c->entCats = net.entCats;
+		c->perceived = net.perceived;
+		Q_strncpyz( c->perceptionId, net.perceptionId, sizeof( c->perceptionId ) );
 		c->H = H;
 		c->E = E;
 		c->heads = heads;
@@ -472,6 +520,14 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 	}
 	if ( hasIntent && !PadIntent_Take( net.intent, header, "intent.", all, why ) ) {
 		why = "its intent model: " + why;
+		return qfalse;
+	}
+	if ( hasIntent && ( net.intent.inputs > PAD_INTENT_INPUTS ) != (bool)net.perceived ) {
+		why = "its intent model is not of its kind (A4 has one of kind I2, and only it)";
+		return qfalse;
+	}
+	if ( hasIntent && net.perceived && strcmp( net.intent.perception, net.perceptionId ) ) {
+		why = "its intent model was made with another perception";
 		return qfalse;
 	}
 	if ( hasGoals && !PadGoals_Take( net.goals, header, "goals.", all, why ) ) {
@@ -509,7 +565,7 @@ static qboolean Net_Build( padNet_t &net, padTensors_t &all, const std::string &
 		for ( c = 0; c < net.selfCats; c++ ) {
 			used = (qboolean)( used || padSelfCats[c].table == t );
 		}
-		for ( c = 0; c < EC_COUNT; c++ ) {
+		for ( c = 0; c < net.entCats; c++ ) {
 			used = (qboolean)( used || padEntCats[c].table == t );
 		}
 		net.embDim[t] = 0;
@@ -527,7 +583,7 @@ static qboolean Net_Build( padNet_t &net, padTensors_t &all, const std::string &
 	for ( t = 0; t < net.selfCats; t++ ) {
 		net.selfIn += net.embDim[padSelfCats[t].table];
 	}
-	for ( t = 0; t < EC_COUNT; t++ ) {
+	for ( t = 0; t < net.entCats; t++ ) {
 		net.entIn += net.embDim[padEntCats[t].table];
 	}
 	return (qboolean)( Net_Linear( all, "self.0", net.selfIn, H, net.self0, why )
@@ -552,6 +608,7 @@ static cvar_t	*sv_ai_padawanObsFile;
 static cvar_t	*sv_ai_padawanIntent;
 static cvar_t	*sv_ai_padawanDrill;	// 1: the AI Padawans sv_ai_padawanNet plays go where drills send them
 static padIntent_t	intent;			// sv_ai_padawanIntent's
+static std::shared_ptr<padPerception_t>	intentPerception;	// (kind I2) the perception it reads
 static padWalk_t	walkMap;		// this level's walking map (ai_padawan_walk.h)
 
 /*
@@ -567,6 +624,66 @@ static void Net_Announce( void ) {
 	if ( sv_ai_padawanNetLoaded->integer != (int)any ) {
 		Cvar_Set( "sv_ai_padawanNetLoaded", any ? "1" : "0" );
 	}
+}
+
+/*
+The perceptions padawans of kind A4 (and intent models of kind I2) were made with, by id: from the AI Padawans'
+networks folder (networks/perception_<id>.jkpn), else as the game ships it (ai_padawan/perception_<id>.jkpn in
+its data). Read again with the networks.
+*/
+static std::unordered_map<std::string, std::shared_ptr<padPerception_t>>	perceptions;
+
+static std::shared_ptr<padPerception_t> Perception_Get( const char *id, std::string &why ) {
+	void		*data = NULL;
+	int			len;
+	qboolean	shipped = qfalse;
+
+	auto at = perceptions.find( id );
+	if ( at != perceptions.end() ) {
+		return at->second;
+	}
+	if ( !id[0] || strchr( id, '/' ) || strchr( id, '\\' ) || strstr( id, ".." ) ) {
+		why = "it names no perception";
+		return NULL;
+	}
+	len = FS_AIPadawanReadFile( va( NET_FOLDER "/perception_%s" NET_EXT, id ), &data );
+	if ( len <= 0 || !data ) {
+		len = FS_ReadFile( va( "ai_padawan/perception_%s" NET_EXT, id ), &data );
+		shipped = qtrue;
+	}
+	if ( len <= 0 || !data ) {
+		why = va( "the perception %s it was made with is not here", id );
+		return NULL;
+	}
+	auto p = std::make_shared<padPerception_t>();
+	qboolean ok = PadPerception_Parse( *p, (const byte *)data, len, why );
+	FS_FreeFile( data );
+	if ( ok && strcmp( p->id, id ) ) {
+		why = va( "perception_%s" NET_EXT " is another perception (%s)", id, p->id[0] ? p->id : "no id" );
+		ok = qfalse;
+	}
+	if ( !ok ) {
+		why = va( "its perception %s: %s", id, why.c_str() );
+		return NULL;
+	}
+	Q_strncpyz( p->name, id, sizeof( p->name ) );
+	Com_Printf( "AI Padawans: the perception %s (%s)\n", id, shipped ? "the game's" : "of the networks folder" );
+	perceptions[id] = p;
+	return p;
+}
+
+// a padawan of kind A4: the perception it was made with, for it and its specialists (qfalse: it is not here)
+static qboolean Net_Perception( padNet_t &n, std::string &why ) {
+	if ( !n.perceived ) {
+		return qtrue;
+	}
+	n.perception = Perception_Get( n.perceptionId, why );
+	for ( padNet_t *part : { n.combat.get(), n.navigation.get() } ) {
+		if ( part ) {
+			part->perception = n.perception;
+		}
+	}
+	return (qboolean)( n.perception != NULL );
 }
 
 // a network of the networks folder, by its name (without .jkpn); who: what it is for, in what is printed
@@ -587,7 +704,7 @@ static void Net_LoadFile( padNet_t &n, const char *wanted, const char *who ) {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: there is no network " NET_FOLDER "/%s" NET_EXT ": the bot code plays %s\n", name, who );
 		return;
 	}
-	if ( Net_Parse( n, (const byte *)data, len, why ) ) {
+	if ( Net_Parse( n, (const byte *)data, len, why ) && Net_Perception( n, why ) ) {
 		n.loaded = qtrue;
 		n.serial = ++netSerial;
 		Q_strncpyz( n.name, name, sizeof( n.name ) );
@@ -598,7 +715,8 @@ static void Net_LoadFile( padNet_t &n, const char *wanted, const char *who ) {
 				Q_strncpyz( part->name, name, sizeof( part->name ) );
 			}
 		}
-		Com_Printf( "AI Padawans: the network %s plays %s (%i KB%s%s%s%s%s%s)\n", name, who, len / 1024,
+		Com_Printf( "AI Padawans: the network %s plays %s (%i KB%s%s%s%s%s%s%s)\n", name, who, len / 1024,
+			n.perceived ? va( ", on perception %s", n.perceptionId ) : "",
 			n.D ? va( ", the styles of %i players", (int)n.styles.size() ) : "",
 			n.version < PAD_OBS_VERSION ? va( ", made for version %i of what a bot sees", n.version ) : "",
 			n.intent.loaded ? va( ", its intent model (combat at %.3f)", n.intent.on ) : "",
@@ -616,6 +734,7 @@ static void Net_LoadFile( padNet_t &n, const char *wanted, const char *who ) {
 static void Net_Load( void ) {
 	sv_ai_padawanNet->modified = qfalse;
 	nets.clear();
+	perceptions.clear();
 	Net_LoadFile( net, sv_ai_padawanNet->string, "them" );
 	Net_Announce();
 }
@@ -639,7 +758,12 @@ static void Intent_Load( void ) {
 		Com_Printf( S_COLOR_YELLOW "AI Padawans: there is no intent model " NET_FOLDER "/%s" NET_EXT "\n", name );
 		return;
 	}
-	if ( PadIntent_Parse( intent, (const byte *)data, len, why ) ) {
+	intentPerception.reset();
+	if ( PadIntent_Parse( intent, (const byte *)data, len, why ) && intent.inputs > PAD_INTENT_INPUTS
+		&& !( intentPerception = Perception_Get( intent.perception, why ) ) ) {
+		intent.loaded = qfalse;
+		Com_Printf( S_COLOR_YELLOW "AI Padawans: the intent model %s is not used: %s\n", name, why.c_str() );
+	} else if ( intent.loaded ) {
 		Q_strncpyz( intent.name, name, sizeof( intent.name ) );
 		Com_Printf( "AI Padawans: the intent model %s scores the players (combat at %.3f, %i wide)\n", name, intent.on, intent.width );
 	} else {
@@ -716,6 +840,14 @@ typedef struct {
 	int			styleNetNav;
 	std::vector<float>	styleNav;
 	padNav_t	nav;				// where it is going
+	// what perception (kind P1) makes of its steps, for a padawan of kind A4 or an intent model of kind I2: its
+	// memories of the others (this game's only), what it understood of this step, and that as a mode reads it
+	const padPerception_t	*percOf;	// the perception its memories are of (NULL: none yet)
+	char					tuneSaid[24];	// its intent model's tuning the developer was told of (ai_padawan_iv)
+	padPercState_t	perc;
+	padSeen_t		seen;
+	float			pSelf[PAD_PERC_SELF];
+	float			pEnt[PAD_SLOTS][PAD_PERC_ENT];
 } padClient_t;
 
 static struct {
@@ -1841,6 +1973,14 @@ static void Pad_Steps( void ) {
 			pc.nav.goal = -1;
 			if ( svs.clients[i].state < CS_CONNECTED ) {
 				Nav_Clear( pc.nav, i );			// (someone else may play this slot next)
+				pc.percOf = NULL;
+				pc.tuneSaid[0] = 0;
+				for ( int j = 0; j < MAX_CLIENTS; j++ ) {
+					if ( i < PAD_PERC_CLIENTS ) {	// (and the others' memories of this one are of someone else)
+						pad.clients[j].perc.known[i] = qfalse;
+						memset( pad.clients[j].perc.mem[i], 0, sizeof( pad.clients[j].perc.mem[i] ) );
+					}
+				}
 			}
 			memset( pad.dealtTo[i], 0, sizeof( pad.dealtTo[i] ) );
 			continue;
@@ -1875,12 +2015,40 @@ static void Pad_Steps( void ) {
 		// whether it is in combat: by its network's own intent model, else by sv_ai_padawanIntent's
 		const padIntent_t *im = n && n->intent.loaded ? &n->intent : intent.loaded ? &intent : NULL;
 		int goal = -1;
+		// what perception makes of the step (kind A4's, else a kind I2 intent model's): once, for every part
+		const padPerception_t *pp = n && n->perceived ? n->perception.get()
+			: im == &intent && intent.inputs > PAD_INTENT_INPUTS ? intentPerception.get() : NULL;
+		if ( pp ) {
+			if ( pc.percOf != pp ) {
+				PadPerception_Clear( pc.perc );
+				pc.percOf = pp;
+			}
+			PadPerception_Step( *pp, pc.obs, pc.perc, pc.seen );
+		}
 		if ( im ) {
-			float		x[PAD_INTENT_INPUTS];
+			float		x[PAD_INTENT_MOST];
 			qboolean	hit = PadIntent_Inputs( pc.intentMemory, pc.obs, now, x );
 
+			if ( im->inputs > PAD_INTENT_INPUTS ) {
+				if ( pp ) {
+					PadPerception_Inputs( pc.seen, pc.obs, x + PAD_INTENT_INPUTS );
+				} else {
+					memset( x + PAD_INTENT_INPUTS, 0, sizeof( float ) * ( PAD_INTENT_MOST - PAD_INTENT_INPUTS ) );
+				}
+			}
+
+			// (a padawan's own intent model of kind I2: as its owner tuned it, its userinfo's ai_padawan_iv)
+			padIntentTune_t	tune;
+			const qboolean	tuned = (qboolean)( im == &n->intent && im->inputs > PAD_INTENT_INPUTS
+				&& PadIntent_Tune( Info_ValueForKey( svs.clients[i].userinfo, "ai_padawan_iv" ), tune ) );
+
+			if ( tuned && Q_stricmp( pc.tuneSaid, Info_ValueForKey( svs.clients[i].userinfo, "ai_padawan_iv" ) ) ) {
+				Q_strncpyz( pc.tuneSaid, Info_ValueForKey( svs.clients[i].userinfo, "ai_padawan_iv" ), sizeof( pc.tuneSaid ) );
+				Com_DPrintf( "AI Padawan %s: fights a threat over %i%%, its master's habits count %i%%, holds %i steps, ends after %i steps (-1: as learnt)\n",
+					svs.clients[i].name, (int)( tune.threat * 100 + 0.5f ), (int)( tune.habits * 100 + 0.5f ), tune.hold, tune.release );
+			}
 			pc.obs.intent = PadIntent_Score( *im, x );
-			pc.obs.combat = PadIntent_Combat( *im, pc.intentMemory, pc.obs.intent, hit ) ? 1 : 0;
+			pc.obs.combat = PadIntent_Combat( *im, pc.intentMemory, pc.obs.intent, hit, tuned ? &tune : NULL, x ) ? 1 : 0;
 			// and what it is doing: its goals (with its own intent model)
 			if ( n && n->goals.loaded && im == &n->intent ) {
 				float in[PAD_GOALS_INPUTS];
@@ -1900,12 +2068,20 @@ static void Pad_Steps( void ) {
 			Nav_Step( i, pc, goal, drill );
 		}
 		if ( drive ) {
-			const padObs_t *seen = &pc.obs;
+			padNetIn_t seen = Net_In( pc.obs );
 
-			if ( n->version < PAD_OBS_VERSION ) {
-				// what a network made for an older version saw: nothing heard, so a memory of its own
+			if ( n->perceived && pp ) {
+				// kind A4: what perception made of the step, the same for each part
+				PadPerception_Perceived( pc.seen, pc.pSelf, pc.pEnt );
+				seen.selfF = pc.pSelf;
+				for ( int k = 0; k < PAD_SLOTS; k++ ) {
+					seen.entF[k] = pc.pEnt[k];
+				}
+			} else if ( n->version < 3 ) {
+				// what a network made for version 2 saw: nothing heard, so a memory of its own (one made for version 3
+				// reads the first numbers of each part of this step's, which are the same)
 				Pad_Observe( i, pc.memoryOld, pc.obsOld, n->version );
-				seen = &pc.obsOld;
+				seen = Net_In( pc.obsOld );
 			}
 			if ( (int)pc.hidden.size() != n->G || pc.hiddenNet != n->serial ) {
 				pc.hidden.assign( n->G, 0.0f );
@@ -1915,7 +2091,7 @@ static void Pad_Steps( void ) {
 				pc.rng = 0x9E3779B9u ^ ( (unsigned)( i + 1 ) * 7919u ) ^ (unsigned)now;
 				pc.rng = pc.rng ? pc.rng : 1;
 			}
-			Net_Forward( *n, *seen, Pad_Style( pc.styleNet, pc.style, *n ), pc.hidden.data(), pc.logits );
+			Net_Forward( *n, seen, Pad_Style( pc.styleNet, pc.style, *n ), pc.hidden.data(), pc.logits );
 			// its specialists remember every step; the one its goal is for chooses (without goals: the combat
 			// specialist while the intent model says combat), the copy otherwise (trainer/network.py chooser)
 			const qboolean fights = (qboolean)( n->combat && n->intent.loaded );
@@ -1927,7 +2103,7 @@ static void Pad_Steps( void ) {
 				if ( (int)pc.hiddenCombat.size() != n->G ) {
 					pc.hiddenCombat.assign( n->G, 0.0f );
 				}
-				Net_Forward( *n->combat, *seen, Pad_Style( pc.styleNetCombat, pc.styleCombat, *n->combat ),
+				Net_Forward( *n->combat, seen, Pad_Style( pc.styleNetCombat, pc.styleCombat, *n->combat ),
 					pc.hiddenCombat.data(), fought );
 				if ( combatChooses ) {
 					memcpy( pc.logits, fought, sizeof( fought ) );
@@ -1939,7 +2115,7 @@ static void Pad_Steps( void ) {
 				if ( (int)pc.hiddenNav.size() != n->G ) {
 					pc.hiddenNav.assign( n->G, 0.0f );
 				}
-				Net_Forward( *n->navigation, *seen, Pad_Style( pc.styleNetNav, pc.styleNav, *n->navigation ),
+				Net_Forward( *n->navigation, seen, Pad_Style( pc.styleNetNav, pc.styleNav, *n->navigation ),
 					pc.hiddenNav.data(), going, pc.obs.goalF );
 				if ( navChooses ) {
 					memcpy( pc.logits, going, sizeof( going ) );
@@ -1969,6 +2145,7 @@ void SV_AIPadawan_BeforeCall( int callnum, int time ) {
 			memset( &pc.memory, 0, sizeof( pc.memory ) );
 			memset( &pc.memoryOld, 0, sizeof( pc.memoryOld ) );
 			memset( &pc.intentMemory, 0, sizeof( pc.intentMemory ) );
+			pc.percOf = NULL;				// (its memories of the others are of one game only)
 			Nav_Clear( pc.nav, i );
 			pad.replayHas[i] = qfalse;
 			pad.dealt[i] = 0;
@@ -2172,6 +2349,55 @@ static void SV_AIPadawanWalk_f( void ) {
 	PadWalk_Command( walkMap );
 }
 
+/*
+ai_padawan_reobserve <file.obs | folder> [into]: observations of version 3 made version 4, the depth view traced again
+for each step from the player's place, facing and pitch (PadFile_Reobserve) on the map loaded now; each file of this
+map is written to <into>/<its name> in the ai_padawan folder ("reobserved" if not given), the others left
+*/
+static void SV_AIPadawanReobserve_f( void ) {
+	std::vector<std::string>	files;
+	std::string					arg = Cmd_Argv( 1 ), into = Cmd_Argc() >= 3 ? Cmd_Argv( 2 ) : "reobserved";
+	char						why[512];
+	int							done = 0, other = 0;
+
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "ai_padawan_reobserve <file.obs | folder> [into]: makes recordings of version 3 version 4 (the depth "
+			"view traced again) on the map loaded now, into <into> of the ai_padawan folder (reobserved)\n" );
+		return;
+	}
+	if ( !com_sv_running->integer || !sv_mapname->string[0] ) {
+		Com_Printf( "ai_padawan_reobserve: load the recordings' map first (devmap <map>)\n" );
+		return;
+	}
+	if ( arg.size() > 4 && !Q_stricmp( arg.c_str() + arg.size() - 4, ".obs" ) ) {
+		files.push_back( arg );
+	} else {
+		int			n = 0;
+		const char	**list = FS_AIPadawanList( arg.c_str(), ".obs", &n );
+
+		for ( int i = 0; i < n; i++ ) {
+			files.push_back( arg + "/" + list[i] );
+		}
+		Sys_FreeFileList( list );
+	}
+	for ( const std::string &in : files ) {
+		size_t		slash = in.find_last_of( "/\\" );
+		std::string	out = into + "/" + ( slash == std::string::npos ? in : in.substr( slash + 1 ) );
+		int			steps = PadFile_Reobserve( in.c_str(), out.c_str(), sv_mapname->string, why, sizeof( why ) );
+
+		if ( steps ) {
+			Com_Printf( "ai_padawan_reobserve: %s: %i steps to %s\n", in.c_str(), steps, out.c_str() );
+			done++;
+		} else if ( strstr( why, "was recorded on" ) ) {
+			other++;
+		} else {
+			Com_Printf( "ai_padawan_reobserve: %s\n", why );
+		}
+	}
+	Com_Printf( "ai_padawan_reobserve: %i of %i files done%s\n", done, (int)files.size(),
+		other ? va( " (%i of other maps)", other ) : "" );
+}
+
 static void SV_AIPadawanNet_f( void ) {
 	if ( !Q_stricmp( Cmd_Argv( 1 ), "random" ) && Cmd_Argc() >= 3 ) {
 		char name[MAX_QPATH];
@@ -2219,4 +2445,5 @@ void SV_AIPadawan_Init( void ) {
 	sv_ai_padawanDrill = Cvar_Get( "sv_ai_padawanDrill", "0", CVAR_TEMP );
 	Cmd_AddCommand( "ai_padawan_net", SV_AIPadawanNet_f );
 	Cmd_AddCommand( "ai_padawan_walk", SV_AIPadawanWalk_f );
+	Cmd_AddCommand( "ai_padawan_reobserve", SV_AIPadawanReobserve_f );
 }

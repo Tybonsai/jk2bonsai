@@ -173,7 +173,7 @@ class A1(nn.Module):
         goal = has_goal if goal is None else goal
         path = getattr(path, "name", None) or str(path)
         made_for = int(net.header["spec"])
-        old = spec if made_for == spec.hash else spec.older(2)
+        old = next((sp for sp in [spec] + [spec.older(v) for v in range(spec.version - 1, 1, -1)] if sp.hash == made_for), spec)
         if old.hash != made_for:
             raise ValueError(f"{Path(path).name} was made for another version of what a bot sees")
         s = net.sizes
@@ -329,8 +329,11 @@ def runs(paths, from_bots):
 def tensors(rows, spec, device):
     n, slots = len(rows), spec.slots
     t = lambda a, kind: torch.as_tensor(np.ascontiguousarray(a), dtype=kind, device=device)   # noqa: E731
-    return (t(rows["selffloat"], torch.float32), t(rows["selfcat"], torch.long),
-            t(rows["entfloat"].reshape(n, slots, -1), torch.float32), t(rows["entcat"].reshape(n, slots, -1), torch.long),
+    # (a mode of kind A4 reads no named numbers: its records have none)
+    sc = rows["selfcat"] if spec.self_cats else np.zeros((n, 0), np.int64)
+    ec = rows["entcat"].reshape(n, slots, -1) if spec.ent_cats else np.zeros((n, slots, 0), np.int64)
+    return (t(rows["selffloat"], torch.float32), t(sc, torch.long),
+            t(rows["entfloat"].reshape(n, slots, -1), torch.float32), t(ec, torch.long),
             t(rows["there"], torch.float32), t(rows["choice"], torch.long), t(rows["button"], torch.float32))
 
 
@@ -445,6 +448,10 @@ def main():
     ap.add_argument("--window", type=int, default=64, help="steps of a stretch learned at once (64: 3.2 s)")
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--size", default="256,128,4,256", help="H,E,heads,G")
+    ap.add_argument("--perception", help="a perception file (kind P1): the padawan is of kind A4, its copy a mode on "
+                    "perception, its intent model of kind I2 (recordings of version 4 only); with --data, the game's own "
+                    "(the perception it ships) unless --no-perception")
+    ap.add_argument("--no-perception", action="store_true", help="REFLECTION makes a padawan of the older kind (A1/A2)")
     ap.add_argument("--seed", type=int, default=1)
     args = ap.parse_args()
     if not args.out and not args.out_dir and args.kind != "grade":
@@ -472,6 +479,11 @@ def main():
                 sys.exit("the grade needs --data, the game's AI Padawans' folder")
             grade.grade(args, status)
         else:
+            if args.data and not args.obs and not args.perception and not args.no_perception:
+                # REFLECTION makes a padawan of version 4 when the game ships its perception
+                import perception_model
+                found = perception_model.shipped()
+                args.perception = str(found) if found else None
             train(args, status)
     except NothingToLearn as e:
         print(e)
@@ -496,6 +508,11 @@ def train(args, status):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     if not args.obs and not args.data:
         sys.exit("give observation files or --data")
+    if getattr(args, "perception", None) and args.data and not args.obs and args.engine and args.basepath:
+        # a padawan of version 4 learns from recordings of version 4: its person's older ones get the depth view first
+        import perception
+        status.set(state="training", message="adding the depth view to older recordings")
+        perception.upgrade(Path(args.data) / "me", args.engine, args.basepath)
     spec, parts, who = runs(args.obs, args.from_bots) if args.obs else (None, [], {})
     styles = args.client_styles.split(",") if args.client_styles else []
     parts = [(p, int(p["client"][0]) if int(p["client"][0]) < len(styles) else -1) for p in parts]
@@ -516,6 +533,22 @@ def train(args, status):
     if not parts:
         raise NothingToLearn("nobody to learn from yet" + (" in these files" if args.obs else "")
                              + ("" if args.from_bots or not args.obs else " (only bots? --from-bots, to prove the tools)"))
+    # kind A4 (--perception): the copy is a mode on perception (perception_model.py), learnt from its answers on
+    # recordings of version 4 (a version 3 one made so by ai_padawan_reobserve; others are left out)
+    perceiver = None
+    if getattr(args, "perception", None):
+        import perception_model
+        if spec.version < 4:
+            raise NothingToLearn("a padawan of version 4 learns from recordings of version 4 "
+                                 "(trainer/perception.py reobserve makes version 3 ones so)")
+        perceiver = perception_model.Perceiver(args.perception, spec, device)
+        kept = [(perceiver.rows(p), row) for p, row in parts if perception_model.has_view(p, spec)]
+        if len(kept) < len(parts):
+            print(f"  {len(parts) - len(kept)} stretches have no depth view (recordings before version 4): left out")
+        parts, src = kept, [None] * len(kept)
+        if not parts:
+            raise NothingToLearn("no recordings of version 4 to learn from")
+        spec = perceiver.pspec
     steps = sum(len(p) for p, _row in parts)
     print(f"learning from {len(who)} players, {steps} steps ({steps * spec.step / 60000:.1f} minutes of play), on {device}"
           + (f"; a style for each of {', '.join(styles)}" if styles else ""))
@@ -540,10 +573,14 @@ def train(args, status):
 
     H, E, heads, G = (int(v) for v in args.size.split(","))
     start = network_path(args.data, args.from_net) if args.from_net else None
+    if start and perceiver and network.Network(start).header.get("arch") != "A4":
+        print(f"{Path(start).name} is of an older kind: the copy of version 4 starts afresh (its specialists are kept "
+              f"only if they are of version 4 too)")
+        start_old, start = start, None
     if start:
         # carrying on from a network (a Custom Padawan's own): its weights, and its styles of the players it knew
         # (a player new since gets a style of their own to learn)
-        old = A1.from_network(start, spec)
+        old = perception_model.a4_model(start, spec) if perceiver else A1.from_network(start, spec)
         H, E, heads, G = old.H, old.E, old.heads, old.G
         model = A1(spec, H, E, heads, G, styles, old.D or args.style_size)
         mine = model.state_dict()
@@ -724,7 +761,7 @@ def train(args, status):
         print(f"each player's own style: loss {own_total:.3f}, no style {plain_total:.3f}"
               + (f", another player's style {sum(other_loss.values()):.3f}" if other_loss else ""))
 
-    net = model.to_file(spec.hash)
+    net = model.to_file(spec.hash) if not perceiver else perception_model.a4_file(model, spec.source.hash, perceiver.id)
     net, parts = reflect(args, net, start, status)
     net.save(args.out)
     # the file, worked out again by network.py, gives the trainer's answers (on the processor, in full precision:
@@ -796,7 +833,8 @@ def reflect(args, copy, start, status):
         paths, bots = [Path(args.data) / "me"], False
     said = {}
     try:
-        model, said["intent"] = intent.learn(paths, bots, args.person or "me")
+        model, said["intent"] = intent.learn(paths, bots, args.person or "me",
+                                             perception=args.perception if copy.header.get("arch") == "A4" else None)
     except (intent.TooLittle, FileNotFoundError, ValueError) as e:
         model, said["intent"] = None, {"none": str(e)}
         print(f"intent: none ({e})")

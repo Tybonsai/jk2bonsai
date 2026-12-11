@@ -7,6 +7,7 @@ records, so an engine's scores can be checked against the trainer's on the same 
 
 #include "qcommon.h"
 #include "ai_padawan_intent.h"
+#include "ai_padawan_perception.h"
 
 #include <cmath>
 #include <cstring>
@@ -99,10 +100,10 @@ qboolean PadIntent_Parse( padIntent_t &m, const byte *data, int len, std::string
 
 qboolean PadIntent_Take( padIntent_t &m, const std::string &header, const char *prefix, padTensors_t &all, std::string &why ) {
 	const size_t	pre = strlen( prefix );
-	std::string		inputs, want;
-	char			arch[32] = "";
+	std::string		inputs, want, plus;
+	char			arch[32] = "", kind[32] = "", perception[32] = "";
 	float			on = -1, off = -1, hold = -1, release = -1;
-	int				i;
+	int				i, n;
 
 	m.loaded = qfalse;
 	for ( size_t at = 0; at < header.size(); ) {
@@ -113,6 +114,8 @@ qboolean PadIntent_Take( padIntent_t &m, const std::string &header, const char *
 			const char *rest = line.c_str() + pre;
 
 			sscanf( rest, "arch %31s", arch );
+			sscanf( rest, "kind %31s", kind );		// (in a padawan's file: "intent.kind I2")
+			sscanf( rest, "perception %31s", perception );
 			sscanf( rest, "on %f", &on );
 			sscanf( rest, "off %f", &off );
 			sscanf( rest, "hold %f", &hold );
@@ -126,13 +129,29 @@ qboolean PadIntent_Take( padIntent_t &m, const std::string &header, const char *
 		}
 		at = nl + 1;
 	}
-	if ( !pre && strcmp( arch, "I1" ) ) {
+	if ( pre ) {
+		Q_strncpyz( arch, kind[0] ? kind : "I1", sizeof( arch ) );
+	}
+	if ( strcmp( arch, "I1" ) && strcmp( arch, "I2" ) ) {
 		why = "it is not an intent model";
 		return qfalse;
 	}
 	for ( i = 0; i < PAD_INTENT_INPUTS; i++ ) {
 		want += ( i ? " " : "" );
 		want += padIntentInputs[i];
+	}
+	n = PAD_INTENT_INPUTS;
+	if ( !strcmp( arch, "I2" ) ) {
+		// kind I2: perception's numbers after them, from the perception it names
+		if ( !perception[0] ) {
+			why = "it names no perception";
+			return qfalse;
+		}
+		for ( i = 0; i < PAD_PERC_INPUTS; i++ ) {
+			want += " ";
+			want += padPerceptionInputs[i];
+		}
+		n = PAD_INTENT_MOST;
 	}
 	if ( inputs != want ) {
 		why = "its inputs are not the ones this engine works out";
@@ -160,18 +179,19 @@ qboolean PadIntent_Take( padIntent_t &m, const std::string &header, const char *
 	m.w0.clear();
 	m.b0.clear();
 	m.w1.clear();
-	if ( !take( "mean", PAD_INTENT_INPUTS, 0, m.mean ) || !take( "sd", PAD_INTENT_INPUTS, 0, m.sd )
-		|| !take( "l0.w", 0, PAD_INTENT_INPUTS, m.w0 ) ) {
+	if ( !take( "mean", n, 0, m.mean ) || !take( "sd", n, 0, m.sd ) || !take( "l0.w", 0, n, m.w0 ) ) {
 		why = "its tensors are not those of an intent model";
 		return qfalse;
 	}
-	m.width = (int)( m.w0.size() / PAD_INTENT_INPUTS );
+	m.inputs = n;
+	Q_strncpyz( m.perception, perception, sizeof( m.perception ) );
+	m.width = (int)( m.w0.size() / n );
 	if ( m.width < 1 || m.width > 4096 || !take( "l0.b", m.width, 0, m.b0 ) || !take( "l1.w", 1, m.width, m.w1 )
 		|| !take( "l1.b", 1, 0, b1 ) ) {
 		why = "its tensors are not those of an intent model";
 		return qfalse;
 	}
-	for ( i = 0; i < PAD_INTENT_INPUTS; i++ ) {
+	for ( i = 0; i < n; i++ ) {
 		if ( !( m.sd[i] > 0 ) ) {
 			why = "its scaling is not one";
 			return qfalse;
@@ -308,17 +328,17 @@ qboolean PadIntent_Inputs( padIntentMemory_t &m, const padObs_t &o, int time, fl
 }
 
 float PadIntent_Score( const padIntent_t &m, const float *x ) {
-	float	in[PAD_INTENT_INPUTS], out = m.b1;
+	float	in[PAD_INTENT_MOST], out = m.b1;
 	int		i, j;
 
-	for ( i = 0; i < PAD_INTENT_INPUTS; i++ ) {
+	for ( i = 0; i < m.inputs; i++ ) {
 		in[i] = ( x[i] - m.mean[i] ) / m.sd[i];
 	}
 	for ( j = 0; j < m.width; j++ ) {
-		const float	*w = &m.w0[(size_t)j * PAD_INTENT_INPUTS];
+		const float	*w = &m.w0[(size_t)j * m.inputs];
 		float		h = m.b0[j];
 
-		for ( i = 0; i < PAD_INTENT_INPUTS; i++ ) {
+		for ( i = 0; i < m.inputs; i++ ) {
 			h += w[i] * in[i];
 		}
 		if ( h > 0 ) {
@@ -328,7 +348,50 @@ float PadIntent_Score( const padIntent_t &m, const float *x ) {
 	return 1.0f / ( 1.0f + expf( -out ) );
 }
 
-qboolean PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, float score, qboolean hit ) {
+qboolean PadIntent_Tune( const char *iv, padIntentTune_t &tune ) {
+	char	part[4][8];
+	int		n = 0, len = 0, i;
+
+	memset( part, 0, sizeof( part ) );
+	for ( const char *s = iv; *s && n < 4; s++ ) {
+		if ( *s == ',' ) {
+			n++;
+			len = 0;
+		} else if ( len < 7 && ( ( *s >= '0' && *s <= '9' ) || *s == '-' ) ) {
+			part[n][len++] = *s;
+		} else {
+			return qfalse;
+		}
+	}
+	if ( n != 3 ) {
+		return qfalse;
+	}
+	for ( i = 0; i < 4; i++ ) {
+		if ( !part[i][0] || ( i < 2 && part[i][0] == '-' ) ) {
+			return qfalse;
+		}
+	}
+	tune.threat = Com_Clamp( 0, 101, atoi( part[0] ) ) / 100.0f;
+	tune.habits = Com_Clamp( 0, 100, atoi( part[1] ) ) / 100.0f;
+	tune.hold = part[2][0] == '-' ? -1 : (int)( Com_Clamp( 0, 100, atoi( part[2] ) ) * 100 / PAD_STEP_MSEC );
+	tune.release = part[3][0] == '-' ? -1 : (int)( Com_Clamp( 0, 100, atoi( part[3] ) ) * 100 / PAD_STEP_MSEC );
+	return qtrue;
+}
+
+qboolean PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, float score, qboolean hit,
+	const padIntentTune_t *tune, const float *x ) {
+	int hold = m.hold, release = m.release;
+
+	if ( tune && x && m.inputs > PAD_INTENT_INPUTS ) {
+		// its own tuning: the threat (perception's, "threat1.max") against its master's habits, and at a threat this
+		// high it fights whatever its master would do
+		const float threat = x[PAD_INTENT_INPUTS];
+
+		score = tune->habits * score + ( 1.0f - tune->habits ) * threat;
+		hit = (qboolean)( hit || threat >= tune->threat );
+		hold = tune->hold >= 0 ? tune->hold : hold;
+		release = tune->release >= 0 ? tune->release : release;
+	}
 	if ( score >= m.on || hit ) {
 		if ( !memory.combat ) {
 			memory.combat = qtrue;
@@ -337,7 +400,7 @@ qboolean PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, floa
 		memory.low = 0;
 	} else if ( memory.combat ) {
 		memory.low = score < m.off ? memory.low + 1 : 0;
-		if ( memory.held >= m.hold && memory.low >= m.release ) {
+		if ( memory.held >= hold && memory.low >= release ) {
 			memory.combat = qfalse;
 		}
 	}

@@ -95,6 +95,7 @@ import intent  # noqa: E402
 import navigation  # noqa: E402
 import network  # noqa: E402
 import observations  # noqa: E402
+import perception_model  # noqa: E402
 import train  # noqa: E402
 import walking  # noqa: E402
 
@@ -561,10 +562,18 @@ def practice(args, status):
     # its AI Padawans play with all three (the specialist while the intent model says combat), as in a game
     whole = network.Network(start)
     copy_net = whole.part("copy")
+    # a padawan of kind A4: its specialist is a mode on perception, which sees each step first (the file it was made with)
+    a4 = copy_net.header.get("arch") == "A4"
+    pid, ppath, perceiver = copy_net.header.get("perception", ""), None, None
+    if a4:
+        ppath = perception_model.find(pid, *perception_model.FOLDERS, nets)
+        if ppath is None:
+            raise train.NothingToLearn(f"the perception {pid} it was made with is not here")
     intent_net, intent_said = (whole.part("intent"), "its own") if whole.has("intent") else (None, "")
     if intent_net is None:
         try:
-            intent_net, _said = intent.learn([data / "me"], False, getattr(args, "person", None) or "me", say=log)
+            intent_net, _said = intent.learn([data / "me"], False, getattr(args, "person", None) or "me", say=log,
+                                             perception=ppath)
             intent_said = "learned first, from its person's play"
             log("  it had no intent model: one was learned from its person's play first (REFLECTION learns it too)")
         except intent.TooLittle as e:
@@ -592,9 +601,15 @@ def practice(args, status):
             return network.bundle(copy_net, fighter_kept, intent_net, goals_net, learned)
         return network.bundle(copy_net, learned, intent_net, goals_net, navigator_kept)
 
+    def as_file(m):
+        """The specialist as a part of its file: of kind A4 on perception, else as it is."""
+        return perception_model.a4_file(m, spec.hash, pid) if a4 else m.to_file(spec.hash)
+
     work = data / "training" / "practice"
     shutil.rmtree(work, ignore_errors=True)
     (work / "networks").mkdir(parents=True)
+    if a4:                                              # (its practice servers' padawans see through it too)
+        shutil.copyfile(ppath, work / "networks" / f"perception_{pid}.jkpn")
     stop_file = Path(args.stop_file) if args.stop_file else None
     pause_file = Path(args.pause_file) if args.pause_file else None
     maps, maps_why = practice_maps(args, data)
@@ -658,6 +673,7 @@ def practice(args, status):
     mine = f"pad_{args.padawan}_" if args.padawan else None
     for path in others:
         shutil.copy2(path, work / "networks" / f"{'older' if mine and path.stem.startswith(mine) else 'other'}_{path.stem}.jkpn")
+        perception_model.place(path, work / "networks")
     others = [f"{'older' if mine and path.stem.startswith(mine) else 'other'}_{path.stem}" for path in others]
     met = {}
     # public AI Padawans downloaded from the registry: opponents while the stock bots' skill is near their grade
@@ -667,6 +683,7 @@ def practice(args, status):
         for path, name, pgrade, checked in found:
             key = f"public_{path.stem}"
             shutil.copy2(path, work / "networks" / f"{key}.jkpn")
+            perception_model.place(path, work / "networks")
             publics[key] = pgrade
             public_said[key] = {"name": name, "grade": pgrade, "checked": checked}
         if found or public_out:
@@ -754,11 +771,18 @@ def practice(args, status):
             if int(copy_net.header["spec"]) != spec.hash:
                 raise train.NothingToLearn("its copy was made for an older version of what a bot sees: REFLECTION makes it "
                                            "again first")
-            model = train.A1.from_network(fighter_start, spec, goal=navigation.GOAL if nav else None).to(device)
-            teacher = train.A1.from_network(was["teacher"], spec).to(device).eval()
+            if a4:
+                perceiver = perception_model.Perceiver(ppath, spec, device)
+                model = perception_model.a4_model(fighter_start, perceiver.pspec, goal=navigation.GOAL if nav else None).to(device)
+                teacher = perception_model.a4_model(network.Network(was["teacher"]), perceiver.pspec).to(device).eval()
+            else:
+                model = train.A1.from_network(fighter_start, spec, goal=navigation.GOAL if nav else None).to(device)
+                teacher = train.A1.from_network(was["teacher"], spec).to(device).eval()
             for p in teacher.parameters():
                 p.requires_grad_(False)
-            if args.teachers:                            # (its teachers: it is held to them too, by their shares)
+            if args.teachers and a4:
+                log("  its teachers are of an older kind than a padawan of version 4: it is held to its copy alone")
+            elif args.teachers:                          # (its teachers: it is held to them too, by their shares)
                 import teachers
                 taught = teachers.for_practice(args, spec, device, leave_out={was["teacher"].name})
                 if taught:
@@ -775,6 +799,9 @@ def practice(args, status):
                     me = model.styles.index("me") if "me" in model.styles else -1
                     human = [(w, me, None, gi) for w, gi in navigation.hindsight([data / "me"], spec, walk_dir, args.window,
                                                                                  rng=rng, say=log)]
+                    if perceiver:                       # (as perception sees them; recordings before version 4 have no view)
+                        human = [(perceiver.rows(w), me, s, gi) for w, me, s, gi in human
+                                 if perception_model.has_view(w, spec)]
                     raise StopIteration
                 # the players' own fights: the windows of their play its intent model has in combat (half or more)
                 _spec, parts, _who, styles_c = train.from_data(str(data), spec)
@@ -783,8 +810,9 @@ def practice(args, status):
                         continue
                     fight = np.concatenate([[0], np.cumsum(intent.marks(intent_net, p, spec))])
                     starts = np.nonzero(fight[args.window:] - fight[:-args.window] >= args.window / 2)[0]
-                    if len(starts):
-                        human.append((p, model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles
+                    if len(starts) and (not perceiver or perception_model.has_view(p, spec)):
+                        human.append((perceiver.rows(p) if perceiver else p,
+                                      model.styles.index(styles_c[row]) if row >= 0 and styles_c[row] in model.styles
                                       else -1, starts, None))
             except StopIteration:
                 pass
@@ -794,6 +822,8 @@ def practice(args, status):
                 f"made for version {spec.version}; {len(human)} stretches of the players' own "
                 f"{'going places' if nav else 'fights'} to copy alongside")
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
+        for s in seqs if perceiver else ():             # (what perception made of its steps: what the mode reads)
+            s["seen"] = perceiver.rows(s["rows"])
         shaping = 0.0 if nav else was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
         stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
                       warm=args.warmup if rnd == 0 else 0, stopping=stopping, taught=taught)
@@ -858,13 +888,13 @@ def practice(args, status):
         # its older versions
         if args.older and rnd % args.league_every == 0:
             name = f"league_{rnd}"
-            bundled(model.to_file(spec.hash)).save(work / "networks" / f"{name}.jkpn")
+            bundled(as_file(model)).save(work / "networks" / f"{name}.jkpn")
             league.append(name)
             if len(league) > 5:
                 old = league.pop(0)
                 (work / "networks" / f"{old}.jkpn").unlink(missing_ok=True)
                 league_score.pop(old, None)
-        bundled(model.to_file(spec.hash)).save(work / "networks" / "current.jkpn")
+        bundled(as_file(model)).save(work / "networks" / "current.jkpn")
         # for the padawan's page (the game's Pad_ShowPage): the maps of the round, the score at the start, the best so far
         # and how it does against each opponent: the stock bots, its older selves, the player's other networks by name
         if first_score is None:
@@ -890,7 +920,7 @@ def practice(args, status):
         log(f"kept the network of round {best['round']}: " + ("the most arrivals a minute" if nav else
                                                              f"the best at skill {best['skill']} of the stock bots"))
     out = Path(args.out)
-    net = bundled(model.to_file(spec.hash))
+    net = bundled(as_file(model))
     total_steps = was["steps"] + steps_total
     net.header["practised"] = f"{was['rounds'] + rnd}"
     net.save(out)
@@ -964,7 +994,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
         for k in parts:
             tot[k] = tot.get(k, 0.0) + parts[k]
         per_seq.append(dict(parts, league=s["league"], minutes=len(rows) * spec.step / 60000))
-        t = train.tensors(rows, spec, device)
+        t = train.tensors(s["seen"] if "seen" in s else rows, model.spec, device)
         logits_old = torch.as_tensor(np.ascontiguousarray(rows["logits"]), dtype=torch.float32, device=device)
         dead = torch.as_tensor(rows["selffloat"][:, spec.self_floats.index("dead")] > 0, device=device)
         # the steps the specialist chose (its goals, or the intent model's combat): the only ones its choices learn from
@@ -1113,7 +1143,7 @@ def copy_loss(model, human, spec, device, rng, args):
     for k in picks:
         p, who, starts, gi = human[int(k)]
         a = 0 if starts is None else int(starts[int(rng.integers(0, len(starts)))])
-        t = train.tensors(p[a:a + args.window], spec, device)
+        t = train.tensors(p[a:a + args.window], model.spec, device)
         for j in range(7):
             out[j].append(t[j])
         rows_who.append(who)

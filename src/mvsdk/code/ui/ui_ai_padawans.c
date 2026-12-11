@@ -52,6 +52,10 @@ or the screen closes without (nothing made, the player's own back).
                                   says (cl_ai_padawanCombatForce, cl_ai_padawanNavigateForce): the Force Rules pop-up for
                                   that training's own rules (ui_forceRulesFor combat or navigate, ui_main.c) or for Host
                                   Game's, or the padawan's own Force powers page
+  uiScript ai_padawan intent end   its When It Fights page (ai_padawan_intent) closes: its four settings
+                                  (ui_ai_padawanThreat, Habits, Hold, Release) its line's "iv", in a line beside
+                                  WHEN IT FIGHTS (ui_ai_padawanIntentLine); they tune a padawan of version 4's intent
+                                  model (qcommon/ai_padawan_intent.h padIntentTune_t)
   uiScript ai_padawan force <begin|end>  its Force powers page (ai_padawan_force, model/ai_padawans.txt): its side and
                                   a level for each power, as the player's own page has them (ui_force.c, UI_ForcePadawan_Begin),
                                   kept in its line as fp, a player's forcepowers (the game reads them when it joins:
@@ -110,6 +114,11 @@ static void AIPadawan_Register( void ) {
 		trap_Cvar_Register( NULL, va( "ui_ai_padawan%i", n ), "", CVAR_ARCHIVE | CVAR_GLOBAL );
 	}
 	trap_Cvar_Register( NULL, "ui_ai_padawanSkill", AI_PADAWAN_SKILL, 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanThreat", "100", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanHabits", "100", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanHold", "-1", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanRelease", "-1", 0 );
+	trap_Cvar_Register( NULL, "ui_ai_padawanIntentLine", "As its master", 0 );
 	trap_Cvar_Register( NULL, "ui_ai_padawanCount", "0", 0 );
 	trap_Cvar_Register( NULL, "ui_ai_padawanStatus", "", 0 );
 	trap_Cvar_Register( NULL, "ui_ai_padawanPageTitle", "AI Padawan", 0 );
@@ -366,6 +375,75 @@ static void AIPadawan_ForceLine( const char *fp ) {
 		n, n == 1 ? "" : "s" ) );
 }
 
+/*
+When it fights (a padawan of version 4: its intent model's tuning, its line's "iv"): the four settings from a line's
+"iv" (none: as its master, as learnt), as a line's "iv" ("" when they are all as learnt), and in a few words beside
+WHEN IT FIGHTS.
+*/
+static void AIPadawan_IntentFrom( const char *iv ) {
+	int		v[4] = { 100, 100, -1, -1 }, n = 0, at = 0, i;
+	char	part[8];
+
+	while ( iv[0] && n < 4 ) {
+		for ( i = 0; iv[at] && iv[at] != ',' && i < 7; at++ ) {
+			part[i++] = iv[at];
+		}
+		part[i] = 0;
+		v[n++] = part[0] == '-' || !part[0] ? -1 : atoi( part );
+		if ( iv[at] != ',' ) {
+			break;
+		}
+		at++;
+	}
+	if ( n != 4 || v[0] < 0 || v[1] < 0 ) {
+		v[0] = v[1] = 100;
+		v[2] = v[3] = -1;
+	}
+	trap_Cvar_Set( "ui_ai_padawanThreat", va( "%i", v[0] ) );
+	trap_Cvar_Set( "ui_ai_padawanHabits", va( "%i", v[1] ) );
+	trap_Cvar_Set( "ui_ai_padawanHold", va( "%i", v[2] ) );
+	trap_Cvar_Set( "ui_ai_padawanRelease", va( "%i", v[3] ) );
+}
+
+static void AIPadawan_IntentIv( char *out, int size ) {
+	int		threat = (int)trap_Cvar_VariableValue( "ui_ai_padawanThreat" );
+	int		habits = (int)trap_Cvar_VariableValue( "ui_ai_padawanHabits" );
+	int		hold = (int)trap_Cvar_VariableValue( "ui_ai_padawanHold" );
+	int		release = (int)trap_Cvar_VariableValue( "ui_ai_padawanRelease" );
+	char	h[8], r[8];
+
+	out[0] = 0;
+	if ( threat >= 100 && habits >= 100 && hold < 0 && release < 0 ) {
+		return;
+	}
+	Com_sprintf( h, sizeof( h ), hold < 0 ? "-" : "%i", hold );
+	Com_sprintf( r, sizeof( r ), release < 0 ? "-" : "%i", release );
+	Com_sprintf( out, size, "%i,%i,%s,%s", threat, habits, h, r );
+}
+
+static void AIPadawan_IntentLine( void ) {
+	int		threat = (int)trap_Cvar_VariableValue( "ui_ai_padawanThreat" );
+	int		habits = (int)trap_Cvar_VariableValue( "ui_ai_padawanHabits" );
+	int		hold = (int)trap_Cvar_VariableValue( "ui_ai_padawanHold" );
+	int		release = (int)trap_Cvar_VariableValue( "ui_ai_padawanRelease" );
+	char	text[128];
+
+	text[0] = 0;
+	if ( threat < 100 ) {
+		Q_strcat( text, sizeof( text ), va( "%sa threat over %i%%", text[0] ? ", " : "", threat ) );
+	}
+	if ( habits < 100 ) {
+		Q_strcat( text, sizeof( text ), va( "%shabits %i%%", text[0] ? ", " : "", habits ) );
+	}
+	if ( hold >= 0 ) {
+		Q_strcat( text, sizeof( text ), va( "%sholds %i.%i s", text[0] ? ", " : "", hold / 10, hold % 10 ) );
+	}
+	if ( release >= 0 ) {
+		Q_strcat( text, sizeof( text ), va( "%sends after %i.%i s", text[0] ? ", " : "", release / 10, release % 10 ) );
+	}
+	AIPadawan_SetIfOther( "ui_ai_padawanIntentLine", text[0] ? text : "As its master" );
+}
+
 // the padawans that have no Force powers of their own yet (made before they had them) copy the player's
 static void AIPadawan_GiveForce( void ) {
 	char	line[MAX_INFO_STRING], mine[AI_PADAWAN_FORCE];
@@ -400,6 +478,10 @@ static void AIPadawan_Line( const char *id, char *out, int size ) {
 	trap_Cvar_VariableStringBuffer( "ui_ai_padawanForce", force, sizeof( force ) );
 	if ( AIPadawan_ForceOk( force ) ) {
 		Q_strcat( out, size, va( "\\fp\\%s", force ) );			// (its side and Force powers)
+	}
+	AIPadawan_IntentIv( force, sizeof( force ) );
+	if ( force[0] ) {
+		Q_strcat( out, size, va( "\\iv\\%s", force ) );			// (when it fights)
 	}
 	for ( n = 0; n < AI_PADAWAN_MAX; n++ ) {
 		AIPadawan_Get( n, line, sizeof( line ) );
@@ -457,6 +539,8 @@ static void AIPadawan_Use( int n ) {
 		trap_Cvar_Set( "ui_ai_padawanForce", mine );
 	}
 	AIPadawan_ForceLine( UI_Cvar_VariableString( "ui_ai_padawanForce" ) );
+	AIPadawan_IntentFrom( Info_ValueForKey( line, "iv" ) );
+	AIPadawan_IntentLine();
 }
 
 // its Force powers page closes: what it shows is its own (in the settings of Customize or Create New AI Padawan, or
@@ -724,7 +808,7 @@ qboolean UI_AIPadawans_Frame( void ) {
 
 // AI Padawan n's line as the server takes it, and its name
 static qboolean AIPadawan_ForServer( int n, char *out, int size, char *name, int nameSize, char *id, int idSize ) {
-	static const char	*keys[] = { "n", "m", "c1", "c2", "sh", "s", "id", "b", "net", "fp" };
+	static const char	*keys[] = { "n", "m", "c1", "c2", "sh", "s", "id", "b", "net", "fp", "iv" };
 	char	line[AI_PADAWAN_SIZE];
 	int		i;
 
@@ -820,6 +904,8 @@ void UI_AIPadawans_Script( const char **args ) {
 				trap_Cvar_Set( "ui_ai_padawanForce", mine );
 				AIPadawan_ForceLine( mine );
 			}
+			AIPadawan_IntentFrom( "" );			// (it fights as its master)
+			AIPadawan_IntentLine();
 			AIPadawan_Status( "" );
 		} else if ( !Q_stricmp( step, "end" ) ) {
 			if ( aiPadawanDraft ) {
@@ -929,6 +1015,11 @@ void UI_AIPadawans_Script( const char **args ) {
 			UI_ForcePadawan_Begin( UI_Cvar_VariableString( "ui_ai_padawanForce" ) );
 		} else if ( !Q_stricmp( step, "end" ) ) {
 			AIPadawan_ForceEnd();
+		}
+	} else if ( !Q_stricmp( what, "intent" ) ) {
+		AIPadawan_IntentLine();					// (end: its settings are its own, as the rest of Customize's)
+		if ( !aiPadawanDraft ) {
+			AIPadawan_Save();
 		}
 	} else if ( !Q_stricmp( what, "pageClosed" ) ) {
 		trap_Cvar_Set( "ui_ai_padawanPageId", "" );

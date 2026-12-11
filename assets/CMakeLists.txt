@@ -438,6 +438,9 @@ set(AssetsFiles
 	"vm/ui_103.map"
 	"vm/ui_104.map"
 )
+# the perception every AI Padawan of version 4 shares (src/qcommon/ai_padawan_perception.h; trainer/perception_model.py)
+file(GLOB AssetsPerception RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/ai_padawan/perception_*.jkpn")
+list(APPEND AssetsFiles ${AssetsPerception})
 
 source_group("assetsmv" FILES ${AssetsFiles})
 

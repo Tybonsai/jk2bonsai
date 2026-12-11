@@ -93,6 +93,8 @@ def play(engine, basepath, data, name, net, minutes, servers=0, stopping=None, s
     shutil.rmtree(work, ignore_errors=True)
     (work / "networks").mkdir(parents=True)
     shutil.copy2(net, work / "networks" / "current.jkpn")
+    import perception_model
+    perception_model.place(net, work / "networks")
     bsps, routes, ffa = practice.game_maps(basepath, data)
     maps = sorted(m for m in ffa if m in bsps and m in routes) or ["ffa_bespin"]
     count = servers or max(1, min(6, (os.cpu_count() or 4) // 2 - 1))
@@ -221,6 +223,10 @@ def for_practice(args, spec, device, leave_out=()):
         net = train.network_path(args.data, name)
         if not net or Path(net).name in leave_out:
             practice.log(f"  the teacher {name}: " + ("it is the network practised or its own copy" if net else "no such network") + ": left out")
+            continue
+        import network
+        if network.Network(net).header.get("arch") == "A4":
+            practice.log(f"  the teacher {name}: a padawan of version 4 sees through perception, which this one does not: left out")
             continue
         model = train.A1.from_network(net, spec).to(device).eval()
         for p in model.parameters():

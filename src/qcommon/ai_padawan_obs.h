@@ -18,11 +18,26 @@ server): both make it from the same things, what a client is sent in a snapshot.
 enum { PGE_ARRIVED = 1, PGE_STUCK = 2, PGE_NEW = 4 };	// a target's events (goalEvent)
 #define PAD_FAR			1024.0f		// things that are not players are told of this near
 #define PAD_REMEMBER	5000		// a player out of sight is "last seen there" this long
-#define PAD_OBS_VERSION	3			// what it sees (3: its place on the map, the map, what it hears)
+#define PAD_OBS_VERSION	4			// what it sees (3: its place on the map, the map, what it hears; 4: the depth view)
 #define PAD_OBS_OLDEST	2			// networks made for this version and later still play (given what they saw then)
 #define PAD_HEAR		1250.0f		// the farthest a player is heard (a shot; quieter sounds are heard nearer)
 #define PAD_REACH		192.0f		// a player it hits is no farther than this from its eyes (a lightsaber's reach and more)
 
+// version 4: what it sees ahead (the depth view: traces from its eyes across what it faces, and a few to its sides
+// and behind) and the floor along its way (the ground probe); docs/ai-padawan.md "Version 4"
+#define PAD_VIEW_COLS		16			// across PAD_VIEW_WIDE degrees of what it faces
+#define PAD_VIEW_ROWS		5			// from PAD_VIEW_DOWN degrees below its view to PAD_VIEW_UP above
+#define PAD_VIEW_AROUND		4			// to its sides and behind, level
+#define PAD_VIEW_RAYS		( PAD_VIEW_COLS * PAD_VIEW_ROWS + PAD_VIEW_AROUND )
+#define PAD_VIEW_WIDE		100.0f
+#define PAD_VIEW_DOWN		35.0f
+#define PAD_VIEW_UP			20.0f
+#define PAD_VIEW_FAR		1536.0f		// how far a trace goes
+#define PAD_VIEW_HEIGHT		128.0f		// a height is told in these (a normal jump is about half of one)
+#define PAD_PROBES			8			// points along its way (where it moves, else where it faces)
+enum { PV_DIST, PV_HEIGHT, PV_FLOOR, PV_WALL, PV_SKY, PV_HAZARD, PAD_VIEW_NUMS };	// a trace's numbers
+enum { PP_HEIGHT, PP_NOFLOOR, PP_BLOCKED, PAD_PROBE_NUMS };						// a probe point's
+enum { PVK_NOTHING, PVK_FLOOR, PVK_WALL, PVK_SKY, PVK_HAZARD };					// what a trace hit
 // who a step of a file is
 #define PAD_FLAG_BOT		1		// a bot
 #define PAD_FLAG_NETWORK	2		// a network chose its input
@@ -50,8 +65,12 @@ enum {
 	SF_PLACED,													// 1: the numbers below are known (0 in older files)
 	SF_POS_X, SF_POS_Y, SF_POS_Z,								// its place, scaled
 	SF_MAPYAW_SIN, SF_MAPYAW_COS,								// which way it faces on the map
-	SF_COUNT,
-	SF_COUNT_V2 = SF_PLACED
+	// version 4: the depth view, PAD_VIEW_NUMS a trace, and the ground probe, PAD_PROBE_NUMS a point
+	SF_VIEW,
+	SF_PROBE = SF_VIEW + PAD_VIEW_RAYS * PAD_VIEW_NUMS,
+	SF_COUNT = SF_PROBE + PAD_PROBES * PAD_PROBE_NUMS,
+	SF_COUNT_V2 = SF_PLACED,
+	SF_COUNT_V3 = SF_VIEW
 };
 
 enum {
@@ -164,6 +183,21 @@ typedef struct {
 
 // version: what to make (an older one for a network made for it: nothing heard, its memory its own)
 void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version = PAD_OBS_VERSION );
+// the depth view and the ground probe (version 4) of a player whose origin, view angles, view height and velocity
+// these are: SF_COUNT - SF_VIEW numbers to out; and, when given, where each trace and probe point ended and what it
+// hit (PAD_VIEW_RAYS + PAD_PROBES of each; a probe's kind: PVK_FLOOR, PVK_NOTHING without a floor, PVK_WALL blocked)
+void PadObs_View( const vec3_t origin, const vec3_t viewangles, float viewheight, const vec3_t velocity, float *out,
+	vec3_t *ends = NULL, int *kinds = NULL );
+// how far it could run each of eight ways round from where it faces (a fraction of PAD_ROOM_FAR) before a wall, a rise
+// it cannot step up or a drop of more than PAD_ROOM_DROP: what perception learns to tell from the depth view (written
+// in files, not seen by a network)
+#define PAD_ROOM_FAR		512.0f
+#define PAD_ROOM_DROP		160.0f
+void PadObs_Room( const vec3_t origin, float yaw, float *out );
+// a version 3 observations file of the ai_padawan folder made version 4: the depth view traced again for every
+// step from its place, facing and pitch, on the map loaded now (which must be the file's). 0 and why on failure,
+// else the number of steps
+int PadFile_Reobserve( const char *in, const char *out, const char *map, char *why, int whySize );
 int PadObs_Team( const char *playerConfigstring );			// a CS_PLAYERS configstring's team, -1 if empty
 
 // what was pressed in a step, from every input of it
