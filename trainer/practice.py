@@ -38,8 +38,9 @@ games (free for all, on the maps the player played), and learns from what came o
    play (as train.py does). With teachers (--teachers, teachers.py: other padawans' networks, a share each) the
    pull is toward each of them by its share, and toward the copy by what the shares leave.
 
-At the end the network of the round that did best at the highest skill of stock bots it reached is written to
-the networks folder (practice_<date>_<time>.jkpn) with its report (.json). It sees version 3 of what a bot sees
+At the end the network of the round that did best (`better`: a higher skill of stock bots counts first only where
+it held its own there, a score of 0 or more a minute; a run that started too high and went down a skill keeps what
+it learnt afterwards) is written to the networks folder (practice_<date>_<time>.jkpn) with its report (.json). It sees version 3 of what a bot sees
 (its place on the map, hearing); it starts from the network given (a copy made for version 2 is widened, the new
 numbers weighed zero). Exit codes as train.py's.
 
@@ -101,7 +102,19 @@ import walking  # noqa: E402
 
 STOCK_BOTS = ["Kyle", "Desann", "Tavion", "Lando"]          # Jedi Knight II's own bots
 SABER_ONLY = 0xFFFF & ~(1 << 2)                             # g_weaponDisable: every weapon but the saber (WP_SABER 2)
-REWARD = {"kill": 1.0, "dealt": 0.01, "taken": -0.005, "death": -1.0}
+# (fall: a death by a deadly fall costs this more, beside the death and the point it loses: section 15, a padawan
+# that walks off the duel maps loses more to that than to the stock bots)
+REWARD = {"kill": 1.0, "dealt": 0.01, "taken": -0.005, "death": -1.0, "fall": -1.0,
+          # fighting on purpose (docs/ai-padawan.md section 15, milestone 3): a saber blocked at its body (version 5's
+          # blockednow); a hit it was warned of (perception gave some player a threat of 0.5 or more within 1 s, between
+          # 1 s and 0.3 s before it: time to block or step away); a warning it came through unhurt (the threat rose
+          # to 0.5 and no hit came within 1 s: it blocked, stepped out of reach or struck first). Small beside a kill
+          # (1) and a hit's damage (a saber hit of 30: dealt 0.3, taken -0.15): they say how, the score says what for
+          "block": 0.03, "warned": -0.05, "evaded": 0.03}
+FALL_SHAPE = 0.5                # a potential of -FALL_SHAPE times perception's chance of a deadly fall within 1 s:
+                                # the fall's -2 (fall and death) begins to tell as the edge comes near (fall_potential)
+WARN_ON = 0.5                   # the threat in 1 s that counts as a warning
+WARN_FROM, WARN_TO = 1.0, 0.3   # (s before a hit) when the warning must have come
 GAMMA, LAMBDA = 0.995, 0.95
 
 
@@ -266,6 +279,34 @@ class Servers:
         self.procs = []
 
 
+def earlier_games(folders, net, spec, perceiver=None):
+    """(--own-games) Its own steps in games before the run: of every game in these folders (and below), the
+    players the network net played (their .clients say so), recorded in the run's version, as a round's stretches
+    (marked old: they teach, they are not the round's play). Their logits are what it chose with then, so learning
+    from them is off-policy: PPO's ratio to those logits (clipped) weighs each step."""
+    out = []
+    for folder in folders:
+        for f in sorted(Path(folder).rglob("*.obs")):
+            clients = read_clients(f.with_suffix(".clients"))
+            # (a grade and a practice play the network they test as "current": a kept grade's folder is of one network)
+            mine = [c for c, info in clients.items() if info.get("net") in (net, "current")]
+            if not mine:
+                continue
+            try:
+                obs = observations.Observations(f)
+            except Exception:
+                continue
+            if obs.spec.hash != spec.hash:
+                continue
+            for client, rows in obs.by_client().items():
+                if client in mine and len(rows) >= 80 and (rows["flags"][0] & observations.FLAG_NETWORK):
+                    s = {"rows": np.array(rows), "league": None, "spec": obs.spec, "known": None, "old": True}
+                    if perceiver:
+                        s["seen"] = perceiver.rows(s["rows"])
+                    out.append(s)
+    return out
+
+
 def read_clients(path):
     """<obs>.clients: {client: {name, bot, padawan, net}}."""
     out = {}
@@ -281,9 +322,21 @@ def read_clients(path):
 # ---------------------------------------------------------------------------------------------------------------
 # rewards
 
-def rewards(rows, spec, shaping):
+def better(best, skill, perf):
+    """Whether a round's network (at this skill of the stock bots, this average score a minute) is better than the best
+    so far ({"skill", "avg"} or None). A higher skill comes first only where the network held its own at it (a score of
+    0 or more): a run that began at skill 2, did badly and went down to 1 kept its fourth round over the 49 after it
+    that learnt to stop falling (docs/ai-padawan.md section 15)."""
+    if best is None:
+        return True
+    rank = lambda s, a: (s if a >= 0 else 0, a)
+    return rank(skill, perf) > rank(best["skill"], best["avg"])
+
+
+def rewards(rows, spec, shaping, seen=None, pspec=None):
     """Each step's reward (T,) from the tallies and what it saw; the last step has none (nothing came of it yet).
-    Also the step's parts, summed, for the report."""
+    Also the step's parts, summed, for the report. seen, pspec: what perception made of the steps (a mode of kind A4),
+    for the warnings (without them, none)."""
     sf, ef = spec.self_floats, spec.ent_floats
     T = len(rows)
     tally = rows["tally"].astype(np.float64)
@@ -295,7 +348,12 @@ def rewards(rows, spec, shaping):
     kills = np.clip(d[:, ti["score"]], -1, 5)
     deaths = np.clip(d[:, ti["killed"]], 0, 5)
     dealt = np.clip(d[:, ti["dealt"]], 0, 500) if (tally[:, ti["dealt"]] >= 0).all() else np.zeros(T - 1)
-    r = REWARD["kill"] * kills + REWARD["death"] * deaths + REWARD["dealt"] * dealt + REWARD["taken"] * taken
+    fell = fell_at(rows, spec, deaths)
+    blocks, warned, evaded = on_purpose(rows, spec, taken, dead, seen, pspec)
+    near_fall = fall_potential(T, dead, seen, pspec)
+    r = (REWARD["kill"] * kills + REWARD["death"] * deaths + REWARD["dealt"] * dealt + REWARD["taken"] * taken
+         + REWARD["fall"] * fell + REWARD["block"] * blocks + REWARD["warned"] * warned + REWARD["evaded"] * evaded
+         + near_fall)
     if shaping > 0:
         ent = rows["entfloat"].reshape(T, spec.slots, -1)
         there = rows["there"] > 0
@@ -310,8 +368,62 @@ def rewards(rows, spec, shaping):
         phi = np.where(dead, 0.0, phi)
         r = r + shaping * (GAMMA * phi[1:] - phi[:-1]) * (~dead[:-1])
     parts = {"kills": float(np.maximum(kills, 0).sum()), "deaths": float(deaths.sum()), "dealt": float(dealt.sum()),
-             "taken": float(taken.sum()), "suicides": float(np.maximum(-kills, 0).sum())}
+             "taken": float(taken.sum()), "suicides": float(np.maximum(-kills, 0).sum()), "falls": float(fell.sum()),
+             "blocks": float(blocks.sum()), "warned": float(warned.sum()), "evaded": float(evaded.sum())}
     return r.astype(np.float32), parts
+
+
+def fall_potential(T, dead, seen=None, pspec=None):
+    """(T-1,) the shaping of a deadly fall's chance (perception's falldeath, within 1 s, as a mode of kind A4 reads
+    it): GAMMA * phi(next) - phi(now), phi = -FALL_SHAPE * the chance; nothing across a death. Zeros without perception."""
+    if seen is None or pspec is None or "p.world.falldeath" not in pspec.self_floats:
+        return np.zeros(T - 1)
+    p = np.asarray(seen["selffloat"])[:, pspec.self_floats.index("p.world.falldeath")].astype(np.float64)
+    phi = np.where(dead, 0.0, -FALL_SHAPE * p)
+    return (GAMMA * phi[1:] - phi[:-1]) * (~dead[:-1])
+
+
+def on_purpose(rows, spec, taken, dead, seen=None, pspec=None):
+    """(T-1,) each: a saber blocked at its body between a step and the next (version 5), a hit then that it was
+    warned of, and a warning it came through (given where the second ends); zeros where the file or perception
+    cannot tell."""
+    T = len(rows)
+    sf = spec.self_floats
+    S = np.asarray(rows["selffloat"])
+    zero = np.zeros(T - 1)
+    blocks = (S[1:, sf.index("blockednow")] > 0.5).astype(np.float64) if "blockednow" in sf else zero
+    hurt = (S[1:, sf.index("hurt")] > 0.5) if "hurt" in sf else (taken > 0)
+    if seen is None or pspec is None or "p.threat1" not in pspec.ent_floats:
+        return blocks, zero, zero
+    E = np.asarray(seen["entfloat"]).reshape(T, pspec.slots, -1)
+    threat = E[:, :, pspec.ent_floats.index("p.threat1")].max(1)
+    warn = threat >= WARN_ON
+    a, b = int(round(WARN_FROM * 1000 / spec.step)), int(round(WARN_TO * 1000 / spec.step))
+    c = np.concatenate([[0], np.cumsum(warn)])
+    i = np.arange(T - 1) + 1                                      # (the step the hit shows in)
+    lo, hi = np.maximum(i - a, 0), np.maximum(i - b, 0)
+    warned = (hurt & ((c[hi + 1] - c[lo]) > 0) & ~dead[:-1]).astype(np.float64)
+    # a warning's start (the threat rising through WARN_ON); came through if no hit and no death within the second
+    rise = np.nonzero(warn[1:] & ~warn[:-1])[0] + 1
+    h = np.concatenate([[0], np.cumsum(hurt | dead[1:])])
+    evaded = np.zeros(T - 1)
+    for t in rise:
+        end = t + a
+        if end < T - 1 and h[end] - h[t] == 0 and not dead[t]:
+            evaded[end - 1] += 1
+    return blocks, warned, evaded
+
+
+def fell_at(rows, spec, deaths):
+    """(T-1,) 1 where a death of these steps came of a deadly fall: the game had it falling to its death within the
+    2 s before (its fallingtodeath flag)."""
+    sf = spec.self_floats
+    T = len(rows)
+    if "fallingtodeath" not in sf:
+        return np.zeros(T - 1)
+    falling = (np.asarray(rows["selffloat"])[:, sf.index("fallingtodeath")] > 0).astype(np.float32)
+    recent = np.convolve(falling, np.ones(int(2 * 1000 / spec.step)), "full")[:T][:-1] > 0
+    return ((deaths > 0) & recent).astype(np.float64)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -603,7 +715,8 @@ def practice(args, status):
 
     def as_file(m):
         """The specialist as a part of its file: of kind A4 on perception, else as it is."""
-        return perception_model.a4_file(m, spec.hash, pid) if a4 else m.to_file(spec.hash)
+        # (one of kind A4 keeps the version its copy was made for: it reads perception's numbers, not the step's)
+        return perception_model.a4_file(m, int(copy_net.header["spec"]), pid) if a4 else m.to_file(spec.hash)
 
     work = data / "training" / "practice"
     shutil.rmtree(work, ignore_errors=True)
@@ -660,6 +773,7 @@ def practice(args, status):
     servers.fp = fp if re.fullmatch(r"[0-7]-[12]-[0-3]{18}", fp) else ""
     status.set(rotation=", ".join(servers.maps), map="")   # (the maps its games are picked from; the game shows them)
     model = teacher = critic = opt = spec = None
+    past, own_games = [], []                            # (--replay: earlier rounds' games; --own-games: games before the run)
     human, taught = [], []
     skill, perf = was["skill"], None
     league, league_score = [], {}
@@ -768,7 +882,10 @@ def practice(args, status):
 
         if model is None:
             spec = seqs[0]["spec"]
-            if int(copy_net.header["spec"]) != spec.hash:
+            made_for = int(copy_net.header["spec"])
+            # (one of kind A4 reads only perception's numbers: one made for version 4 trains on a newer game's steps,
+            # perception taking what it reads of them)
+            if made_for != spec.hash and not (a4 and any(made_for == spec.older(v).hash for v in range(4, spec.version))):
                 raise train.NothingToLearn("its copy was made for an older version of what a bot sees: REFLECTION makes it "
                                            "again first")
             if a4:
@@ -824,9 +941,25 @@ def practice(args, status):
         seqs = [s for s in seqs if s["spec"].hash == spec.hash]
         for s in seqs if perceiver else ():             # (what perception made of its steps: what the mode reads)
             s["seen"] = perceiver.rows(s["rows"])
+        if rnd == 0 and getattr(args, "own_games", None):
+            own_games = earlier_games(args.own_games, start.stem, spec, perceiver)
+            log(f"  its own earlier games: {len(own_games)} stretches, "
+                f"{sum(len(s['rows']) for s in own_games) * spec.step / 60000:.0f} min, learnt from alongside each round")
+        again = [s for r_ in past for s in r_]
+        if own_games:
+            # as many of its earlier steps as this round has of its own, at random
+            pick = rng.permutation(len(own_games))
+            want, got = sum(len(s["rows"]) for s in seqs), 0
+            for i in pick:
+                if got >= want:
+                    break
+                again.append(own_games[i])
+                got += len(own_games[i]["rows"])
         shaping = 0.0 if nav else was["shaping"] * max(0.0, 1.0 - elapsed() / (args.minutes * 60 * 0.5))
-        stats = learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, args,
+        stats = learn(model, teacher, critic, opt, seqs + again, spec, device, shaping, human, rng, args,
                       warm=args.warmup if rnd == 0 else 0, stopping=stopping, taught=taught)
+        if getattr(args, "replay", 0) > 0:
+            past = (past + [[dict(s, old=True) for s in seqs]])[-args.replay:]
         if stats is None:
             raise train.Stopped(f"stopped after {elapsed():.0f} s: nothing written, the network in use stays")
         steps_total += stats["steps"]
@@ -867,14 +1000,16 @@ def practice(args, status):
                 f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
         else:
             log(f"  round {rnd}: skill {skill}, {minutes:.0f} min of play ({row['combat']:.0%} in combat, learned from), "
-                f"kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} "
+                f"kills {stats['kills']:.0f} deaths {stats['deaths']:.0f} (falls {stats.get('falls', 0):.0f}; blocks "
+                f"{stats.get('blocks', 0):.0f}, hits warned of {stats.get('warned', 0):.0f}, warnings come through "
+                f"{stats.get('evaded', 0):.0f}) "
                 f"(score {score:+.2f}/min, avg {perf:+.2f}), dealt {row['dealt_per_min']}/min, KL {stats['kl']:.3f}, "
                 f"games {took_games:.0f} s, learning {stats['seconds']:.0f} s")
         report_rounds.append(row)
         status.round(kind="navigation" if nav else "combat", **row)
-        # the best so far: the highest skill, then the best average at it (after a few rounds there)
+        # the best so far (after a few rounds at its skill): see better
         at_skill = [r for r in report_rounds if r["skill"] == skill]
-        if len(at_skill) >= 3 and (best is None or skill > best["skill"] or (skill == best["skill"] and perf > best["avg"])):
+        if len(at_skill) >= 3 and perf is not None and better(best, skill, perf):
             best = {"skill": skill, "avg": perf, "round": rnd, "state": {k: v.detach().clone() for k, v in model.state_dict().items()}}
         # the stock bots' skill follows how it does (unless it is to stay: --skill-fixed)
         if args.skill_fixed or nav:
@@ -990,22 +1125,26 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
     fights = 0
     for s in seqs:
         rows = s["rows"]
-        r, parts = navigation.rewards(rows, spec, s.get("known")) if kind == "navigation" else rewards(rows, spec, shaping)
-        for k in parts:
+        old = bool(s.get("old"))
+        r, parts = navigation.rewards(rows, spec, s.get("known"), s.get("seen"), getattr(model, "spec", None) if "seen" in s else None) \
+            if kind == "navigation" \
+            else rewards(rows, spec, shaping, s.get("seen"), getattr(model, "spec", None) if "seen" in s else None)
+        for k in parts if not old else ():           # (an earlier game teaches; it is not this round's play)
             tot[k] = tot.get(k, 0.0) + parts[k]
-        per_seq.append(dict(parts, league=s["league"], minutes=len(rows) * spec.step / 60000))
+        if not old:
+            per_seq.append(dict(parts, league=s["league"], minutes=len(rows) * spec.step / 60000))
         t = train.tensors(s["seen"] if "seen" in s else rows, model.spec, device)
         logits_old = torch.as_tensor(np.ascontiguousarray(rows["logits"]), dtype=torch.float32, device=device)
         dead = torch.as_tensor(rows["selffloat"][:, spec.self_floats.index("dead")] > 0, device=device)
         # the steps the specialist chose (its goals, or the intent model's combat): the only ones its choices learn from
         fight = navigation.chosen(rows, kind)
-        fights += int(fight.sum())
+        fights += int(fight.sum()) if not old else 0
         goal = None
         if model.goal_in:
             gf = rows["goalf"] if "goalf" in rows.dtype.names else np.zeros((len(rows), model.goal_in), np.float32)
             goal = torch.as_tensor(np.ascontiguousarray(gf, np.float32), device=device)
         data.append({"t": t, "r": torch.as_tensor(r, device=device), "logits_old": logits_old, "dead": dead, "style": mine,
-                     "fight": torch.as_tensor(fight, device=device), "T": len(rows), "goal": goal})
+                     "fight": torch.as_tensor(fight, device=device), "T": len(rows), "goal": goal, "old": old})
 
     def run_full(net, d, with_value):
         """The whole sequence, a window at a time: what it remembered at each window's start, its logits, values."""
@@ -1129,7 +1268,7 @@ def learn(model, teacher, critic, opt, seqs, spec, device, shaping, human, rng, 
             stats["value_loss"] += v_loss.item()
             stats["n"] += 1
     n = max(1, stats["n"])
-    return {**tot, "steps": sum(d["T"] for d in data), "combat_steps": fights, "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
+    return {**tot, "steps": sum(d["T"] for d in data if not d["old"]), "combat_steps": fights, "kl": stats["kl"] / n, "entropy": stats["entropy"] / n,
             "value_loss": stats["value_loss"] / n, "seconds": time.time() - t0, "per_seq": per_seq}
 
 

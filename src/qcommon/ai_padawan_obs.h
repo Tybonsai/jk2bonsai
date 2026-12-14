@@ -18,7 +18,9 @@ server): both make it from the same things, what a client is sent in a snapshot.
 enum { PGE_ARRIVED = 1, PGE_STUCK = 2, PGE_NEW = 4 };	// a target's events (goalEvent)
 #define PAD_FAR			1024.0f		// things that are not players are told of this near
 #define PAD_REMEMBER	5000		// a player out of sight is "last seen there" this long
-#define PAD_OBS_VERSION	4			// what it sees (3: its place on the map, the map, what it hears; 4: the depth view)
+#define PAD_OBS_VERSION	5			// what it sees (3: its place on the map, the map, what it hears; 4: the depth view;
+									// 5: the fight as the game tells it: hits taken and where from, blocks, locks, thrown sabers)
+#define PAD_HOLDABLES	6			// version 5: the holdable items it carries (STAT_HOLDABLE_ITEMS bits 1 to 6)
 #define PAD_OBS_OLDEST	2			// networks made for this version and later still play (given what they saw then)
 #define PAD_HEAR		1250.0f		// the farthest a player is heard (a shot; quieter sounds are heard nearer)
 #define PAD_REACH		192.0f		// a player it hits is no farther than this from its eyes (a lightsaber's reach and more)
@@ -68,9 +70,27 @@ enum {
 	// version 4: the depth view, PAD_VIEW_NUMS a trace, and the ground probe, PAD_PROBE_NUMS a point
 	SF_VIEW,
 	SF_PROBE = SF_VIEW + PAD_VIEW_RAYS * PAD_VIEW_NUMS,
-	SF_COUNT = SF_PROBE + PAD_PROBES * PAD_PROBE_NUMS,
+	// version 5 (docs/ai-padawan.md section 15): the fight as its player state and its snapshot tell it
+	SF_FIGHT = SF_PROBE + PAD_PROBES * PAD_PROBE_NUMS,
+	SF_HURT = SF_FIGHT,											// 1: it was hurt since its last step
+	SF_HURT_SIN, SF_HURT_COS,									// where that blow came from, against where it faces
+	SF_HURT_PITCH,												// and from how far above (1) or below (-1)
+	SF_HURT_COUNT,												// how much it took (the game's damageCount, /100)
+	SF_LOCK_LEFT,												// seconds of a saber lock to go
+	SF_LOCK_ADVANCE,											// it is pushing the lock its way
+	SF_KNOCKBACK,												// thrown about (PMF_TIME_KNOCKBACK)
+	SF_PM_TIME,													// seconds of that or of landing to go
+	SF_DODGE,													// a dodge animation of the Force is playing
+	SF_BLOCKED_NOW,												// a saber was blocked at its body since its last step
+	SF_SABERHIT_NOW,											// a saber hit its body since its last step
+	SF_THROWN_DIST,												// how far its thrown saber is (/1024; 0 in its hand)
+	SF_CAN_THROW,												// it may throw its saber
+	SF_ON_MOVER,												// it stands on something that moves (a lift, a door)
+	SF_HOLDABLES,												// one for each holdable item (PAD_HOLDABLES)
+	SF_COUNT = SF_HOLDABLES + PAD_HOLDABLES,
 	SF_COUNT_V2 = SF_PLACED,
-	SF_COUNT_V3 = SF_VIEW
+	SF_COUNT_V3 = SF_VIEW,
+	SF_COUNT_V4 = SF_FIGHT
 };
 
 enum {
@@ -87,8 +107,12 @@ enum {
 	EF_DUELPARTNER, EF_ISDEAD, EF_HOLSTERED, EF_SABERINFLIGHT, EF_ONGROUND, EF_SABERLOCKED, EF_INDUEL, EF_ELECTRIFIED,
 	EF_POWERSACTIVE,											// one for each force power
 	EF_HEARD = EF_POWERSACTIVE + NUM_FORCE_POWERS,				// version 3: a player out of sight it hears now
+	// version 5: a player's saber blocked, or a saber hitting them, since its last step (the game's events, at the
+	// point on the body); a thrown saber in the air, and whether it is its own
+	EF_BLOCKED_NOW, EF_SABERHIT_NOW, EF_THROWN_SABER, EF_MINE,
 	EF_COUNT,
-	EF_COUNT_V2 = EF_HEARD
+	EF_COUNT_V2 = EF_HEARD,
+	EF_COUNT_V4 = EF_BLOCKED_NOW
 };
 
 enum { EC_ETYPE, EC_WEAPON, EC_SABERMOVE, EC_TORSOANIM, EC_LEGSANIM, EC_STANCE, EC_ITEM, EC_WEAPONSTATE, EC_COUNT };
@@ -179,6 +203,10 @@ typedef struct {
 	struct { int time; vec3_t origin; } seen[MAX_CLIENTS];
 	int			lastLife, lastHits;
 	qboolean	haveLast;
+	// version 5: its damage events counted so far, and the saber events it has counted (an event lasts in the
+	// snapshots for a while: each is counted once)
+	int			lastDamage;
+	struct { int num, time; } events[16];
 } padMemory_t;
 
 // version: what to make (an older one for a network made for it: nothing heard, its memory its own)

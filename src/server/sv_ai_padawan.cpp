@@ -410,9 +410,9 @@ static qboolean Net_Parse( padNet_t &net, const byte *data, int len, std::string
 		net.entFloats = PAD_PERC_ENT;
 		net.entCats = 0;
 	} else {
-		net.selfFloats = net.version >= 4 ? SF_COUNT : net.version >= 3 ? SF_COUNT_V3 : SF_COUNT_V2;
+		net.selfFloats = net.version >= 5 ? SF_COUNT : net.version >= 4 ? SF_COUNT_V4 : net.version >= 3 ? SF_COUNT_V3 : SF_COUNT_V2;
 		net.selfCats = net.version >= 3 ? SC_COUNT : SC_COUNT_V2;
-		net.entFloats = net.version >= 3 ? EF_COUNT : EF_COUNT_V2;
+		net.entFloats = net.version >= 5 ? EF_COUNT : net.version >= 3 ? EF_COUNT_V4 : EF_COUNT_V2;
 		net.entCats = EC_COUNT;
 	}
 	if ( H < 1 || H > 4096 || E < 1 || E > 4096 || heads < 1 || heads > 16 || G < 1 || G > 4096 ) {
@@ -843,7 +843,6 @@ typedef struct {
 	// what perception (kind P1) makes of its steps, for a padawan of kind A4 or an intent model of kind I2: its
 	// memories of the others (this game's only), what it understood of this step, and that as a mode reads it
 	const padPerception_t	*percOf;	// the perception its memories are of (NULL: none yet)
-	char					tuneSaid[24];	// its intent model's tuning the developer was told of (ai_padawan_iv)
 	padPercState_t	perc;
 	padSeen_t		seen;
 	float			pSelf[PAD_PERC_SELF];
@@ -1974,7 +1973,6 @@ static void Pad_Steps( void ) {
 			if ( svs.clients[i].state < CS_CONNECTED ) {
 				Nav_Clear( pc.nav, i );			// (someone else may play this slot next)
 				pc.percOf = NULL;
-				pc.tuneSaid[0] = 0;
 				for ( int j = 0; j < MAX_CLIENTS; j++ ) {
 					if ( i < PAD_PERC_CLIENTS ) {	// (and the others' memories of this one are of someone else)
 						pad.clients[j].perc.known[i] = qfalse;
@@ -2036,19 +2034,9 @@ static void Pad_Steps( void ) {
 					memset( x + PAD_INTENT_INPUTS, 0, sizeof( float ) * ( PAD_INTENT_MOST - PAD_INTENT_INPUTS ) );
 				}
 			}
-
-			// (a padawan's own intent model of kind I2: as its owner tuned it, its userinfo's ai_padawan_iv)
-			padIntentTune_t	tune;
-			const qboolean	tuned = (qboolean)( im == &n->intent && im->inputs > PAD_INTENT_INPUTS
-				&& PadIntent_Tune( Info_ValueForKey( svs.clients[i].userinfo, "ai_padawan_iv" ), tune ) );
-
-			if ( tuned && Q_stricmp( pc.tuneSaid, Info_ValueForKey( svs.clients[i].userinfo, "ai_padawan_iv" ) ) ) {
-				Q_strncpyz( pc.tuneSaid, Info_ValueForKey( svs.clients[i].userinfo, "ai_padawan_iv" ), sizeof( pc.tuneSaid ) );
-				Com_DPrintf( "AI Padawan %s: fights a threat over %i%%, its master's habits count %i%%, holds %i steps, ends after %i steps (-1: as learnt)\n",
-					svs.clients[i].name, (int)( tune.threat * 100 + 0.5f ), (int)( tune.habits * 100 + 0.5f ), tune.hold, tune.release );
-			}
+			// (as its master would: the model as learnt, no tuning of its own)
 			pc.obs.intent = PadIntent_Score( *im, x );
-			pc.obs.combat = PadIntent_Combat( *im, pc.intentMemory, pc.obs.intent, hit, tuned ? &tune : NULL, x ) ? 1 : 0;
+			pc.obs.combat = PadIntent_Combat( *im, pc.intentMemory, pc.obs.intent, hit ) ? 1 : 0;
 			// and what it is doing: its goals (with its own intent model)
 			if ( n && n->goals.loaded && im == &n->intent ) {
 				float in[PAD_GOALS_INPUTS];

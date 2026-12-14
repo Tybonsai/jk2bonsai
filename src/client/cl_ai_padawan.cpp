@@ -238,7 +238,7 @@ void CL_AIPadawan_DrawView( void ) {
 	static const float	colour[5][4] = { { 0.6f, 0.6f, 0.6f, 0.9f }, { 0.2f, 1, 0.3f, 0.95f }, { 1, 0.55f, 0.1f, 0.95f },
 		{ 0.3f, 0.6f, 1, 0.95f }, { 1, 0.1f, 0.1f, 1 } };
 	static const float	probe[3][4] = { { 1, 1, 0.2f, 1 }, { 1, 0.2f, 1, 1 }, { 1, 1, 1, 1 } };
-	float				out[SF_COUNT - SF_VIEW], sx = 640.0f / cls.glconfig.vidWidth, sy = 480.0f / cls.glconfig.vidHeight;
+	float				out[SF_COUNT_V4 - SF_VIEW], sx = 640.0f / cls.glconfig.vidWidth, sy = 480.0f / cls.glconfig.vidHeight;
 	vec3_t				ends[PAD_VIEW_RAYS + PAD_PROBES];
 	int					kinds[PAD_VIEW_RAYS + PAD_PROBES], i;
 

@@ -397,25 +397,31 @@ def header(path):
 
 
 def as_version3(src, dst):
-    """A recording of version 4 written as version 3 would have had it (without the depth view, the ground probe and
-    the room label): what ai_padawan_reobserve takes, so its answer can be compared with what the game traced while
-    it ran (the test of reobserve). Returns the steps written."""
+    """A recording of version 4 or 5 written as version 3 would have had it (without the depth view, the ground probe,
+    the room label and version 5's fight): what ai_padawan_reobserve takes, so its answer can be compared with what
+    the game traced while it ran (the test of reobserve). Returns the steps written."""
     import zlib
     obs = observations.Observations(src)
-    if obs.spec.version != 4:
-        raise ValueError(f"{Path(src).name} is of version {obs.spec.version}, not 4")
+    if obs.spec.version not in (4, 5):
+        raise ValueError(f"{Path(src).name} is of version {obs.spec.version}, not 4 or 5")
     old = obs.spec.older(3)
-    n3 = len(old.self_floats)
+    n3, e3, e_now = len(old.self_floats), len(old.ent_floats), len(obs.spec.ent_floats)
     parts = []
     for part in obs.spec.record.split():
         name = part.partition(":")[0]
         if name == "room":
             continue
-        parts.append(f"selffloat:f{n3}" if name == "selffloat" else part)
+        parts.append(f"selffloat:f{n3}" if name == "selffloat" else f"entfloat:f{old.slots * e3}" if name == "entfloat"
+                     else part)
     old.record = " ".join(parts)
     rows = np.zeros(len(obs.records), old.dtype())
     for name in rows.dtype.names:
-        rows[name] = obs.records[name][:, :n3] if name == "selffloat" else obs.records[name]
+        if name == "selffloat":
+            rows[name] = obs.records[name][:, :n3]
+        elif name == "entfloat":
+            rows[name] = np.asarray(obs.records[name]).reshape(len(rows), old.slots, e_now)[:, :, :e3].reshape(len(rows), -1)
+        else:
+            rows[name] = obs.records[name]
     text = old.description() + f"spec {old.hash}\nrecord {old.record}\n"
     text += "".join(f"{k} {v}\n" for k, v in obs.info.items() if k not in ("body", "reobserved")) + "body zlib\n"
     head = text.encode("latin-1")

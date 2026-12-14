@@ -24,6 +24,8 @@ ai_padawan_perception.cpp has the arithmetic; it is the trainer's, step for step
 #define PAD_PERC_MOVES		9			// where a player moves: 8 ways round (against the observer's facing) or stays
 #define PAD_PERC_PRED		( PAD_PERC_MOVES + 6 )	// then: attack, block, jump, force, threat 1 s, threat 3 s
 #define PAD_PERC_WORLD		11			// falls to death in 1 s, height change in 1 s, room 8 ways, a Force-only floor
+#define PAD_PERC_REL		2			// (kind P2) what a player's memory also hears: it hurt this one, this one hit it
+#define PAD_PERC_ATT		64			// (kind P2) what a player's slot makes of the others there (attention)
 #define PAD_PERC_INPUTS		20			// what it tells an intent model of kind I2 (trainer: PERCEPTION_INPUTS)
 // what a mode of a padawan of kind A4 reads in place of what a bot sees (trainer: perceived_spec): its own numbers
 // (s, v, the world's chances and height change) and each thing's (e, m, what that player does next as chances)
@@ -44,7 +46,14 @@ typedef struct {
 	std::vector<float>	emb[T_COUNT];
 	int					ownIn, entIn;
 	padPercLinear_t		self0, self1, view0, view1, ent0, ent1, pred0, pred1, world0, world1;
-	std::vector<float>	wih, whh, bih, bhh;	// the players' memory, a GRU of PAD_PERC_M from PAD_PERC_E + 1
+	std::vector<float>	wih, whh, bih, bhh;	// the players' memory, a GRU of PAD_PERC_M from PAD_PERC_E + rel + 1
+	// kind P2 (perception goal, docs/ai-padawan.md section 14): the memory hears what passed between a player and this
+	// one (rel numbers), and each slot's predictions read attention over the other slots there and the depth view
+	int					rel;				// 0 (P1) or PAD_PERC_REL
+	qboolean			attend;
+	qboolean			fight;				// (P3) it reads version 5's fight
+	padPercLinear_t		attQ, attK, attV;
+	qboolean			dzSplit;			// (P2) world1 has a 12th answer: whether the height changes; the 2nd is how much
 } padPerception_t;
 
 // what one player's perception remembers between steps: a memory of each client, and whether that client has been

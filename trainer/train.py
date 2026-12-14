@@ -434,6 +434,7 @@ def main():
     gr.add_argument("--no-grade", action="store_true", help="no test at the end of the run: the network has no grade")
     gr.add_argument("--grade-games", type=int, default=4, help="games against a stock bot at each skill")
     gr.add_argument("--grade-minutes", type=float, default=3.0, help="minutes of each of those games")
+    gr.add_argument("--grade-keep", help="a folder to keep the grade's games in (their observations), to study them")
     pr.add_argument("--lr", type=float, default=1e-4)
     pr.add_argument("--epochs", type=int, default=3)
     pr.add_argument("--clip", type=float, default=0.2)
@@ -443,6 +444,10 @@ def main():
     pr.add_argument("--shaping", type=float, help="the help toward opponents at the start (fades by half the run; default 1, "
                     "none for a network practised already)")
     pr.add_argument("--warmup", type=int, default=3, help="passes over the first round that learn only what to expect")
+    pr.add_argument("--replay", type=int, default=0, help="its own games of this many earlier rounds learnt from again "
+                    "each round (off-policy: each step's pull weighed by how likely the network is now to choose as it did)")
+    pr.add_argument("--own-games", nargs="*", default=[], help="folders of games it played before (a grade's kept games, "
+                    "--grade-keep): the steps of the network it starts from learnt from alongside each round, as --replay's")
     ap.add_argument("--patience", type=float, default=3.0,
                     help="stop when the play kept back has not been done better for this many minutes (0: never)")
     ap.add_argument("--window", type=int, default=64, help="steps of a stretch learned at once (64: 3.2 s)")

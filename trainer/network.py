@@ -251,18 +251,23 @@ class Network:
 
 
 class Perception:
-    """A perception file (kind P1, perception_model.py) worked out step by step as the engine does it
+    """A perception file (kind P1, P2 or P3, perception_model.py) worked out step by step as the engine does it
     (ai_padawan_perception.cpp): for one player, its memories of the others kept between steps (new_game empties them)."""
 
     CLIENTS, M = 32, 64
 
     def __init__(self, net, spec):
         self.net = net if isinstance(net, Network) else Network(net)
-        if self.net.header.get("arch") != "P1":
-            raise ValueError("not a perception network (kind P1)")
+        if self.net.header.get("arch") not in ("P1", "P2", "P3"):
+            raise ValueError("not a perception network (kind P1, P2 or P3)")
+        self.rel = 2 if self.net.header["arch"] != "P1" else 0       # (P2: the memory hears hurt-me, I-hit-it)
+        self.fight = self.net.header["arch"] == "P3"                 # (P3: it reads version 5's fight)
         self.t = {k: np.asarray(v, np.float32) for k, v in self.net.tensors.items()}
         self.spec = spec
+        import perception_model
         self.view_at = spec.self_floats.index("view0dist")
+        self.view_len = perception_model.VIEW_LEN
+        self.ent_len = perception_model.ent_v4(spec)
         ef = {n: i for i, n in enumerate(spec.ent_floats)}
         self.player, self.dead, self.same = ef["player"], ef["dead"], ef.get("sameteam")
         self.new_game()
@@ -280,13 +285,19 @@ class Perception:
         slot is a player); the memories move on."""
         t, spec, f32 = self.t, self.spec, np.float32
         sf = row["selffloat"].astype(f32)
-        own = [sf[:self.view_at]] + [t[f"emb.{table}.weight"][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
-        s = self._lin("self1", self._lin("self0", np.concatenate(own), True), True)
-        v = self._lin("view1", self._lin("view0", sf[self.view_at:], True), True)
         ent_f = row["entfloat"].reshape(spec.slots, -1).astype(f32)
         ent_c = row["entcat"].reshape(spec.slots, -1)
+        fight, ent_fight = [], [[] for _ in range(spec.slots)]
+        if self.fight:
+            import perception_model
+            fo, fe = perception_model.fight_parts(sf[None], ent_f[None], spec)
+            fight, ent_fight = [fo[0]], [[fe[0, k]] for k in range(spec.slots)]
+        own = [sf[:self.view_at]] + fight + [t[f"emb.{table}.weight"][int(v)] for (_n, table), v in zip(spec.self_cats, row["selfcat"])]
+        s = self._lin("self1", self._lin("self0", np.concatenate(own), True), True)
+        v = self._lin("view1", self._lin("view0", sf[self.view_at:self.view_at + self.view_len], True), True)
         e = np.stack([self._lin("ent1", self._lin("ent0", np.concatenate(
-            [ent_f[k]] + [t[f"emb.{table}.weight"][int(c)] for (_n, table), c in zip(spec.ent_cats, ent_c[k])]), True), True)
+            [ent_f[k][:self.ent_len]] + ent_fight[k]
+            + [t[f"emb.{table}.weight"][int(c)] for (_n, table), c in zip(spec.ent_cats, ent_c[k])]), True), True)
             for k in range(spec.slots)])
         player = (row["there"] > 0) & (ent_f[:, self.player] > 0.5)
         who = np.full(spec.slots, -1)
@@ -294,9 +305,12 @@ class Perception:
             w = np.asarray(row["who"])
             player &= (w >= 0) & (w < self.CLIENTS)
             who = np.where(player, w, -1)
-        x = np.zeros((self.CLIENTS, self.M + 1), f32)
+        x = np.zeros((self.CLIENTS, self.M + self.rel + 1), f32)
         for k in np.nonzero(who >= 0)[0]:
-            x[who[k], :self.M], x[who[k], self.M] = e[k], 1
+            x[who[k], :self.M], x[who[k], self.M + self.rel] = e[k], 1
+            if self.rel:
+                x[who[k], self.M] = float(row["hitby"][k] > 0)
+                x[who[k], self.M + 1] = float(row["hitsto"][k] > 0)
             self.known[who[k]] = True
         sig = lambda a: 1 / (1 + np.exp(-a))     # noqa: E731
         M = self.M
@@ -307,9 +321,30 @@ class Perception:
             n = np.tanh(gi[2 * M:] + r * gh[2 * M:])
             self.mem[c] = ((1 - z) * n + z * self.mem[c]).astype(f32)
         m = np.stack([self.mem[w] if w >= 0 else np.zeros(M, f32) for w in who])
-        pred = np.stack([self._lin("pred1", self._lin("pred0", np.concatenate([e[k], m[k], s]), True), False)
-                         for k in range(spec.slots)])
+        if self.rel:
+            # (P2) each slot's view of the other slots there, then the depth view
+            em = np.concatenate([e, m], 1)
+            q, key, val = (np.stack([self._lin(n, em[k], False) for k in range(spec.slots)]) for n in ("att_q", "att_k", "att_v"))
+            there = row["there"] > 0
+            ctx = np.zeros((spec.slots, 64), f32)
+            for k in range(spec.slots):
+                others = [j for j in range(spec.slots) if j != k and there[j]]
+                if others:
+                    sc = np.array([q[k] @ key[j] / 8.0 for j in others], np.float64)
+                    a = np.exp(sc - sc.max())
+                    a /= a.sum()
+                    ctx[k] = (a[:, None] * val[others]).sum(0)
+            pred = np.stack([self._lin("pred1", self._lin("pred0", np.concatenate([e[k], m[k], s, ctx[k], v]), True), False)
+                             for k in range(spec.slots)])
+        else:
+            pred = np.stack([self._lin("pred1", self._lin("pred0", np.concatenate([e[k], m[k], s]), True), False)
+                             for k in range(spec.slots)])
         world = self._lin("world1", self._lin("world0", np.concatenate([s, v]), True), False)
+        if len(world) > 11:
+            # (P2) the height change in two: the 12th, whether it changes; the 2nd, how much if it does
+            changes = world[11] > 0
+            world = world[:11].copy()
+            world[1] = world[1] if changes else 0.0
         return s, v, e, m, pred, world, player
 
     def perceived(self, row):
@@ -411,9 +446,9 @@ if __name__ == "__main__":
               f"{h.get('goals')}; {len(h.get('inputs', '').split())} inputs, {net.weights():,} weights; breaks off a fight "
               f"at {h.get('escape_on')}, holds a goal at least {h.get('hold')} s")
         sys.exit(0)
-    if net.header.get("arch") == "P1":          # perception (perception_model.py)
+    if net.header.get("arch") in ("P1", "P2", "P3"):    # perception (perception_model.py)
         h = net.header
-        print(f"{Path(args.file).name}: kind P1, perception {h.get('id', '(no id)')}, made for version {h.get('spec')}, "
+        print(f"{Path(args.file).name}: kind {h.get('arch')}, perception {h.get('id', '(no id)')}, made for version {h.get('spec')}, "
               f"{net.weights():,} weights; predicts {h.get('predict', '')}; the world: {h.get('world', '')}")
         sys.exit(0)
     if net.header.get("arch") in ("I1", "I2"):  # an intent model (intent.py)

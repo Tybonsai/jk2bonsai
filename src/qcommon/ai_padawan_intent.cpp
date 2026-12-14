@@ -348,50 +348,9 @@ float PadIntent_Score( const padIntent_t &m, const float *x ) {
 	return 1.0f / ( 1.0f + expf( -out ) );
 }
 
-qboolean PadIntent_Tune( const char *iv, padIntentTune_t &tune ) {
-	char	part[4][8];
-	int		n = 0, len = 0, i;
+qboolean PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, float score, qboolean hit ) {
+	const int hold = m.hold, release = m.release;
 
-	memset( part, 0, sizeof( part ) );
-	for ( const char *s = iv; *s && n < 4; s++ ) {
-		if ( *s == ',' ) {
-			n++;
-			len = 0;
-		} else if ( len < 7 && ( ( *s >= '0' && *s <= '9' ) || *s == '-' ) ) {
-			part[n][len++] = *s;
-		} else {
-			return qfalse;
-		}
-	}
-	if ( n != 3 ) {
-		return qfalse;
-	}
-	for ( i = 0; i < 4; i++ ) {
-		if ( !part[i][0] || ( i < 2 && part[i][0] == '-' ) ) {
-			return qfalse;
-		}
-	}
-	tune.threat = Com_Clamp( 0, 101, atoi( part[0] ) ) / 100.0f;
-	tune.habits = Com_Clamp( 0, 100, atoi( part[1] ) ) / 100.0f;
-	tune.hold = part[2][0] == '-' ? -1 : (int)( Com_Clamp( 0, 100, atoi( part[2] ) ) * 100 / PAD_STEP_MSEC );
-	tune.release = part[3][0] == '-' ? -1 : (int)( Com_Clamp( 0, 100, atoi( part[3] ) ) * 100 / PAD_STEP_MSEC );
-	return qtrue;
-}
-
-qboolean PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, float score, qboolean hit,
-	const padIntentTune_t *tune, const float *x ) {
-	int hold = m.hold, release = m.release;
-
-	if ( tune && x && m.inputs > PAD_INTENT_INPUTS ) {
-		// its own tuning: the threat (perception's, "threat1.max") against its master's habits, and at a threat this
-		// high it fights whatever its master would do
-		const float threat = x[PAD_INTENT_INPUTS];
-
-		score = tune->habits * score + ( 1.0f - tune->habits ) * threat;
-		hit = (qboolean)( hit || threat >= tune->threat );
-		hold = tune->hold >= 0 ? tune->hold : hold;
-		release = tune->release >= 0 ? tune->release : release;
-	}
 	if ( score >= m.on || hit ) {
 		if ( !memory.combat ) {
 			memory.combat = qtrue;

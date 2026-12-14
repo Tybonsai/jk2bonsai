@@ -46,6 +46,12 @@ THREAT = (20, 60)               # steps: 1 s, 3 s
 STAY = 50.0                     # units in half a second: less is "stays"
 PLAYER_LABELS = ("move", "attack", "block", "jump", "force", "threat1", "threat3")
 WORLD_LABELS = ("falldeath", "dz") + tuple(f"room{i}" for i in range(8)) + ("forceonly",)
+# (P3) what it foresees of the fight, from version 5's numbers (-1 in older files): it is hurt within 1 s, a saber hits
+# its body within half a second, a saber is blocked at its body (its block holds) within half a second, it is thrown
+# about within 1 s; and (any version) it dies of a fall within 3 s. Learnt beside the rest; the engine does not run
+# these (a mode reads what perception made of the step), the trainer's rewards may
+FIGHT_LABELS = ("hurt1", "saberhit05", "blocked05", "knock1", "fall3")
+DZ_CHANGE = 16 / 128.0          # (P2) a height change of at least a step's (16 units, in 128s) changes it
 CLIENTS = 32
 FORCE_RISE = 100.0              # ai_padawan_walk.cpp WALK_FORCE_RISE
 FLOAT_PARTS = ("own_f", "view", "ent_f")
@@ -54,6 +60,33 @@ EARLY_S, LATE_S = 60, 180
 
 # ---------------------------------------------------------------------------------------------------------------
 # what the recordings say
+
+# the depth view and the ground probe (version 4): what P1 and P2 read after their own numbers; a later version's
+# numbers come after these and are read apart (version 5's fight: fight_parts)
+VIEW_LEN = observations.VIEW_RAYS * len(observations.VIEW_NUMS) + observations.PROBES * len(observations.PROBE_NUMS)
+
+
+def ent_v4(spec):
+    """How many of a thing's numbers version 4 had (those P1 and P2 read): through "heard"."""
+    return spec.ent_floats.index("heard") + 1 if "heard" in spec.ent_floats else len(spec.ent_floats)
+
+
+def fight_parts(selff, entf, spec):
+    """Version 5's fight numbers of a stretch, (T, own) and (T, slots, each thing's), by name; zeros where the file is
+    older (observations.FIGHT_SELF, FIGHT_ENT)."""
+    T = len(selff)
+    sf = {n: i for i, n in enumerate(spec.self_floats)}
+    ef = {n: i for i, n in enumerate(spec.ent_floats)}
+    own = np.zeros((T, len(observations.FIGHT_SELF)), np.float32)
+    ent = np.zeros((T, entf.shape[1], len(observations.FIGHT_ENT)), np.float32)
+    for j, n in enumerate(observations.FIGHT_SELF):
+        if n in sf and sf[n] >= sf.get("view0dist", 0):
+            own[:, j] = selff[:, sf[n]]
+    for j, n in enumerate(observations.FIGHT_ENT):
+        if n in ef and ef[n] > ef.get("heard", 10 ** 9):
+            ent[:, :, j] = entf[:, :, ef[n]]
+    return own, ent
+
 
 def force_cells(m):
     """The cells of a walking map only a Force jump reached: the far end of a move through the air rising FORCE_RISE
@@ -93,6 +126,7 @@ def label_sequence(g, spec, fcells):
     there = np.asarray(g["there"]) > 0
     who = np.asarray(g["who"]).astype(np.int64)
     hitby = np.asarray(g["hitby"])
+    hitsto = np.asarray(g["hitsto"]) if "hitsto" in g.dtype.names else np.zeros_like(hitby)
     isplayer = there & (entf[:, :, ef["player"]] > 0.5) & (who >= 0) & (who < CLIENTS)
     plab = np.full((T, slots, len(PLAYER_LABELS)), -1, np.int8)
     known = np.zeros((T, slots), np.int32)          # steps since the observer first had this player in a slot
@@ -188,14 +222,37 @@ def label_sequence(g, spec, fcells):
         wlab[:, 10] = found
     return {
         "own_f": selff[:, :v3].astype(np.float16), "own_c": np.asarray(g["selfcat"]).astype(np.int16),
-        "view": selff[:, v3:].astype(np.float16),
-        "ent_f": entf.astype(np.float16), "ent_c": entc.astype(np.int16), "there": there.astype(np.uint8),
+        "view": selff[:, v3:v3 + VIEW_LEN].astype(np.float16),
+        "ent_f": entf[:, :, :ent_v4(spec)].astype(np.float16), "ent_c": entc.astype(np.int16), "there": there.astype(np.uint8),
+        # (version 5: the fight, its own and each thing's; zeros in older files)
+        "fight": fight_parts(selff, entf, spec)[0].astype(np.float16),
+        "ent_fight": fight_parts(selff, entf, spec)[1].astype(np.float16),
         "who": np.where(isplayer, who, -1).astype(np.int8), "plab": plab, "wlab": wlab.astype(np.float16), "known": known,
+        # (P2) between this one and each slot's player since the last step: it hurt this one, this one hit it
+        "rel": np.stack([isplayer & (hitby > 0), isplayer & (hitsto > 0)], -1).astype(np.uint8),
+        "flab": fight_labels(selff, sf, T),
     }
 
 
-def prepare(paths, out, walking_dir=None, hold=0.25, say=print):
-    """Each observer's games of these recordings (version 4) as arrays in out/<n>/, and out/index.json."""
+def fight_labels(selff, sf, T):
+    """(P3) FIGHT_LABELS of each step of one observer's game; -1 where the file has no fight (before version 5) or
+    the game ends too soon to know."""
+    out = np.full((T, len(FIGHT_LABELS)), -1, np.int8)
+    i = np.arange(T)
+    for j, (name, n) in enumerate((("hurt", THREAT[0]), ("saberhitnow", AHEAD), ("blockednow", AHEAD),
+                                    ("knockback", THREAT[0]), ("fallingtodeath", THREAT[1]))):
+        if name not in sf:
+            continue
+        flag = selff[:, sf[name]] > 0.5
+        c = np.concatenate([[0], np.cumsum(flag)])
+        k = i + n < T
+        out[k, j] = (c[np.minimum(i + 1 + n, T)] - c[i + 1])[k] > 0
+    return out
+
+
+def prepare(paths, out, walking_dir=None, hold=0.25, say=print, learn_only=()):
+    """Each observer's games of these recordings (version 4) as arrays in out/<n>/, and out/index.json. learn_only:
+    folders whose games are only learnt from (none held out: the held-out games stay those of the others)."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files = []
@@ -226,7 +283,10 @@ def prepare(paths, out, walking_dir=None, hold=0.25, say=print):
                 d.mkdir(exist_ok=True)
                 for name, a in arrays.items():
                     np.save(d / f"{name}.npy", a)
-                index.append({"n": n, "file": f.name, "source": f.parent.name, "map": gmap, "client": int(client),
+                # (a gathered folder is named by the folder above it too: two gathers are two sources)
+                source = f.parent.name if f.parent.name != "gather" or f.parent.parent.name == "sim" \
+                    else f"{f.parent.parent.name}_gather"
+                index.append({"n": n, "file": f.name, "source": source, "map": gmap, "client": int(client),
                               "flags": flags, "game": k, "steps": len(g)})
                 n += 1
                 steps += len(g)
@@ -236,7 +296,7 @@ def prepare(paths, out, walking_dir=None, hold=0.25, say=print):
     for source in sorted({e["source"] for e in index}):
         es = [e for e in index if e["source"] == source]
         names = sorted({e["file"] for e in es})
-        gathered = source == "gather"
+        gathered = source.endswith("gather")
         held = set()
         if gathered:
             last = {}
@@ -252,8 +312,10 @@ def prepare(paths, out, walking_dir=None, hold=0.25, say=print):
                     break
                 held.add(nm)
                 acc += sum(e["steps"] for e in es if e["file"] == nm)
+        only = any((Path(lo).parent.name + "_gather" if Path(lo).name == "gather" and Path(lo).parent.name != "sim"
+                    else Path(lo).name) == source for lo in learn_only)
         for e in es:
-            e["held"] = e["file"] in held
+            e["held"] = e["file"] in held and not only
     meta = {"spec": None, "index": index}
     if files:
         o = observations.Observations(next(f for f in files if observations.Observations(f).spec.version >= 4))
@@ -267,7 +329,17 @@ def prepare(paths, out, walking_dir=None, hold=0.25, say=print):
 # ---------------------------------------------------------------------------------------------------------------
 # the network
 
-def build_model(spec, memory=True):
+ARCHS = ("P1", "P2", "P3")
+REL = 2                         # (P2) what the memory hears of a player besides its encoding: hurt this one, was hit by it
+
+
+def build_model(spec, memory=True, arch="P1", dz_split=None):
+    """P1: as shipped in 0.9.0. P2 (the perception goal, docs/ai-padawan.md "Version 4" section 14): each player's
+    memory also hears whether that player hurt this one and whether this one hit it since the last step; each player's
+    predictions also see the other players (attention over the slots) and the depth view. P3 (section 15): P2 that
+    also reads version 5's fight (its own after its numbers, each thing's after the thing's) and foresees FIGHT_LABELS
+    from what it makes of itself and the view (fight_out, after heads())."""
+    later = arch in ("P2", "P3")
     import torch
     from torch import nn
     from train import DIMS
@@ -279,30 +351,51 @@ def build_model(spec, memory=True):
             self.ent_cats = [t for _n, t in spec.ent_cats]
             self.emb = nn.ModuleDict({t: nn.Embedding(spec.tables[t], DIMS[t]) for t in sorted(set(self.self_cats + self.ent_cats))})
             n3 = spec.self_floats.index("view0dist")
-            own_in = n3 + sum(DIMS[t] for t in self.self_cats)
-            ent_in = len(spec.ent_floats) + sum(DIMS[t] for t in self.ent_cats)
-            view_in = len(spec.self_floats) - n3
+            self.fight = arch == "P3"
+            own_in = n3 + sum(DIMS[t] for t in self.self_cats) + (len(observations.FIGHT_SELF) if self.fight else 0)
+            ent_in = ent_v4(spec) + sum(DIMS[t] for t in self.ent_cats) + (len(observations.FIGHT_ENT) if self.fight else 0)
+            view_in = VIEW_LEN                      # (version 4's depth view and probe; version 5's fight is apart)
             self.self0, self.self1 = nn.Linear(own_in, 128), nn.Linear(128, 128)
             self.view0, self.view1 = nn.Linear(view_in, 128), nn.Linear(128, 64)
             self.ent0, self.ent1 = nn.Linear(ent_in, 128), nn.Linear(128, 64)
-            self.mem = nn.GRUCell(65, 64)
+            self.arch = arch
+            self.rel = REL if later else 0
+            self.mem = nn.GRUCell(65 + self.rel, 64)
             self.use_memory = memory               # (False: the comparison without it, never shipped)
-            self.pred0, self.pred1 = nn.Linear(256, 64), nn.Linear(64, 9 + 6)
-            self.world0, self.world1 = nn.Linear(192, 64), nn.Linear(64, len(WORLD_LABELS))
+            if later:
+                self.att_q, self.att_k, self.att_v = nn.Linear(128, 64), nn.Linear(128, 64), nn.Linear(128, 64)
+                self.pred0 = nn.Linear(64 + 64 + 128 + 64 + 64, 64)
+            else:
+                self.pred0 = nn.Linear(256, 64)
+            self.pred1 = nn.Linear(64, 9 + 6)
+            # (P2) the height change in two: a 12th answer, whether it changes (by DZ_CHANGE or more), and the 2nd
+            # how much if it does; answers() makes them the one answer the rest reads
+            self.dz_split = later if dz_split is None else dz_split
+            self.world0, self.world1 = nn.Linear(192, 64), nn.Linear(64, len(WORLD_LABELS) + int(self.dz_split))
+            if self.fight:
+                self.fight0, self.fight1 = nn.Linear(192, 64), nn.Linear(64, len(FIGHT_LABELS))
+            self.fight_out = None
 
-        def encode(self, own_f, own_c, view, ent_f, ent_c):
+        def encode(self, own_f, own_c, view, ent_f, ent_c, fight=None, ent_fight=None):
             relu = torch.relu
-            own = torch.cat([own_f] + [self.emb[t](own_c[..., i]) for i, t in enumerate(self.self_cats)], -1)
+            extra, ent_extra = [], []
+            if self.fight:
+                if fight is None:
+                    fight = own_f.new_zeros(own_f.shape[:-1] + (len(observations.FIGHT_SELF),))
+                if ent_fight is None:
+                    ent_fight = ent_f.new_zeros(ent_f.shape[:-1] + (len(observations.FIGHT_ENT),))
+                extra, ent_extra = [fight.to(own_f.dtype)], [ent_fight.to(ent_f.dtype)]
+            own = torch.cat([own_f] + extra + [self.emb[t](own_c[..., i]) for i, t in enumerate(self.self_cats)], -1)
             s = relu(self.self1(relu(self.self0(own))))
             v = relu(self.view1(relu(self.view0(view))))
-            ent = torch.cat([ent_f] + [self.emb[t](ent_c[..., i]) for i, t in enumerate(self.ent_cats)], -1)
+            ent = torch.cat([ent_f] + ent_extra + [self.emb[t](ent_c[..., i]) for i, t in enumerate(self.ent_cats)], -1)
             e = relu(self.ent1(relu(self.ent0(ent))))
             return s, v, e
 
-        def remember(self, e, who, mem, known):
+        def remember(self, e, who, mem, known, rel=None):
             """Over a chunk's steps: e [B, T, 12, 64], who [B, T, 12] (-1 none); mem [B, 32, 64], known [B, 32]: the
-            memories so far and whether each client has been seen in this game. Returns each slot's memory after
-            its step [B, T, 12, 64] and the memories after the chunk."""
+            memories so far and whether each client has been seen in this game; rel [B, T, 12, 2] (P2). Returns each
+            slot's memory after its step [B, T, 12, 64] and the memories after the chunk."""
             B, T, K, _ = e.shape
             out = []
             ar = torch.arange(B, device=e.device)[:, None].expand(B, K)
@@ -310,23 +403,38 @@ def build_model(spec, memory=True):
                 w = who[:, t]
                 ok = w >= 0
                 wc = w.clamp(min=0)
-                x = torch.zeros(B, CLIENTS, 65, device=e.device, dtype=e.dtype)
+                x = torch.zeros(B, CLIENTS, 65 + self.rel, device=e.device, dtype=e.dtype)
                 x[ar[ok], wc[ok], :64] = e[:, t][ok]
-                x[ar[ok], wc[ok], 64] = 1.0
+                if self.rel and rel is not None:
+                    x[ar[ok], wc[ok], 64:64 + self.rel] = rel[:, t][ok].to(e.dtype)
+                x[ar[ok], wc[ok], 64 + self.rel] = 1.0
                 known = known.clone()
                 known[ar[ok], wc[ok]] = True
-                new = self.mem(x.reshape(B * CLIENTS, 65), mem.reshape(B * CLIENTS, 64)).reshape(B, CLIENTS, 64)
+                new = self.mem(x.reshape(B * CLIENTS, 65 + self.rel), mem.reshape(B * CLIENTS, 64)).reshape(B, CLIENTS, 64)
                 mem = torch.where(known[..., None], new, mem)
                 m = mem[ar, wc] * ok[..., None]
                 out.append(m)
             return torch.stack(out, 1), mem, known
 
-        def heads(self, s, v, e, m):
+        def heads(self, s, v, e, m, there=None):
             relu = torch.relu
             K = e.shape[-2]
-            p = torch.cat([e, m, s.unsqueeze(-2).expand(*e.shape[:-1], s.shape[-1])], -1)
+            if self.rel:
+                # each player's slot looks at the others there (not itself): what it makes of them
+                em = torch.cat([e, m], -1)
+                q, k, val = self.att_q(em), self.att_k(em), self.att_v(em)
+                sc = q @ k.transpose(-1, -2) / 8.0
+                ok = there.bool()[..., None, :] & ~torch.eye(K, dtype=torch.bool, device=e.device)
+                a = torch.softmax(sc.masked_fill(~ok, -1e9), -1) * ok.any(-1, keepdim=True)
+                ctx = a @ val
+                p = torch.cat([e, m, s.unsqueeze(-2).expand(*e.shape[:-1], s.shape[-1]), ctx,
+                               v.unsqueeze(-2).expand(*e.shape[:-1], v.shape[-1])], -1)
+            else:
+                p = torch.cat([e, m, s.unsqueeze(-2).expand(*e.shape[:-1], s.shape[-1])], -1)
             pred = self.pred1(relu(self.pred0(p)))
             world = self.world1(relu(self.world0(torch.cat([s, v], -1))))
+            if self.fight:
+                self.fight_out = self.fight1(relu(self.fight0(torch.cat([s, v], -1))))
             return pred, world
 
     return Perception()
@@ -355,7 +463,7 @@ def to_torch(batch, device):
     import torch
     out = {}
     for k, v in batch.items():
-        if k in ("own_f", "view", "ent_f", "wlab"):
+        if k in ("own_f", "view", "ent_f", "wlab", "rel", "fight", "ent_fight"):
             out[k] = torch.as_tensor(np.asarray(v, np.float32), device=device)
         else:
             out[k] = torch.as_tensor(np.asarray(v, np.int64), device=device)
@@ -373,6 +481,8 @@ def batches(data, entries, B, rng):
 def chunk(data, group, at, T):
     """Steps at..at+T of each game of the group (padded; mask where a game has steps)."""
     keys = ("own_f", "own_c", "view", "ent_f", "ent_c", "there", "who", "plab", "wlab", "known")
+    have = data.arrays(group[0]["n"])
+    keys += tuple(k for k in ("rel", "fight", "ent_fight", "flab") if k in have)
     out = {k: [] for k in keys}
     mask = []
     for e in group:
@@ -381,7 +491,7 @@ def chunk(data, group, at, T):
         for k in keys:
             x = np.asarray(a[k][at:at + n])
             pad = np.zeros((T - n,) + x.shape[1:], x.dtype)
-            if k in ("plab", "wlab"):
+            if k in ("plab", "wlab", "flab"):
                 pad = pad - 1
             if k == "who":
                 pad = pad - 1
@@ -392,11 +502,31 @@ def chunk(data, group, at, T):
     return out
 
 
-def losses(pred, world, b):
+def answers(world):
+    """The world's answers as the rest reads them (11): with the height change in two (P2's 12th, whether it
+    changes), the height change is how much where it changes, else none. Torch or numpy."""
+    if world.shape[-1] == len(WORLD_LABELS):
+        return world
+    w = world[..., :len(WORLD_LABELS)]
+    w = w.clone() if hasattr(w, "clone") else w.copy()
+    changes = world[..., len(WORLD_LABELS)] > 0
+    w[..., 1] = w[..., 1] * changes
+    return w
+
+
+def losses(pred, world, b, fight=None):
     import torch
     from torch.nn import functional as F
     plab, wlab = b["plab"], b["wlab"]
     out = {}
+    if fight is not None and "flab" in b:
+        for j, name in enumerate(FIGHT_LABELS):
+            y = b["flab"][..., j]
+            k = (y >= 0) & b["mask"]
+            if k.any():
+                yy = y[k].float()
+                pw = ((1 - yy).sum() / yy.sum().clamp(min=1)).clamp(1, 30)
+                out[name] = F.binary_cross_entropy_with_logits(fight[..., j][k], yy, pos_weight=pw)
     mv = plab[..., 0]
     k = mv >= 0
     out["move"] = F.cross_entropy(pred[..., :9][k], mv[k]) if k.any() else pred.sum() * 0
@@ -417,6 +547,12 @@ def losses(pred, world, b):
     y = wlab[..., 1]
     k = (y > -8) & b["mask"]
     k = k & (wlab[..., 1] != -1)
+    if world.shape[-1] > len(WORLD_LABELS):
+        if k.any():
+            ch = (y[k].abs() >= DZ_CHANGE).float()
+            pw = ((1 - ch).sum() / ch.sum().clamp(min=1)).clamp(1, 30)
+            out["dzc"] = F.binary_cross_entropy_with_logits(world[..., len(WORLD_LABELS)][k], ch, pos_weight=pw)
+        k = k & (y.abs() >= DZ_CHANGE)
     if k.any():
         out["dz"] = F.smooth_l1_loss(world[..., 1][k], y[k])
     y = wlab[..., 2:10]
@@ -439,14 +575,14 @@ def run_games(model, data, entries, device, T=200, B=128, train=False, opt=None,
             b = to_torch(chunk(data, group, at, T), device)
             b["mask"] = b["mask"].bool()
             with torch.set_grad_enabled(train):
-                s, v, e = model.encode(b["own_f"], b["own_c"], b["view"], b["ent_f"], b["ent_c"])
+                s, v, e = model.encode(b["own_f"], b["own_c"], b["view"], b["ent_f"], b["ent_c"], b.get("fight"), b.get("ent_fight"))
                 if model.use_memory:
-                    m, mem, known = model.remember(e, b["who"], mem, known)
+                    m, mem, known = model.remember(e, b["who"], mem, known, b.get("rel"))
                 else:
                     m = torch.zeros_like(e)
-                pred, world = model.heads(s, v, e, m)
+                pred, world = model.heads(s, v, e, m, b["there"])
                 if train:
-                    ls = losses(pred, world, b)
+                    ls = losses(pred, world, b, model.fight_out)
                     loss = sum(ls.values())
                     opt.zero_grad()
                     loss.backward()
@@ -459,6 +595,65 @@ def run_games(model, data, entries, device, T=200, B=128, train=False, opt=None,
                     steps_in = at + torch.arange(T, device=device)
                     collect(pred.float(), world.float(), b, steps_in)
     return total / max(count, 1)
+
+
+def run_streams(model, data, entries, device, opt, rng, B=16, T=200):
+    """One training pass in B streams of games: each stream plays its games one after another (its memory emptied
+    when a game begins), so every update sees B games at once whatever their lengths. (run_games groups whole games
+    by length: with few, long games that is a few hundred updates a pass, most of them on the longest games.)"""
+    import torch
+    es = sorted(entries, key=lambda e: -(e["steps"] + rng.random() * 1000))
+    streams = [[] for _ in range(B)]
+    load = [0] * B
+    for e in es:
+        b = int(np.argmin(load))
+        streams[b].append(e)
+        load[b] += -(-e["steps"] // T) * T
+    for s in streams:
+        rng.shuffle(s)
+    pos = [[0, 0] for _ in range(B)]                 # each stream: which of its games, where in it
+    mem = torch.zeros(B, CLIENTS, 64, device=device)
+    known = torch.zeros(B, CLIENTS, dtype=torch.bool, device=device)
+    blank = entries[0]
+    total, count = 0.0, 0
+    while any(p[0] < len(s) for p, s in zip(pos, streams)):
+        parts, fresh = [], []
+        for b in range(B):
+            gi, at = pos[b]
+            if gi < len(streams[b]):
+                parts.append(chunk(data, [streams[b][gi]], at, T))
+                fresh.append(at == 0)
+            else:
+                parts.append(chunk(data, [blank], 1 << 30, T))
+                fresh.append(True)
+        b_np = {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+        batch = to_torch({k: v for k, v in b_np.items() if k != "mask"}, device)
+        batch["mask"] = torch.as_tensor(b_np["mask"], device=device).bool()
+        reset = torch.as_tensor(fresh, device=device)
+        mem = torch.where(reset[:, None, None], torch.zeros_like(mem), mem)
+        known = known & ~reset[:, None]
+        s, v, e = model.encode(batch["own_f"], batch["own_c"], batch["view"], batch["ent_f"], batch["ent_c"],
+                               batch.get("fight"), batch.get("ent_fight"))
+        if model.use_memory:
+            m, mem, known = model.remember(e, batch["who"], mem, known, batch.get("rel"))
+        else:
+            m = torch.zeros_like(e)
+        pred, world = model.heads(s, v, e, m, batch["there"])
+        ls = losses(pred, world, batch, model.fight_out)
+        loss = sum(ls.values())
+        opt.zero_grad()
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        opt.step()
+        total += loss.item()
+        count += 1
+        mem, known = mem.detach(), known.detach()
+        for b in range(B):
+            gi, at = pos[b]
+            if gi < len(streams[b]):
+                at += T
+                pos[b] = [gi + 1, 0] if at >= streams[b][gi]["steps"] else [gi, at]
+    return total / max(count, 1), count
 
 
 def auc(y, p):
@@ -475,11 +670,48 @@ def score(model, data, entries, device):
     """Answers on these games against their labels: AUC of each yes-or-no, the move's accuracy, the errors of
     height and room; the predictions also for players known under a minute (early) and over three (late)."""
     import torch
-    got = {name: ([], [], []) for name in PLAYER_LABELS[1:] + ("falldeath", "forceonly")}
+    got = {name: ([], [], []) for name in PLAYER_LABELS[1:] + ("threat1.first", "falldeath", "forceonly", "dzchange") + FIGHT_LABELS}
+    last = {}
     moves, dz, room = [[], []], [[], []], [[], []]
     first = {}
 
     def collect(pred, world, b, steps_in):
+        # threat1.first: the threat in 1 s only where the slot's player has not hurt this one in the last second
+        # (the first hit of a run, the one worth foreseeing; a player that has just hit is likely to again)
+        who = b["who"]
+        Bn, Tn, Kn = who.shape
+        at = int(steps_in[0])
+        if at == 0 or last.get("B") != Bn:
+            last["t"] = torch.full((Bn, CLIENTS + 1), -10 ** 6, dtype=torch.long, device=who.device)
+            last["B"] = Bn
+        lt = last["t"]
+        recent = torch.zeros(Bn, Tn, Kn, dtype=torch.bool, device=who.device)
+        hurtme = b["rel"][..., 0] > 0 if "rel" in b else torch.zeros_like(recent)
+        for t in range(Tn):
+            w = who[:, t]
+            idx = torch.where((w >= 0) & hurtme[:, t], w, torch.full_like(w, CLIENTS))
+            lt.scatter_(1, idx, at + t)
+            recent[:, t] = (w >= 0) & (at + t - lt.gather(1, w.clamp(min=0)) <= THREAT[0])
+        jt = PLAYER_LABELS.index("threat1")
+        y = b["plab"][..., jt]
+        k = (y >= 0) & b["mask"][..., None].expand(Bn, Tn, Kn) & ~recent
+        got["threat1.first"][0].append(y[k].cpu().numpy())
+        got["threat1.first"][1].append(torch.sigmoid(pred[..., 9 + jt - 1][k]).cpu().numpy())
+        got["threat1.first"][2].append(b["known"].float()[k].cpu().numpy())
+        if world.shape[-1] > len(WORLD_LABELS):
+            y = b["wlab"][..., 1]
+            k = (y != -1) & b["mask"]
+            got["dzchange"][0].append((y[k].abs() >= DZ_CHANGE).float().cpu().numpy())
+            got["dzchange"][1].append(torch.sigmoid(world[..., len(WORLD_LABELS)][k]).cpu().numpy())
+            got["dzchange"][2].append(np.zeros(int(k.sum())))
+        if getattr(model, "fight_out", None) is not None and "flab" in b:
+            for j, name in enumerate(FIGHT_LABELS):
+                y = b["flab"][..., j]
+                k = (y >= 0) & b["mask"]
+                got[name][0].append(y[k].cpu().numpy())
+                got[name][1].append(torch.sigmoid(model.fight_out[..., j].float()[k]).cpu().numpy())
+                got[name][2].append(np.zeros(int(k.sum())))
+        world = answers(world)
         # how long each slot's player had been known: steps since the observer first had it in a slot this game
         known_for = b["known"].float()
         Bn, T, K = known_for.shape
@@ -519,8 +751,10 @@ def score(model, data, entries, device):
         if not ys:
             continue
         y, p, kf = np.concatenate(ys), np.concatenate(ps), np.concatenate(ks)
+        if not len(y):
+            continue
         r = {"all": auc(y, p), "positives": int(y.sum()), "n": int(len(y))}
-        if name in PLAYER_LABELS:
+        if name in PLAYER_LABELS or name == "threat1.first":
             secs = kf * 0.05
             r["early"] = auc(y[secs < EARLY_S], p[secs < EARLY_S])
             r["late"] = auc(y[secs > LATE_S], p[secs > LATE_S])
@@ -547,7 +781,7 @@ def save(model, spec, path, note=""):
     net = network.Network()
     tensors = {name: t.detach().float().cpu().numpy() for name, t in model.state_dict().items()}
     digest = hashlib.sha1(b"".join(np.ascontiguousarray(t, "<f4").tobytes() for t in tensors.values())).hexdigest()[:12]
-    net.header = {"arch": "P1", "id": digest, "spec": str(spec.hash), "S": "128", "V": "64", "E": "64", "M": "64",
+    net.header = {"arch": getattr(model, "arch", "P1"), "id": digest, "spec": str(spec.hash), "S": "128", "V": "64", "E": "64", "M": "64",
                   "clients": str(CLIENTS), "predict": ",".join(PLAYER_LABELS), "world": ",".join(WORLD_LABELS)}
     if note:
         net.header["note"] = note
@@ -586,17 +820,23 @@ def arrays_of(rows, spec):
         who = np.where(player, who, -1)
     else:
         who = np.full(player.shape, -1, np.int64)
-    return {"own_f": selff[:, :v3], "own_c": np.asarray(rows["selfcat"]), "view": selff[:, v3:], "ent_f": entf,
-            "ent_c": np.asarray(rows["entcat"]).reshape(T, spec.slots, -1), "who": who, "player": player}
+    names = rows.dtype.names
+    hitby = np.asarray(rows["hitby"]) > 0 if "hitby" in names else np.zeros(player.shape, bool)
+    hitsto = np.asarray(rows["hitsto"]) > 0 if "hitsto" in names else np.zeros(player.shape, bool)
+    fight, ent_fight = fight_parts(selff, entf, spec)
+    return {"own_f": selff[:, :v3], "own_c": np.asarray(rows["selfcat"]), "view": selff[:, v3:v3 + VIEW_LEN],
+            "ent_f": entf[:, :, :ent_v4(spec)], "fight": fight, "ent_fight": ent_fight,
+            "ent_c": np.asarray(rows["entcat"]).reshape(T, spec.slots, -1), "who": who, "player": player,
+            "there": there.astype(np.int64), "rel": np.stack([player & hitby, player & hitsto], -1).astype(np.float32)}
 
 
-def seen(model, b, who, mem, known):
+def seen(model, b, who, mem, known, rel=None):
     """A chunk of one player's steps through perception without learning (b: its tensors [1, T, ...]; who [T, 12]):
     (s, v, e, m, pred, world) as numpy arrays [T, ...], and the memories after it (mem [32, 64], known [32], numpy).
     The memory's steps are worked out in numpy, the same arithmetic as the model's remember(): one step at a time on
     the graphics card costs ten times the arithmetic."""
     import torch
-    s, v, e = model.encode(b["own_f"], b["own_c"], b["view"], b["ent_f"], b["ent_c"])
+    s, v, e = model.encode(b["own_f"], b["own_c"], b["view"], b["ent_f"], b["ent_c"], b.get("fight"), b.get("ent_fight"))
     if not model.use_memory:
         m = torch.zeros_like(e)
     else:
@@ -606,15 +846,18 @@ def seen(model, b, who, mem, known):
         wih, whh, bih, bhh = model._mem_np
         en = e[0].float().cpu().numpy()
         T, K = en.shape[:2]
+        R = getattr(model, "rel", 0)
         mn = np.zeros((T, K, 64), np.float32)
-        x = np.zeros((CLIENTS, 65), np.float32)
+        x = np.zeros((CLIENTS, 65 + R), np.float32)
         for t in range(T):
             w = who[t]
             ok = w >= 0
             x[:] = 0
             if ok.any():
                 x[w[ok], :64] = en[t][ok]
-                x[w[ok], 64] = 1.0
+                if R and rel is not None:
+                    x[w[ok], 64:64 + R] = rel[t][ok]
+                x[w[ok], 64 + R] = 1.0
                 known[w[ok]] = True
             if known.any():
                 gi, gh = x @ wih + bih, mem @ whh + bhh
@@ -625,9 +868,9 @@ def seen(model, b, who, mem, known):
             if ok.any():
                 mn[t][ok] = mem[w[ok]]
         m = torch.as_tensor(mn, device=e.device, dtype=e.dtype)[None]
-    pred, world = model.heads(s, v, e, m)
+    pred, world = model.heads(s, v, e, m, b.get("there"))
     f = lambda t: t[0].float().cpu().numpy()     # noqa: E731
-    return f(s), f(v), f(e), f(m), f(pred), f(world), mem, known
+    return f(s), f(v), f(e), f(m), f(pred), answers(f(world)), mem, known
 
 
 def features(model, spec, rows, device, T=2000):
@@ -644,7 +887,7 @@ def features(model, spec, rows, device, T=2000):
         for at in range(0, n, T):
             b = {k: torch.as_tensor(np.asarray(v[at:at + T]), device=device)[None] for k, v in a.items() if k not in ("player", "who")}
             b = {k: (v.float() if k in ("own_f", "view", "ent_f") else v.long()) for k, v in b.items()}
-            _s, _v, _e, _m, pred, world, mem, known = seen(model, b, np.asarray(a["who"][at:at + T]), mem, known)
+            _s, _v, _e, _m, pred, world, mem, known = seen(model, b, np.asarray(a["who"][at:at + T]), mem, known, np.asarray(a["rel"][at:at + T]))
             sig = lambda x: 1 / (1 + np.exp(-x))     # noqa: E731
             entf = a["ent_f"][at:at + T]
             foe = a["player"][at:at + T] & (entf[:, :, ef["dead"]] < 0.5)
@@ -741,7 +984,7 @@ def perceive_rows(model, spec, pspec, rows, device, T=2000):
         for at in range(0, n, T):
             b = {k: torch.as_tensor(np.asarray(v[at:at + T]), device=device)[None] for k, v in a.items() if k not in ("player", "who")}
             b = {k: (v.float() if k in ("own_f", "view", "ent_f") else v.long()) for k, v in b.items()}
-            s, v, e, m, pred, world, mem, known = seen(model, b, np.asarray(a["who"][at:at + T]), mem, known)
+            s, v, e, m, pred, world, mem, known = seen(model, b, np.asarray(a["who"][at:at + T]), mem, known, np.asarray(a["rel"][at:at + T]))
             own, things = perceive_parts(s, v, world, e, m, pred, a["player"][at:at + T])
             out["selffloat"][at:at + T] = own
             out["entfloat"][at:at + T] = things.reshape(len(own), -1)
@@ -777,17 +1020,19 @@ FOLDERS = [Path(__file__).resolve().parent, Path(__file__).resolve().parents[1] 
 
 
 def shipped():
-    """The perception the game ships (beside these scripts, or in assets/ai_padawan): its newest; None if none."""
+    """The perception the game ships (beside these scripts, or in assets/ai_padawan): the latest kind (ARCHS' order),
+    the newest file of it; None if none. (By kind first: a checkout or an unpacked game gives every file a new time.)"""
     import network
     found = []
     for folder in FOLDERS[:2]:
         for f in sorted(folder.glob("perception_*.jkpn")) if folder.is_dir() else []:
             try:
-                if network.Network(f).header.get("arch") == "P1":
-                    found.append(f)
+                arch = network.Network(f).header.get("arch")
             except (ValueError, OSError):
                 continue
-    return max(found, key=lambda f: f.stat().st_mtime) if found else None
+            if arch in ARCHS:
+                found.append((ARCHS.index(arch), f.stat().st_mtime, f))
+    return max(found, key=lambda t: t[:2])[2] if found else None
 
 
 def find(pid, *folders):
@@ -805,7 +1050,7 @@ def find(pid, *folders):
                 h = network.Network(f).header
             except (ValueError, OSError):
                 continue
-            if h.get("arch") == "P1" and h.get("id") == pid:
+            if h.get("arch") in ARCHS and h.get("id") == pid:
                 return f
     return None
 
@@ -907,38 +1152,63 @@ def load(path, spec, device):
     import torch
     import network
     net = network.Network(path)
-    if net.header.get("arch") != "P1":
-        raise ValueError(f"{path} is not a perception network (kind P1)")
-    model = build_model(spec).to(device)
+    if net.header.get("arch") not in ARCHS:
+        raise ValueError(f"{path} is not a perception network (kind {' or '.join(ARCHS)})")
+    model = build_model(spec, arch=net.header["arch"],
+                        dz_split=net.tensors["world1.weight"].shape[0] > len(WORLD_LABELS)).to(device)
     model.load_state_dict({k: torch.as_tensor(v) for k, v in net.tensors.items()})
     return model
 
 
-def train(folder, out, epochs=6, lr=1e-3, seed=0, memory=True, say=print):
+def train(folder, out, epochs=6, lr=1e-3, seed=0, memory=True, say=print, streams=16, T=200, grouped=False, arch="P1",
+          skip=(), resume=False):
+    """grouped: P1's way (whole games grouped by length, run_games); otherwise streams of games (run_streams), the
+    learning rate falling to a tenth over the epochs. resume: go on from out as the last epoch saved it (the
+    optimiser's state beside it, out.opt.pt, if there is one)."""
     import torch
     torch.manual_seed(seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     data = Data(folder)
-    learn = [e for e in data.index if not e["held"]]
+    learn = [e for e in data.index if not e["held"] and e.get("source") not in skip]
     held = [e for e in data.index if e["held"]]
-    model = build_model(data.spec, memory).to(device)
+    model = build_model(data.spec, memory, arch).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     rng = np.random.default_rng(seed)
-    say(f"perception: {sum(p.numel() for p in model.parameters())} numbers; {sum(e['steps'] for e in learn)} steps to "
-        f"learn from, {sum(e['steps'] for e in held)} held out; {device}")
-    for ep in range(epochs):
+    say(f"perception ({arch}): {sum(p.numel() for p in model.parameters())} numbers; {sum(e['steps'] for e in learn)} steps to "
+        f"learn from, {sum(e['steps'] for e in held)} held out; {device}; "
+        + ("grouped games" if grouped else f"{streams} streams, chunks of {T} steps"))
+    start, opt_path = 0, Path(str(out) + ".opt.pt")
+    if resume and Path(out).exists():
+        import network
+        net = network.Network(out)
+        note = net.header.get("note", "")
+        if note.startswith("epoch "):
+            start = int(note.split()[1])
+            model.load_state_dict({k: torch.as_tensor(v) for k, v in net.tensors.items()})
+            if opt_path.exists():
+                opt.load_state_dict(torch.load(opt_path, map_location=device))
+            rng = np.random.default_rng(seed + start)
+            say(f"  going on after epoch {start}" + ("" if opt_path.exists() else " (the optimiser's moments start afresh)"))
+    for ep in range(start, epochs):
         t = time.time()
         model.train()
-        loss = run_games(model, data, learn, device, train=True, opt=opt, rng=rng)
-        say(f"  epoch {ep + 1}: loss {loss:.3f} ({time.time() - t:.0f} s)")
+        if grouped:
+            loss = run_games(model, data, learn, device, train=True, opt=opt, rng=rng)
+            n = 0
+        else:
+            for g in opt.param_groups:
+                g["lr"] = lr * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * ep / max(epochs, 1))))
+            loss, n = run_streams(model, data, learn, device, opt, rng, streams, T)
+        say(f"  epoch {ep + 1}: loss {loss:.3f}{f', {n} updates' if n else ''} ({time.time() - t:.0f} s)")
         save(model, data.spec, out, note=f"epoch {ep + 1}")
+        torch.save(opt.state_dict(), opt_path)
     r = score(model, data, held, device)
     Path(str(out) + ".score.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
     return r
 
 
 def table(r, say=print):
-    for name in PLAYER_LABELS[1:] + ("falldeath", "forceonly"):
+    for name in PLAYER_LABELS[1:] + ("threat1.first", "falldeath", "forceonly", "dzchange"):
         if name in r:
             x = r[name]
             f = lambda v: "  -  " if v is None else f"{v:.3f}"   # noqa: E731
@@ -960,20 +1230,29 @@ def main():
     p.add_argument("paths", nargs="+")
     p.add_argument("--out", required=True)
     p.add_argument("--walking")
+    p.add_argument("--learn-only", nargs="*", default=[], help="folders among the paths only learnt from")
     p = sub.add_parser("train")
     p.add_argument("prepared")
     p.add_argument("--out", required=True)
     p.add_argument("--epochs", type=int, default=6)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--no-memory", action="store_true", help="the comparison: no memory of each player")
+    p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--streams", type=int, default=16, help="games learnt from side by side")
+    p.add_argument("--chunk", type=int, default=200, help="steps a memory is learnt over before it is cut off")
+    p.add_argument("--grouped", action="store_true", help="P1's way: whole games grouped by length")
+    p.add_argument("--arch", choices=ARCHS, default="P1")
+    p.add_argument("--skip", action="append", default=[], help="a source not to learn from (index.json's source)")
+    p.add_argument("--resume", action="store_true", help="go on from --out as its last epoch saved it")
     p = sub.add_parser("score")
     p.add_argument("prepared")
     p.add_argument("--net", required=True)
     a = ap.parse_args()
     if a.cmd == "prepare":
-        prepare(a.paths, a.out, a.walking)
+        prepare(a.paths, a.out, a.walking, learn_only=a.learn_only)
     elif a.cmd == "train":
-        table(train(a.prepared, a.out, a.epochs, seed=a.seed, memory=not a.no_memory))
+        table(train(a.prepared, a.out, a.epochs, a.lr, seed=a.seed, memory=not a.no_memory, streams=a.streams,
+                    T=a.chunk, grouped=a.grouped, arch=a.arch, skip=a.skip, resume=a.resume))
     else:
         import torch
         device = "cuda" if torch.cuda.is_available() else "cpu"

@@ -53,7 +53,14 @@ ADDED_IN_3 = {"table": ["map"], "selffloat": ["placed", "posx", "posy", "posz", 
 VIEW_RAYS, VIEW_NUMS, PROBES, PROBE_NUMS = 84, ("dist", "height", "floor", "wall", "sky", "hazard"), 8, ("height", "nofloor", "blocked")
 ADDED_IN_4 = {"selffloat": [f"view{i}{n}" for i in range(VIEW_RAYS) for n in VIEW_NUMS]
               + [f"probe{i}{n}" for i in range(PROBES) for n in PROBE_NUMS]}
-ADDED = {3: ADDED_IN_3, 4: ADDED_IN_4}
+# what version 5 added to version 4 (2026-12-13, docs/ai-padawan.md section 15): the fight as the game tells a client,
+# at the end of its own numbers and of each thing's
+FIGHT_SELF = ("hurt", "hurtfromsin", "hurtfromcos", "hurtpitch", "hurtcount", "lockleft", "lockadvance", "knockback",
+              "pmtime", "dodge", "blockednow", "saberhitnow", "throwndist", "canthrow", "onmover") \
+    + tuple(f"holdable{i}" for i in range(6))
+FIGHT_ENT = ("blockednow", "saberhitnow", "thrownsaber", "mine")
+ADDED_IN_5 = {"selffloat": list(FIGHT_SELF), "entfloat": list(FIGHT_ENT)}
+ADDED = {3: ADDED_IN_3, 4: ADDED_IN_4, 5: ADDED_IN_5}
 
 
 def fnv(text):

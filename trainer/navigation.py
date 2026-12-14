@@ -38,7 +38,7 @@ import walking  # noqa: E402
 
 GOAL = len(walking.GOAL_INPUTS)                 # 12
 REWARD = {"progress": 0.5, "arrival": 1.0, "stuck": -0.5, "found": 0.3, "explored": 0.2, "death": -1.0, "taken": -0.005,
-          "force_height": 1.0}
+          "force_height": 1.0, "fall": -1.0}       # (fall: a deadly fall costs this beside the death: section 15)
 FORCE_RISE = 100.0                              # (units: the engine's WALK_FORCE_RISE, NAV_LEDGE_MIN)
 FOUND_GAP_S = 2.0
 WAY_EVERY = 10                                  # the engine finds the route again every 10 steps (0.5 s)
@@ -77,9 +77,11 @@ def positions(rows, spec):
     return s[:, [sf.index("posx"), sf.index("posy"), sf.index("posz")]] * walking.POS_SCALE, s[:, sf.index("placed")] > 0
 
 
-def rewards(rows, spec, known=None):
+def rewards(rows, spec, known=None, seen=None, pspec=None):
     """Each step's reward (T,) for the navigation specialist (the docstring) and the step's parts, summed, for the
-    report. known: the cells of the walking map the game began with (a set of walking.cell keys)."""
+    report. known: the cells of the walking map the game began with (a set of walking.cell keys). seen, pspec: what
+    perception made of the steps (a mode of kind A4): a deadly fall's chance as shaping (practice.fall_potential)."""
+    import practice                 # (here: practice imports this module)
     sf, ef = spec.self_floats, spec.ent_floats
     T = len(rows)
     per_s = 1000.0 / spec.step
@@ -152,7 +154,7 @@ def rewards(rows, spec, known=None):
             chose_z = pos[t, 2] if placed[t] else None
 
     r = (REWARD["progress"] * progress + REWARD["arrival"] * arrived + REWARD["stuck"] * stuck + REWARD["found"] * found
-         + REWARD["explored"] * explored + REWARD["death"] * deaths + REWARD["taken"] * taken
+         + REWARD["explored"] * explored + REWARD["death"] * deaths + REWARD["taken"] * taken + REWARD["fall"] * fell
          + REWARD["force_height"] * force_up)
     # how long each target took (from its choosing to its arrival), and each hunt
     took, hunts, since = [], [], None
@@ -173,6 +175,9 @@ def rewards(rows, spec, known=None):
              "falls": float(fell.sum()), "found": float(found.sum()), "explored": float(explored.sum()),
              "progress": float(progress.sum()), "nav_steps": float(nav.sum()), "took_s": float(sum(took)), "took_n": len(took),
              "hunt_s": float(sum(hunts)), "hunt_n": len(hunts), "force_heights": float(force_up.sum())}
+    if seen is not None:
+        dead = np.asarray(rows["selffloat"])[:, sf.index("dead")] > 0
+        r = r + practice.fall_potential(T, dead, seen, pspec)
     return r.astype(np.float32), parts
 
 

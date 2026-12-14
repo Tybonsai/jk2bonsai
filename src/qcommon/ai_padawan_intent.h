@@ -51,18 +51,6 @@ typedef struct {
 	int			goal, goalHeld;
 } padIntentMemory_t;
 
-/*
-A padawan's own tuning of its intent model of kind I2 (its line's "iv", the Customize screen's sliders; they tune the
-intent, never the senses): how high a threat (perception's chance that a player damages it within a second) makes it
-fight whatever its master would do (above 1: never), how much its master's habits count against the threat (1: all,
-as learnt; 0: the threat alone), and how long combat holds and how long it takes to end (steps; -1: the model's own).
-Its line holds "<threat>,<habits>,<hold>,<release>": percents, then tenths of a second or "-".
-*/
-typedef struct {
-	float	threat, habits;
-	int		hold, release;
-} padIntentTune_t;
-
 extern const char *const	padIntentInputs[PAD_INTENT_INPUTS];
 
 // a network file's tensors by name: shape, numbers
@@ -78,10 +66,8 @@ qboolean	PadIntent_Take( padIntent_t &m, const std::string &header, const char *
 qboolean	PadIntent_Inputs( padIntentMemory_t &memory, const padObs_t &o, int time, float *x );
 // x: its inputs (m.inputs of them: kind I2's perception's after I1's)
 float		PadIntent_Score( const padIntent_t &m, const float *x );
-// the working setting, moved on a step: whether it is in combat now (tune: a padawan's own, for kind I2; x its inputs)
-qboolean	PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, float score, qboolean hit,
-	const padIntentTune_t *tune = NULL, const float *x = NULL );
-// a line's "iv" as a tuning (qfalse: it has none, or none that is one: the model as learnt)
-qboolean	PadIntent_Tune( const char *iv, padIntentTune_t &tune );
+// the working setting, moved on a step: whether it is in combat now (as its master would be: no tuning; kind I2's
+// inputs hold perception's threat, so it answers a threat as its master did)
+qboolean	PadIntent_Combat( const padIntent_t &m, padIntentMemory_t &memory, float score, qboolean hit );
 
 #endif

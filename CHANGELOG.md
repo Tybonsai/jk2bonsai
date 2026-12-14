@@ -4,6 +4,28 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.10.0
+
+- **AI Padawans feel the fight (version 5).** A padawan now knows when it is hit and from which
+  way, when its saber blocks and when a blow lands, whether it is knocked back, a saber lock's
+  time and who is pushing, and where its thrown saber is. It also knows when another player
+  blocks or is struck, and which thrown saber is its own.
+- **A sharper perception.** New padawans are made with a new perception that also reads the
+  fight. It sees a deadly fall coming 3 seconds ahead, while the padawan still stands at the
+  edge. Padawans made with the earlier perceptions keep theirs and keep playing as they are.
+- **Padawans that stop walking off the edge.** Combat training used to keep an early round
+  whenever it had to step down to weaker stock bots, throwing away everything learnt after.
+  It now keeps the round that did best. In our test a padawan trained for an hour fell to its
+  death 19 times in its grade where it used to fall 80, and graded Initiate to Padawan instead
+  of below the weakest stock bot.
+- **Rewards for fighting on purpose.** Combat Training now counts a blocked saber in a padawan's
+  favour, a hit it was warned of against it, and a warning it came through unhurt in its favour.
+  A deadly fall now costs more than a death alone.
+- **Fairer ratings.** A padawan's rating no longer drops a whole skill when its falls cancel out
+  what it scored: every life it lost counts once, whoever ended it.
+- **When It Fights is gone.** A padawan decides when to fight the way its master would, never by
+  sliders. A padawan that had them set simply drops them.
+
 ## 0.9.0
 
 - **AI Padawans see the world around them (version 4).** A padawan now gets a depth view: 84

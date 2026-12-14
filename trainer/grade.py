@@ -95,11 +95,14 @@ def expected(mine, theirs):
 
 
 def combat_rating(skills):
-    """The rating each skill's sums say ({skill: {padawan, bot, games}}, after verdict()): the one at which the shares of
-    the points it is expected to take from the stock bots add up to the shares it took, each skill weighted by its
-    games. Half a game drawn at 1000 keeps it finite when it takes all the points or none. None: no points at all."""
-    seen = [(ANCHORS[int(k)], s["padawan"] / (s["padawan"] + s["bot"]), s["games"])
-            for k, s in skills.items() if s["games"] and s["padawan"] + s["bot"] > 0 and int(k) in ANCHORS]
+    """The rating each skill's sums say ({skill: {kills, deaths, games}}; deaths count its falls and suicides): the one
+    at which the shares of the lives it is expected to take from the stock bots add up to the shares it took, each skill
+    weighted by its games. Half a game drawn at 1000 keeps it finite when it takes all or none. None: no lives at all."""
+    # (a skill's share: its kills against its kills and every life it lost, to the bot or by its own doing; before
+    # section 15 it was its points, kills less suicides, against the bot's, and a skill where the two cancelled out
+    # was left out of the rating)
+    seen = [(ANCHORS[int(k)], s["kills"] / (s["kills"] + s["deaths"]), s["games"])
+            for k, s in skills.items() if s["games"] and s["kills"] + s["deaths"] > 0 and int(k) in ANCHORS]
     if not seen:
         return None
     seen.append((1000.0, 0.5, 0.5))
@@ -131,10 +134,12 @@ def verdict(skills):
     return grade
 
 
-def run(engine, basepath, data, net, games=4, game_minutes=3.0, servers=0, stopping=None, said=None, on_maps=None):
+def run(engine, basepath, data, net, games=4, game_minutes=3.0, servers=0, stopping=None, said=None, on_maps=None,
+        keep=None):
     """The test of one network (a .jkpn file). Returns the grade's report, or None if it was stopped. said(done, of):
     called as games end. on_maps: the maps of the run that made it (its rotation): its levels are measured on each of
-    them (by_map), combat on those with bot routes, navigation on all; without, the duel maps and NAV_MAP."""
+    them (by_map), combat on those with bot routes, navigation on all; without, the duel maps and NAV_MAP. keep: a
+    folder the games' observations (and the servers' client lists) are copied to before the work folder goes."""
     data, net = Path(data), Path(net)
     work = data / "training" / "grade"
     shutil.rmtree(work, ignore_errors=True)
@@ -207,6 +212,8 @@ def run(engine, basepath, data, net, games=4, game_minutes=3.0, servers=0, stopp
         nav = overall_navigation(nav_each)
     finally:
         srv.kill()
+        if keep:
+            shutil.copytree(work / "rounds", Path(keep), dirs_exist_ok=True) if (work / "rounds").exists() else None
         shutil.rmtree(work, ignore_errors=True)
     if not any(s["games"] for s in skills.values()):
         raise RuntimeError("the grade's test games wrote nothing" + (f": {errors[0]}" if errors else ""))
@@ -367,7 +374,8 @@ def after_run(args, status, net, maps=None):
         report = run(args.engine, args.basepath, args.data, net,
                      games=args.grade_games, game_minutes=args.grade_minutes, servers=args.servers,
                      stopping=lambda: bool(stop_file and stop_file.exists()),
-                     said=lambda done, of: status.set(state="grading", grading=f"{done}/{of}"), on_maps=maps)
+                     said=lambda done, of: status.set(state="grading", grading=f"{done}/{of}"), on_maps=maps,
+                     keep=getattr(args, "grade_keep", None))
     except Exception as e:                                  # (the network is written: the run did what it was asked)
         practice.log(f"the grade: not tested ({type(e).__name__}: {e})")
         return None

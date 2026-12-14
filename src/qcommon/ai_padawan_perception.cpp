@@ -140,12 +140,21 @@ qboolean PadPerception_Parse( padPerception_t &p, const byte *data, int len, std
 	if ( !PadNetFile_Read( data, len, header, all, why ) ) {
 		return qfalse;
 	}
-	if ( Header_Get( header, "arch" ) != "P1" ) {
-		why = "it is not a perception network (kind P1)";
+	const std::string arch = Header_Get( header, "arch" );
+	if ( arch != "P1" && arch != "P2" && arch != "P3" ) {
+		why = "it is not a perception network (kind P1, P2 or P3)";
 		return qfalse;
 	}
+	p.attend = (qboolean)( arch != "P1" );
+	p.fight = (qboolean)( arch == "P3" );				// (P3: it reads version 5's fight; docs/ai-padawan.md section 15)
+	p.rel = p.attend ? PAD_PERC_REL : 0;
+	{
+		auto w1 = all.find( "world1.weight" );
+
+		p.dzSplit = (qboolean)( p.attend && w1 != all.end() && w1->second.first.size() == 2 && w1->second.first[0] == PAD_PERC_WORLD + 1 );
+	}
 	p.spec = (unsigned)strtoul( Header_Get( header, "spec" ).c_str(), NULL, 10 );
-	if ( p.spec != PadSpec_Hash( 4 ) ) {
+	if ( p.spec != PadSpec_Hash( p.fight ? 5 : 4 ) ) {
 		why = "it was made for another version of what a bot sees";
 		return qfalse;
 	}
@@ -157,8 +166,8 @@ qboolean PadPerception_Parse( padPerception_t &p, const byte *data, int len, std
 	for ( i = 0; i < EC_COUNT; i++ ) {
 		used[padEntCats[i].table] = true;
 	}
-	p.ownIn = SF_COUNT_V3;
-	p.entIn = EF_COUNT;
+	p.ownIn = SF_COUNT_V3 + ( p.fight ? SF_COUNT - SF_FIGHT : 0 );
+	p.entIn = EF_COUNT_V4 + ( p.fight ? EF_COUNT - EF_COUNT_V4 : 0 );	// (P1 and P2 read version 4's numbers)
 	for ( t = 0; t < T_COUNT; t++ ) {
 		auto e = all.find( va( "emb.%s.weight", padTables[t].name ) );
 
@@ -180,16 +189,22 @@ qboolean PadPerception_Parse( padPerception_t &p, const byte *data, int len, std
 		p.entIn += p.embDim[padEntCats[i].table];
 	}
 	if ( !Perc_Linear( all, "self0", p.ownIn, PAD_PERC_S, p.self0, why ) || !Perc_Linear( all, "self1", PAD_PERC_S, PAD_PERC_S, p.self1, why )
-		|| !Perc_Linear( all, "view0", SF_COUNT - SF_VIEW, 128, p.view0, why ) || !Perc_Linear( all, "view1", 128, PAD_PERC_V, p.view1, why )
+		|| !Perc_Linear( all, "view0", SF_COUNT_V4 - SF_VIEW, 128, p.view0, why ) || !Perc_Linear( all, "view1", 128, PAD_PERC_V, p.view1, why )
 		|| !Perc_Linear( all, "ent0", p.entIn, 128, p.ent0, why ) || !Perc_Linear( all, "ent1", 128, PAD_PERC_E, p.ent1, why )
-		|| !Perc_Linear( all, "pred0", PAD_PERC_E + PAD_PERC_M + PAD_PERC_S, 64, p.pred0, why )
+		|| !Perc_Linear( all, "pred0", PAD_PERC_E + PAD_PERC_M + PAD_PERC_S + ( p.attend ? PAD_PERC_ATT + PAD_PERC_V : 0 ), 64,
+			p.pred0, why )
 		|| !Perc_Linear( all, "pred1", 64, PAD_PERC_PRED, p.pred1, why )
 		|| !Perc_Linear( all, "world0", PAD_PERC_S + PAD_PERC_V, 64, p.world0, why )
-		|| !Perc_Linear( all, "world1", 64, PAD_PERC_WORLD, p.world1, why )
-		|| !Perc_Vector( all, "mem.weight_ih", 3 * PAD_PERC_M, PAD_PERC_E + 1, p.wih, why )
+		|| !Perc_Linear( all, "world1", 64, PAD_PERC_WORLD + ( p.dzSplit ? 1 : 0 ), p.world1, why )
+		|| !Perc_Vector( all, "mem.weight_ih", 3 * PAD_PERC_M, PAD_PERC_E + p.rel + 1, p.wih, why )
 		|| !Perc_Vector( all, "mem.weight_hh", 3 * PAD_PERC_M, PAD_PERC_M, p.whh, why )
 		|| !Perc_Vector( all, "mem.bias_ih", 3 * PAD_PERC_M, 0, p.bih, why )
 		|| !Perc_Vector( all, "mem.bias_hh", 3 * PAD_PERC_M, 0, p.bhh, why ) ) {
+		return qfalse;
+	}
+	if ( p.attend && ( !Perc_Linear( all, "att_q", PAD_PERC_E + PAD_PERC_M, PAD_PERC_ATT, p.attQ, why )
+		|| !Perc_Linear( all, "att_k", PAD_PERC_E + PAD_PERC_M, PAD_PERC_ATT, p.attK, why )
+		|| !Perc_Linear( all, "att_v", PAD_PERC_E + PAD_PERC_M, PAD_PERC_ATT, p.attV, why ) ) ) {
 		return qfalse;
 	}
 	p.loaded = qtrue;
@@ -219,7 +234,9 @@ static float Perc_Sigmoid( float x ) {
 
 void PadPerception_Step( const padPerception_t &p, const padObs_t &o, padPercState_t &st, padSeen_t &out ) {
 	std::vector<float>	in;
-	float				tmp[128], x[PAD_PERC_E + 1], gi[3 * PAD_PERC_M], gh[3 * PAD_PERC_M], cat[PAD_PERC_E + PAD_PERC_M + PAD_PERC_S];
+	float				tmp[128], x[PAD_PERC_E + PAD_PERC_REL + 1], gi[3 * PAD_PERC_M], gh[3 * PAD_PERC_M];
+	float				cat[PAD_PERC_E + PAD_PERC_M + PAD_PERC_S + PAD_PERC_ATT + PAD_PERC_V];
+	const int			xn = PAD_PERC_E + p.rel + 1;
 	float				h[64];
 	int					i, j, k, c;
 	qboolean			inSlot[PAD_PERC_CLIENTS] = { qfalse };
@@ -227,6 +244,9 @@ void PadPerception_Step( const padPerception_t &p, const padObs_t &o, padPercSta
 
 	// its own state, the depth view, each thing
 	in.assign( o.selfF, o.selfF + SF_COUNT_V3 );
+	if ( p.fight ) {
+		in.insert( in.end(), o.selfF + SF_FIGHT, o.selfF + SF_COUNT );
+	}
 	for ( i = 0; i < SC_COUNT; i++ ) {
 		int t = padSelfCats[i].table, d = p.embDim[t];
 		const float *row = &p.emb[t][(size_t)o.selfC[i] * d];
@@ -241,7 +261,10 @@ void PadPerception_Step( const padPerception_t &p, const padObs_t &o, padPercSta
 		const float *f = o.entF[k];
 		int w = o.who[k];
 
-		in.assign( f, f + EF_COUNT );
+		in.assign( f, f + EF_COUNT_V4 );
+		if ( p.fight ) {
+			in.insert( in.end(), f + EF_COUNT_V4, f + EF_COUNT );
+		}
 		for ( i = 0; i < EC_COUNT; i++ ) {
 			int t = padEntCats[i].table, d = p.embDim[t];
 			const float *row = &p.emb[t][(size_t)o.entC[k][i] * d];
@@ -266,16 +289,22 @@ void PadPerception_Step( const padPerception_t &p, const padObs_t &o, padPercSta
 			continue;
 		}
 		if ( inSlot[c] ) {
-			memcpy( x, out.e[slotOf[c]], sizeof( float ) * PAD_PERC_E );
-			x[PAD_PERC_E] = 1;
+			const int s = slotOf[c];
+
+			memcpy( x, out.e[s], sizeof( float ) * PAD_PERC_E );
+			if ( p.rel ) {
+				x[PAD_PERC_E] = o.hitBy[s] > 0 ? 1.0f : 0.0f;		// it hurt this one since the last step
+				x[PAD_PERC_E + 1] = o.hitsTo[s] > 0 ? 1.0f : 0.0f;	// this one hit it
+			}
+			x[PAD_PERC_E + p.rel] = 1;
 		} else {
 			memset( x, 0, sizeof( x ) );
 		}
 		for ( i = 0; i < 3 * PAD_PERC_M; i++ ) {
 			float a = p.bih[i], b = p.bhh[i];
-			const float *wi = &p.wih[(size_t)i * ( PAD_PERC_E + 1 )], *wh = &p.whh[(size_t)i * PAD_PERC_M];
+			const float *wi = &p.wih[(size_t)i * xn], *wh = &p.whh[(size_t)i * PAD_PERC_M];
 
-			for ( j = 0; j < PAD_PERC_E + 1; j++ ) {
+			for ( j = 0; j < xn; j++ ) {
 				a += wi[j] * x[j];
 			}
 			for ( j = 0; j < PAD_PERC_M; j++ ) {
@@ -301,9 +330,59 @@ void PadPerception_Step( const padPerception_t &p, const padObs_t &o, padPercSta
 		} else {
 			memset( out.m[k], 0, sizeof( out.m[k] ) );
 		}
+	}
+	// (kind P2) each slot's query, key and value from its encoding and memory
+	float			q[PAD_SLOTS][PAD_PERC_ATT], key[PAD_SLOTS][PAD_PERC_ATT], val[PAD_SLOTS][PAD_PERC_ATT];
+	if ( p.attend ) {
+		for ( k = 0; k < PAD_SLOTS; k++ ) {
+			float em[PAD_PERC_E + PAD_PERC_M];
+
+			memcpy( em, out.e[k], sizeof( float ) * PAD_PERC_E );
+			memcpy( em + PAD_PERC_E, out.m[k], sizeof( float ) * PAD_PERC_M );
+			Perc_Run( p.attQ, em, q[k], false );
+			Perc_Run( p.attK, em, key[k], false );
+			Perc_Run( p.attV, em, val[k], false );
+		}
+	}
+	for ( k = 0; k < PAD_SLOTS; k++ ) {
 		memcpy( cat, out.e[k], sizeof( float ) * PAD_PERC_E );
 		memcpy( cat + PAD_PERC_E, out.m[k], sizeof( float ) * PAD_PERC_M );
 		memcpy( cat + PAD_PERC_E + PAD_PERC_M, out.s, sizeof( float ) * PAD_PERC_S );
+		if ( p.attend ) {
+			// what it makes of the other slots there (none: nothing), then the depth view
+			float	sc[PAD_SLOTS], top = -1e30f, sum = 0, *ctx = cat + PAD_PERC_E + PAD_PERC_M + PAD_PERC_S;
+			bool	any = false;
+
+			for ( j = 0; j < PAD_SLOTS; j++ ) {
+				if ( j == k || !o.there[j] ) {
+					continue;
+				}
+				sc[j] = 0;
+				for ( i = 0; i < PAD_PERC_ATT; i++ ) {
+					sc[j] += q[k][i] * key[j][i];
+				}
+				sc[j] /= 8.0f;
+				top = sc[j] > top ? sc[j] : top;
+				any = true;
+			}
+			memset( ctx, 0, sizeof( float ) * PAD_PERC_ATT );
+			if ( any ) {
+				for ( j = 0; j < PAD_SLOTS; j++ ) {
+					if ( j != k && o.there[j] ) {
+						sc[j] = expf( sc[j] - top );
+						sum += sc[j];
+					}
+				}
+				for ( j = 0; j < PAD_SLOTS; j++ ) {
+					if ( j != k && o.there[j] ) {
+						for ( i = 0; i < PAD_PERC_ATT; i++ ) {
+							ctx[i] += sc[j] / sum * val[j][i];
+						}
+					}
+				}
+			}
+			memcpy( ctx + PAD_PERC_ATT, out.v, sizeof( float ) * PAD_PERC_V );
+		}
 		Perc_Run( p.pred0, cat, tmp, true );
 		Perc_Run( p.pred1, tmp, out.pred[k], false );
 	}
@@ -311,7 +390,18 @@ void PadPerception_Step( const padPerception_t &p, const padObs_t &o, padPercSta
 	memcpy( cat, out.s, sizeof( float ) * PAD_PERC_S );
 	memcpy( cat + PAD_PERC_S, out.v, sizeof( float ) * PAD_PERC_V );
 	Perc_Run( p.world0, cat, tmp, true );
-	Perc_Run( p.world1, tmp, out.world, false );
+	if ( p.dzSplit ) {
+		float	world[PAD_PERC_WORLD + 1];
+
+		// the height change in two: whether it changes (the 12th), how much if it does (the 2nd)
+		Perc_Run( p.world1, tmp, world, false );
+		memcpy( out.world, world, sizeof( out.world ) );
+		if ( world[PAD_PERC_WORLD] <= 0 ) {
+			out.world[1] = 0;
+		}
+	} else {
+		Perc_Run( p.world1, tmp, out.world, false );
+	}
 }
 
 void PadPerception_Perceived( const padSeen_t &seen, float *self, float ( *ent )[PAD_PERC_ENT] ) {

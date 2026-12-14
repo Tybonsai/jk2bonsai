@@ -144,6 +144,15 @@ static void Spec_Make( int version ) {
 			Spec_Line( text, "selffloat probe%i%s", i, probe[j] );
 		}
 	}
+	static const char *fight[] = { "hurt", "hurtfromsin", "hurtfromcos", "hurtpitch", "hurtcount", "lockleft",
+		"lockadvance", "knockback", "pmtime", "dodge", "blockednow", "saberhitnow", "throwndist", "canthrow", "onmover" };
+	static_assert( ARRAY_LEN( fight ) == SF_HOLDABLES - SF_FIGHT, "a name for each number of the fight" );
+	for ( i = 0; version >= 5 && i < (int)ARRAY_LEN( fight ); i++ ) {
+		Spec_Line( text, "selffloat %s", fight[i] );
+	}
+	if ( version >= 5 ) {
+		Spec_Floats( text, "selffloat", "holdable", PAD_HOLDABLES );
+	}
 	for ( i = 0; i < selfCats; i++ ) {
 		Spec_Line( text, "selfcat %s %s", padSelfCats[i].name, padTables[padSelfCats[i].table].name );
 	}
@@ -153,6 +162,12 @@ static void Spec_Make( int version ) {
 	Spec_Floats( text, "entfloat", "poweractive", NUM_FORCE_POWERS );
 	if ( version >= 3 ) {
 		Spec_Line( text, "entfloat heard" );
+	}
+	if ( version >= 5 ) {
+		Spec_Line( text, "entfloat blockednow" );
+		Spec_Line( text, "entfloat saberhitnow" );
+		Spec_Line( text, "entfloat thrownsaber" );
+		Spec_Line( text, "entfloat mine" );
 	}
 	for ( i = 0; i < EC_COUNT; i++ ) {
 		Spec_Line( text, "entcat %s %s", padEntCats[i].name, padTables[padEntCats[i].table].name );
@@ -539,6 +554,70 @@ int PadObs_Team( const char *cs ) {
 }
 
 /*
+Version 5: the saber blocks and hits a client is sent since its last step (the game's EV_SABER_BLOCK and EV_SABER_HIT
+events, freestanding at the point where the blade met a body or a blade), each counted for the player whose body is
+nearest that point (it, or a player it sees; none farther than 64 units across or off its height): 1 in blocked or
+saberHit for that player. An event stays in the snapshots a while: each is counted once (memory.events).
+*/
+static void Obs_SaberEvents( const padView_t &v, padMemory_t &m, const playerState_t *ps, int self,
+	const entityState_t *const *players, const padSight_t &sight, int now, float *blocked, float *saberHit ) {
+	for ( int i = 0; i < v.numEnts; i++ ) {
+		const entityState_t	*ent = v.ents[i];
+		const int			event = ent->eType - ET_EVENTS;
+		vec3_t				at, vel;
+		int					k, best = -1, slot = -1, oldest = 0;
+		float				bestDist = 64.0f;
+
+		if ( ent->eType < ET_EVENTS || ( event != EV_SABER_BLOCK && event != EV_SABER_HIT ) ) {
+			continue;
+		}
+		for ( k = 0; k < (int)ARRAY_LEN( m.events ); k++ ) {
+			if ( m.events[k].num == ent->number + 1 && now - m.events[k].time < 500 ) {
+				break;
+			}
+			if ( m.events[k].time < m.events[oldest].time ) {
+				oldest = k;
+			}
+		}
+		if ( k < (int)ARRAY_LEN( m.events ) ) {
+			continue;									// (counted at an earlier step)
+		}
+		slot = oldest;
+		m.events[slot].num = ent->number + 1;
+		m.events[slot].time = now ? now : 1;
+		Obs_Evaluate( &ent->pos, now, at, vel );
+		if ( !Obs_Sees( sight, at ) ) {
+			continue;
+		}
+		for ( k = -1; k < MAX_CLIENTS; k++ ) {
+			const int	who = k < 0 ? self : k;
+			vec3_t		body, d;
+
+			if ( k >= 0 ) {
+				if ( k == self || !players[k] ) {
+					continue;
+				}
+				Obs_Evaluate( &players[k]->pos, now, body, vel );
+			} else {
+				VectorCopy( ps->origin, body );
+			}
+			VectorSubtract( at, body, d );
+			if ( d[2] < -40.0f || d[2] > 72.0f ) {		// (from the feet to above the head of a standing player)
+				continue;
+			}
+			d[2] = 0;
+			if ( VectorLength( d ) < bestDist ) {
+				bestDist = VectorLength( d );
+				best = who;
+			}
+		}
+		if ( best >= 0 ) {
+			( event == EV_SABER_BLOCK ? blocked : saberHit )[best] = 1;
+		}
+	}
+}
+
+/*
 What a player sees now. Everything is measured from itself, so that it means the same on every
 map: in front and to the right of where it looks, not north and east. Version 3 adds where it is on
 the map (so a network can learn a map's ways, as a player does) and the players it hears.
@@ -553,6 +632,7 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 	int							i, n = 0;
 	padSight_t					sight;
 	std::vector<padThing_t>		things, rest;
+	float						blocked[MAX_CLIENTS] = { 0 }, saberHit[MAX_CLIENTS] = { 0 };	// (version 5)
 
 	memset( &o, 0, sizeof( o ) );
 	for ( i = 0; i < PAD_SLOTS; i++ ) {
@@ -640,6 +720,39 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 	if ( version >= 4 ) {
 		PadObs_View( ps->origin, ps->viewangles, (float)ps->viewheight, ps->velocity, f + SF_VIEW );
 	}
+	if ( version >= 5 ) {
+		// a blow since its last step: where it came from (the game keeps the way it travelled; 255 255: the world's)
+		if ( m.haveLast && ps->damageEvent != m.lastDamage ) {
+			f[SF_HURT] = 1;
+			f[SF_HURT_COUNT] = Clampf( ps->damageCount / 100.0f, 0, 2 );
+			if ( !( ps->damageYaw == 255 && ps->damagePitch == 255 ) ) {
+				const float from = ps->damageYaw * 360.0f / 256.0f + 180.0f;
+
+				f[SF_HURT_SIN] = sinf( DEG2RAD( AngleSubtract( from, yaw ) ) );
+				f[SF_HURT_COS] = cosf( DEG2RAD( AngleSubtract( from, yaw ) ) );
+				f[SF_HURT_PITCH] = Clampf( -AngleNormalize180( ps->damagePitch * 360.0f / 256.0f ) / 90.0f, -1, 1 );
+			}
+		}
+		f[SF_LOCK_LEFT] = ps->saberLockTime > now ? Clampf( ( ps->saberLockTime - now ) / 1000.0f, 0, 2 ) : 0;
+		f[SF_LOCK_ADVANCE] = ps->saberLockTime > now && ps->saberLockAdvance;
+		f[SF_KNOCKBACK] = ( ps->pm_flags & PMF_TIME_KNOCKBACK ) != 0;
+		f[SF_PM_TIME] = ( ps->pm_flags & ( PMF_TIME_KNOCKBACK | PMF_TIME_LAND ) ) ? Clampf( ps->pm_time / 1000.0f, 0, 2 ) : 0;
+		f[SF_DODGE] = ps->forceDodgeAnim != 0;
+		f[SF_CAN_THROW] = ps->saberCanThrow != 0;
+		f[SF_ON_MOVER] = ps->groundEntityNum != ENTITYNUM_NONE && ps->groundEntityNum != ENTITYNUM_WORLD;
+		for ( i = 0; i < PAD_HOLDABLES; i++ ) {
+			f[SF_HOLDABLES + i] = ( ps->stats[STAT_HOLDABLE_ITEMS] >> ( i + 1 ) ) & 1;
+		}
+		for ( i = 0; ps->saberInFlight && i < v.numEnts; i++ ) {
+			if ( v.ents[i]->number == ps->saberEntityNum ) {
+				vec3_t at, vel;
+
+				Obs_Evaluate( &v.ents[i]->pos, now, at, vel );
+				f[SF_THROWN_DIST] = Clampf( Distance( ps->origin, at ) / 1024.0f, 0, 2 );
+				break;
+			}
+		}
+	}
 	o.selfC[SC_MAP] = Obs_MapRow( v.map );
 	o.tally[PT_SCORE] = ps->persistant[PERS_SCORE];
 	o.tally[PT_KILLED] = ps->persistant[PERS_KILLED];
@@ -668,6 +781,11 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 		if ( ent->number >= 0 && ent->number < MAX_CLIENTS && ent->number != self && ent->eType == ET_PLAYER ) {
 			players[ent->number] = ent;
 		}
+	}
+	if ( version >= 5 ) {
+		Obs_SaberEvents( v, m, ps, self, players, sight, now, blocked, saberHit );
+		f[SF_BLOCKED_NOW] = blocked[self];
+		f[SF_SABERHIT_NOW] = saberHit[self];
 	}
 	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 		const entityState_t	*ent = players[i];
@@ -719,8 +837,10 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 		if ( ent->number < MAX_CLIENTS || ( ent->eFlags & EF_NODRAW ) ) {
 			continue;
 		}
+		// (version 5: a lightsaber in flight too, which the game sends as a general entity)
 		if ( ent->eType != ET_ITEM && ent->eType != ET_MISSILE && ent->eType != ET_SPECIAL
-			&& ent->eType != ET_HOLOCRON && ent->eType != ET_TEAM ) {
+			&& ent->eType != ET_HOLOCRON && ent->eType != ET_TEAM
+			&& !( version >= 5 && ent->eType == ET_GENERAL && ent->saberInFlight ) ) {
 			continue;
 		}
 		memset( &t, 0, sizeof( t ) );
@@ -773,6 +893,10 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 				e[EF_FACING_COS] = cosf( DEG2RAD( AngleSubtract( itsYaw, yawBack ) ) );
 			}
 			e[EF_ITS_PITCH] = Clampf( AngleNormalize180( ent->apos.trBase[PITCH] ) / 90.0f, -1, 1 );
+			if ( version >= 5 ) {
+				e[EF_BLOCKED_NOW] = blocked[t.num];
+				e[EF_SABERHIT_NOW] = saberHit[t.num];
+			}
 			e[EF_ISDEAD] = ( ent->eFlags & EF_DEAD ) != 0;
 			e[EF_HOLSTERED] = ent->shouldtarget != 0;
 			e[EF_SABERINFLIGHT] = ent->saberInFlight != 0;
@@ -790,9 +914,19 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 			c[EC_STANCE] = Clampi( ent->fireflag, 8 );
 			c[EC_WEAPONSTATE] = Clampi( ent->modelindex2, 8 );
 		} else {
-			c[EC_ETYPE] = Clampi( ent->eType, 32 );
-			c[EC_WEAPON] = Clampi( ent->weapon, 32 );
+			c[EC_ETYPE] = Clampi( ent->eType == ET_GENERAL ? ET_MISSILE : ent->eType, 32 );	// (a saber in flight: as a dropped one)
+			c[EC_WEAPON] = Clampi( ent->eType == ET_GENERAL ? WP_SABER : ent->weapon, 32 );
 			c[EC_ITEM] = ent->eType == ET_ITEM ? Clampi( ent->modelindex, 128 ) : 0;
+			if ( version >= 5 ) {
+				e[EF_MINE] = ps->saberInFlight && ps->saberEntityNum == t.num;
+				for ( i = 0; i < MAX_CLIENTS && !e[EF_MINE]; i++ ) {
+					if ( players[i] && players[i]->saberInFlight && players[i]->saberEntityNum == t.num ) {
+						e[EF_THROWN_SABER] = 1;
+						break;
+					}
+				}
+				e[EF_THROWN_SABER] = e[EF_THROWN_SABER] || e[EF_MINE];
+			}
 		}
 	}
 
@@ -843,6 +977,7 @@ void PadObs_Make( const padView_t &v, padMemory_t &m, padObs_t &o, int version )
 		}
 		m.lastLife = life;
 		m.lastHits = hits;
+		m.lastDamage = ps->damageEvent;
 		m.haveLast = qtrue;
 	}
 }
@@ -1171,7 +1306,7 @@ int PadFile_Reobserve( const char *in, const char *out, const char *map, char *w
 	}
 	{
 		std::string	newRecord = record, h;
-		std::string	from = va( "selffloat:f%i", SF_COUNT_V3 ), to = va( "selffloat:f%i", SF_COUNT );
+		std::string	from = va( "selffloat:f%i", SF_COUNT_V3 ), to = va( "selffloat:f%i", SF_COUNT_V4 );
 		size_t		at = newRecord.find( from );
 		unsigned	newLen, newVersion = OBS_FILE_VERSION;
 
@@ -1192,7 +1327,7 @@ int PadFile_Reobserve( const char *in, const char *out, const char *map, char *w
 		z_stream			zi, zo;
 		byte				inBuf[32768], outBuf[32768];
 		std::vector<byte>	pending, rec;
-		const int			added = ( SF_COUNT - SF_COUNT_V3 ) * 4;
+		const int			added = ( SF_COUNT_V4 - SF_COUNT_V3 ) * 4;
 		int					left = length - 12 - (int)hlen, ret = Z_OK;
 
 		memset( &zi, 0, sizeof( zi ) );
@@ -1233,7 +1368,7 @@ int PadFile_Reobserve( const char *in, const char *out, const char *map, char *w
 				pending.insert( pending.end(), chunk, chunk + ( sizeof( chunk ) - zi.avail_out ) );
 				while ( (int)pending.size() >= recSize ) {
 					const float	*sf = (const float *)( pending.data() + off );
-					float		view[SF_COUNT - SF_COUNT_V3];
+					float		view[SF_COUNT_V4 - SF_COUNT_V3];
 					vec3_t		origin, angles, flat, fwd, right, vel;
 
 					memset( view, 0, sizeof( view ) );
