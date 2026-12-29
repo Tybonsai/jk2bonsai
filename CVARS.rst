@@ -150,6 +150,44 @@ Client-Side
 
 ..
 
+:Name: cl_addons
+:Values: "0" to "8"
+:Default: "0"
+:Description:
+   How many add-ons are beside the game (read-only). An add-on is a
+   program the player put into a folder of its own in ``addons``, beside
+   ``jk2bonsai.exe``, with an ``addon.txt``::
+
+      title   "What the menu calls it"
+      program "file.exe"
+      version "1.0"
+      content 1
+      about   "What it does, in a sentence or two."
+
+   ``program`` is a file of that same folder. With at least one, the main
+   menu has ADD-ONS, whose OPEN (``bonsai_addons open``) starts the
+   program with ``--base <folder>``, the folder its packages go into;
+   never during a game. ``content`` is what its packages are made for
+   (``cl_contentVersion``). What it made it says in ``built.txt`` beside
+   it: ``content <number>``, then ``package "<file>.pk3"`` for each.
+   When those are for an older jk2bonsai the main menu says so, once
+   (``cl_addonNotice`` keeps that it was said). ``addons`` cannot be a
+   mod folder (``fs_game``). ``cl_addonTitle``, ``cl_addonVersion``,
+   ``cl_addonAbout`` and ``cl_addonStatus`` (read-only) hold what the
+   pop-up shows.
+
+..
+
+:Name: cl_contentVersion
+:Values: number
+:Default: "1"
+:Description:
+   What packages made by add-ons must be made for (read-only; from the
+   command line for tests). It goes up when older ones would no longer
+   work.
+
+..
+
 :Name: cl_whatsNew
 :Values: "0", "1", "2"
 :Default: "1"
@@ -2023,6 +2061,8 @@ New Commands
   ``ai_padawan_net random <name> [seed] [H E heads G]`` writes a network of random weights to
   ``networks/<name>.jkpn`` of the AI Padawans' folder, for tests
 * ``bloominfo [reset]``: the state of the HDR bloom, and its timings (``r_bloomProfile``)
+* ``bonsai_addons``: lists the add-ons beside the game (``cl_addons``);
+  ``refresh``, ``next`` and ``open`` are what the menu uses
 * ``changelog``: What's New, the changes in every version of jk2bonsai (``cl_whatsNew``)
 * ``charCreator menu``: opens the character creator. The menu drives it
   with the same command: ``next <slot>``, ``prev <slot>``, ``random``,

@@ -514,6 +514,9 @@ void Com_StartupVariable( const char *match ) {
 
 		s = Cmd_Argv(1);
 		if ( !match || !strcmp( s, match ) ) {
+			if ( !Q_stricmp( s, "fs_game" ) && FS_ReservedGameDir( Cmd_ArgsFrom(2) ) ) {
+				continue;		// FS_Startup's rule: this runs again after it
+			}
 			Cvar_Set( s, Cmd_ArgsFrom(2) );
 			cv = Cvar_Get( s, "", 0 );
 			cv->flags |= CVAR_USER_CREATED;

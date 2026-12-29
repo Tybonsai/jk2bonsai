@@ -393,6 +393,7 @@ set(AssetsFiles
 	"ui/jk2mv/settings.txt"
 	"ui/jk2mv/model/ai_padawan_options.txt"
 	"ui/jk2mv/model/ai_padawan_page.txt"
+	"ui/jk2mv/model/addons_popup.txt"
 	"ui/jk2mv/model/ai_padawan_networks.txt"
 	"ui/jk2mv/model/ai_padawan_public.txt"
 	"ui/jk2mv/model/ai_padawan_tab.txt"

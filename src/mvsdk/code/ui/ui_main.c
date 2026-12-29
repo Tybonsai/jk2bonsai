@@ -6897,7 +6897,7 @@ static void UI_Changelog_Wrap( const char *text ) {
 }
 
 void UI_Changelog_Build( void ) {
-	char			since[64], have[64], para[2048], heading[128], shown[256];
+	char			since[64], have[64], para[2048], heading[128], shown[1024];
 	int				cur[3], from[3], ver[3];
 	qboolean		all, include = qfalse, any = qfalse;
 	fileHandle_t	f;

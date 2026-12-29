@@ -31,6 +31,7 @@ project(${ProjectName})
 # (git describe of that upstream commit). The engine reports it as JK2MV, as JK2MV itself does
 # (the JK2MV cvar, "version"): servers, mods and server lists read that, so it stays JK2MV's.
 file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION.txt" BONSAI_VERSION LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION.txt")	# a raised version reaches the next build
 string(STRIP "${BONSAI_VERSION}" BONSAI_VERSION)
 if(NOT BONSAI_VERSION MATCHES "^[0-9]+\\.[0-9]+(\\.[0-9]+)?$")
 	message(FATAL_ERROR "VERSION.txt: \"${BONSAI_VERSION}\" is not a version (like 1.2 or 1.2.3)")

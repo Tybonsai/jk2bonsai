@@ -4,6 +4,17 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.11.0
+
+- **Add-ons.** jk2bonsai can now have programs of others beside it that make things for the game.
+  Unpack one into the `addons` folder beside `jk2bonsai.exe` and the main menu shows ADD-ONS:
+  what the add-on does, whether what it made still fits your version, and OPEN, which starts it.
+- **Updates keep them.** An update leaves your add-ons and what they made alone. When a new version
+  needs something made again, the main menu says so once.
+- **Only you can add one.** The game downloads no add-ons. Servers and mods cannot start one, and
+  no add-on can be started during a game. An add-on is a program like any other on your PC, so
+  only use ones you trust.
+
 ## 0.10.0
 
 - **AI Padawans feel the fight (version 5).** A padawan now knows when it is hit and from which

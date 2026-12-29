@@ -2511,6 +2511,7 @@ void CL_Frame ( int msec ) {
 	CL_AIPadawanTrain_Frame();		// training AI Padawans: how far it is, a new network to use
 	CL_AIPadawanRegistry_Frame();	// public AI Padawans: what the registry answered
 	CL_Report_Frame();				// the last run's crash report, a report on its way
+	CL_Addon_Frame();				// packages an add-on built for an older version
 	CL_KillTracker_Frame();			// its records to the disk, a while after they changed
 	CL_Names_Frame();				// names in colours of their own, when a player's changed
 
@@ -3092,6 +3093,7 @@ void CL_Init( void ) {
 	CL_UpdateCheck_Init();
 	CL_UpdateCheck_Start();
 	CL_Report_Init();				// crash, error and bug reports (and the last run's logs)
+	CL_Addon_Init();				// programs beside the game (addons/)
 	CL_KillTracker_Init();
 	CL_AIPadawan_Init();
 	CL_AIPadawanTrain_Init();
@@ -3121,6 +3123,7 @@ void CL_Shutdown( void ) {
 
 	CL_UpdateCheck_Shutdown();
 	CL_Report_Shutdown();
+	CL_Addon_Shutdown();
 	CL_KillTracker_Shutdown();
 	CL_AIPadawan_Stop();
 	CL_AIPadawanRegistry_Shutdown();

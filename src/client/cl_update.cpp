@@ -627,6 +627,19 @@ void CL_UpdateCheck_Frame( void ) {
 
 /*
 ==================
+CL_UpdateCheck_Quiet
+
+Whether the start's own questions are done with: the crash report's, What's New and the release check,
+which offers no update. Then another pop-up may open by itself (cl_addon.cpp).
+==================
+*/
+qboolean CL_UpdateCheck_Quiet( void ) {
+	return (qboolean)( changelogChecked && !CL_Report_Waiting() && !updateOffered
+		&& updateState != UPDATE_RUNNING && updateState != UPDATE_DONE );
+}
+
+/*
+==================
 CL_UpdateCheck_Init
 
 The updater's command and cvars (with the client's).

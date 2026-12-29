@@ -1,0 +1,19 @@
+// Add-ons: programs a player put beside the game (src/client/cl_addon.cpp, which says what an add-on is
+// and fills the cvars). Opened from the home's ADD-ONS, and by the engine (the UI command
+// bonsaiAddonsPopup) when what an add-on built is for an older version. Where everything is and how it
+// looks: ui/themes/default/panels.style
+
+screen bonsai_addons {
+	role panel
+	context main
+	onOpen { exec "bonsai_addons refresh" setFocus openText }
+	onEsc { close bonsai_addons }
+	text screenTitle { role title label "Add-ons" }
+	text addonTitle { cvar "cl_addonTitle" }
+	text addonVersion { cvar "cl_addonVersion" }
+	text about { cvar "cl_addonAbout" }
+	text status { cvar "cl_addonStatus" }
+	button openText { label "OPEN" do { exec "bonsai_addons open" } }
+	button nextText { label "NEXT" cvarTest "cl_addons" hideCvar { "0" , "1" } do { exec "bonsai_addons next" } }
+	button closeText { label "CLOSE" do { close bonsai_addons } }
+}

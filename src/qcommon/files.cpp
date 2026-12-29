@@ -3316,7 +3316,7 @@ static void FS_AddGameDirectory( const char *path, const char *dir, qboolean ass
 		}
 	}
 
-	if ( FS_CheckDirTraversal(dir) )
+	if ( FS_CheckDirTraversal(dir) || FS_ReservedGameDir(dir) )
 	{
 		Com_Printf("FS_AddGameDirectory: dir %s contains invalid patterns\n", dir);
 		return;
@@ -3469,6 +3469,35 @@ and return qtrue if it does.
 qboolean FS_CheckDirTraversal(const char *checkdir) {
 	if (strstr(checkdir, "..")) return qtrue;
 	return qfalse;
+}
+
+/*
+================
+FS_ReservedGameDir
+
+Whether a game folder's name (fs_game, which a server can set) is that of the folder the add-ons are in
+(client/cl_addon.cpp), however it is written. The programs in it are started from the menus: a mod's
+code, which can write into its own game folder, must have no way in.
+================
+*/
+qboolean FS_ReservedGameDir(const char *dir) {
+	static const char	reserved[] = "addons";
+	int					len;
+
+	while (1) {
+		while (*dir == '/' || *dir == '\\') dir++;
+		for (len = 0; dir[len] && !strchr("/\\:", dir[len]); len++) {
+		}
+		if (len == 1 && dir[0] == '.' && (dir[1] == '/' || dir[1] == '\\')) {
+			dir++;				// "./"
+			continue;
+		}
+		break;
+	}
+	while (len > 0 && (dir[len - 1] == '.' || dir[len - 1] == ' ')) {
+		len--;					// Windows drops these at a name's end
+	}
+	return (qboolean)(len == (int)sizeof(reserved) - 1 && !Q_stricmpn(dir, reserved, len));
 }
 
 /*
@@ -3697,6 +3726,10 @@ static void FS_Startup( const char *gameName ) {
 #endif
 	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO );
 	fs_forcegame = Cvar_Get ("fs_forcegame", "", CVAR_INIT );
+	if ( FS_ReservedGameDir( fs_gamedirvar->string ) ) {
+		Com_Printf( S_COLOR_YELLOW "WARNING: \"%s\" cannot be a mod folder, clearing fs_game\n", fs_gamedirvar->string );
+		Cvar_Set( "fs_game", "" );
+	}
 
 	assetsPath = Sys_DefaultAssetsPath();
 	fs_assetspath = Cvar_Get("fs_assetspath", assetsPath ? assetsPath : "", CVAR_INIT | CVAR_VM_NOWRITE);
@@ -3775,7 +3808,7 @@ static void FS_Startup( const char *gameName ) {
 	}
 
 	// forcegame allows users to override any fs_game settings
-	if ( fs_forcegame->string[0] && Q_stricmp(fs_forcegame->string, fs_gamedir) ) {
+	if ( fs_forcegame->string[0] && Q_stricmp(fs_forcegame->string, fs_gamedir) && !FS_ReservedGameDir(fs_forcegame->string) ) {
 		if ( !fs_basegame->string[0] || Q_stricmp(fs_forcegame->string, fs_basegame->string) ) {
 			if (fs_basepath->string[0]) {
 				FS_AddGameDirectory(fs_basepath->string, fs_forcegame->string);

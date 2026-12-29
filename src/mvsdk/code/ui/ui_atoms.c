@@ -396,6 +396,15 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiAddonsPopup" ) == 0 )
+	{ // what an add-on built is for an older jk2bonsai: on the main menu (src/client/cl_addon.cpp)
+		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_addons" ) )
+		{
+			Menus_ActivateByName( "bonsai_addons" );
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "ui_openmenu" ) == 0 )
 	{
 		if ( trap_Cvar_VariableValue ( "developer" ) )

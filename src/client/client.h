@@ -469,6 +469,12 @@ void CL_UpdateCheck_Init( void );
 void CL_UpdateCheck_Start( void );
 void CL_UpdateCheck_Frame( void );
 void CL_UpdateCheck_Shutdown( void );
+qboolean CL_UpdateCheck_Quiet( void );
+
+// cl_addon: programs a player put beside the game (addons/), started from the main menu
+void CL_Addon_Init( void );
+void CL_Addon_Frame( void );
+void CL_Addon_Shutdown( void );
 
 // cl_report: crash, error and bug reports to jk2bonsai's issue tracker
 void CL_Report_Init( void );
