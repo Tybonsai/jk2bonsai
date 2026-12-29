@@ -109,6 +109,18 @@ static qboolean CL_Update_ParseVersion( const char *s, int out[3] ) {
 	return qfalse;
 }
 
+// whether a version is a later one than another; false when either is not a version
+qboolean CL_Update_IsNewer( const char *version, const char *than ) {
+	int a[3], b[3], i;
+
+	if ( !CL_Update_ParseVersion( version, a ) || !CL_Update_ParseVersion( than, b ) ) {
+		return qfalse;
+	}
+	for ( i = 0; i < 2 && a[i] == b[i]; i++ ) {
+	}
+	return (qboolean)( a[i] > b[i] );
+}
+
 /*
 ==================
 CL_Update_JsonString

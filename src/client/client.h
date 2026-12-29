@@ -470,11 +470,22 @@ void CL_UpdateCheck_Start( void );
 void CL_UpdateCheck_Frame( void );
 void CL_UpdateCheck_Shutdown( void );
 qboolean CL_UpdateCheck_Quiet( void );
+qboolean CL_Update_IsNewer( const char *version, const char *than );
 
 // cl_addon: programs a player put beside the game (addons/), started from the main menu
 void CL_Addon_Init( void );
 void CL_Addon_Frame( void );
 void CL_Addon_Shutdown( void );
+void CL_Addon_Rescan( void );
+qboolean CL_Addon_Installed( const char *id, char *version, int versionSize, char *folder, int folderSize );
+qboolean CL_Addon_NoticeShown( void );
+void CL_Addon_Text( char *out, int outSize, const char *s );
+
+// cl_addon_get: the list of add-ons that can be fetched, and fetching one
+void CL_AddonGet_Init( void );
+void CL_AddonGet_Frame( void );
+void CL_AddonGet_Shutdown( void );
+const char *CL_AddonGet_Newer( const char *id, const char *version );
 
 // cl_report: crash, error and bug reports to jk2bonsai's issue tracker
 void CL_Report_Init( void );

@@ -18,9 +18,9 @@ screen main {
 	button home_rules { label @MENUS0_RULES do { close all ; open rulesMenu ; } help @MENUS0_GAME_DESCRIPTIONS }
 	button home_credits { label "CREDITS" do { close all ; open creditsMenu ; } help @MENUS0_SHOW_GAME_CREDITS }
 	button home_exit { role danger label @MENUS0_EXIT do { close all ; open quitMenu ; } help @MENUS0_LEAVE_JEDI_KNIGHT_II }
-	// last: it shows only with an add-on beside the game (src/client/cl_addon.cpp), and leaves no gap without
-	button home_addons { label "ADD-ONS" when cl_addons { "1" , "2" , "3" , "4" , "5" , "6" , "7" , "8" } do { open bonsai_addons ; }
-		help "Programs you added to jk2bonsai, and what they built for it." }
+	// last: only where the game has add-ons (Windows; src/client/cl_addon.cpp), and it leaves no gap without
+	button home_addons { label "ADD-ONS" when cl_addonsMenu { "1" } do { open bonsai_addons ; }
+		help "Programs that make things for jk2bonsai: open yours, or get one." }
 	// the music player (ownerdraw 313: UI_MUSIC_BAR, ui_music.c)
 	custom music_bar { role music ownerdraw 313 decoration }
 }

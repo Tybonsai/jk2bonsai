@@ -115,8 +115,9 @@ static void Item_TextScroll_BuildLines ( itemDef_t* item );
 #define MEM_POOL_SIZE  128 * 1024
 #else
 //#define MEM_POOL_SIZE  1024 * 1024
-// (3 MB: the theme with the character creator's menus and the AI Padawans' pop-ups filled 2; ui.qvm stays under 8 MB)
-#define MEM_POOL_SIZE  3072 * 1024
+// (4 MB: the theme with the character creator's menus, the AI Padawans' pop-ups and Get add-ons filled 3. ui_report
+// says how full it is; ui.qvm's data takes 16 MB in the engine from 8 up, and has about 11)
+#define MEM_POOL_SIZE  4096 * 1024
 #endif
 
 static char		memoryPool[MEM_POOL_SIZE];

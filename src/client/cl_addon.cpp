@@ -10,8 +10,12 @@
 //   addons/<folder>/built.txt      written by the add-on when it put packages in base: content <n>, and
 //                                  package "<file>.pk3" for each
 //
-// With one there, the main menu shows ADD-ONS (cl_addons 1), which opens ui/jk2mv/model/addons_popup.txt:
-// its title, what it does, whether what it built still fits this version, and a button that starts it.
+// The main menu's ADD-ONS opens ui/jk2mv/model/addons_popup.txt: each one's title, what it does, whether
+// what it built still fits this version, and a button that starts it. Get add-ons, beside it, fetches one
+// from a list (cl_addon_get.cpp).
+//
+// A download unpacked one folder too deep is found as well: an add-on's zip holds "addons/<folder>", so
+// unpacking it into addons itself gives addons/addons/<folder> (or addons/<the zip's name>/addons/<folder>).
 //
 // BONSAI_CONTENT is the number of what this engine expects of such packages. It goes up when packages
 // made before stop working right with the engine, so that the game can say "build again" instead of
@@ -35,7 +39,7 @@
 #define ADDON_FILE_MAX		8192	// an addon.txt or built.txt larger than this is not one
 
 typedef struct {
-	char	folder[MAX_QPATH];
+	char	folder[160];	// in addons (one unpacked too deep: with the folders between)
 	char	title[48];
 	char	program[MAX_QPATH];
 	char	version[24];
@@ -50,9 +54,29 @@ static int		addonShown;			// the one the pop-up shows
 static cvar_t	*cl_contentVersion;	// BONSAI_CONTENT; from the command line only, for tests
 static cvar_t	*cl_addonNotice;	// the last notice given by itself: not given twice
 static qboolean	addonNoticeChecked;	// once a run, on the main menu
+static qboolean	addonNoticeShown;	// and it had something to say
 #ifdef _WIN32
 static HANDLE	addonProcess;		// the one started from here, while it runs
 #endif
+
+// text for a cvar and a menu: one line, nothing a script or a cvar string would trip over
+void CL_Addon_Text( char *out, int outSize, const char *s ) {
+	int n = 0;
+
+	for ( ; *s && n < outSize - 1; s++ ) {
+		if ( (unsigned char)*s >= ' ' && *s != '"' && *s != ';' && *s != '\\' ) {
+			out[n++] = *s;
+		}
+	}
+	out[n] = '\0';
+}
+
+// its own folder's name, without the folders it may be in by mistake
+static const char *CL_Addon_Name( const addon_t *a ) {
+	const char *slash = strrchr( a->folder, '\\' );
+
+	return slash ? slash + 1 : a->folder;
+}
 
 #ifdef _WIN32
 /*
@@ -76,18 +100,6 @@ static qboolean CL_Addon_ReadFile( const char *path, char *out, int outSize ) {
 	}
 	out[len] = '\0';
 	return qtrue;
-}
-
-// text for a cvar and a menu: one line, nothing a script or a cvar string would trip over
-static void CL_Addon_Text( char *out, int outSize, const char *s ) {
-	int n = 0;
-
-	for ( ; *s && n < outSize - 1; s++ ) {
-		if ( (unsigned char)*s >= ' ' && *s != '"' && *s != ';' && *s != '\\' ) {
-			out[n++] = *s;
-		}
-	}
-	out[n] = '\0';
 }
 
 // a plain file name with this ending: no folder, no drive, no stream
@@ -212,20 +224,23 @@ The add-on the pop-up shows, into its cvars.
 */
 static void CL_Addon_Show( void ) {
 	const addon_t	*a;
-	const char		*status;
+	const char		*status, *newer;
 
 	Cvar_Set( "cl_addons", va( "%i", addonCount ) );
 	if ( !addonCount ) {
 		Cvar_Set( "cl_addonTitle", "" );
 		Cvar_Set( "cl_addonAbout", "" );
 		Cvar_Set( "cl_addonVersion", "" );
-		Cvar_Set( "cl_addonStatus", "No add-on is installed." );
+		Cvar_Set( "cl_addonStatus", "You have no add-ons yet. An add-on is a program that makes things for jk2bonsai." );
 		return;
 	}
 	addonShown %= addonCount;
 	a = &addons[addonShown];
 	if ( CL_Addon_Running() ) {
 		status = "An add-on is open in a window of its own.";
+	} else if ( ( newer = CL_AddonGet_Newer( CL_Addon_Name( a ), a->version ) ) != NULL ) {
+		status = va( "Version %s is out: see GET ADD-ONS.%s", newer,
+			CL_Addon_Outdated( a ) ? " Then open it and build again: what it built is for an older jk2bonsai." : "" );
 	} else if ( !a->built ) {
 		status = a->content ? "It has not put anything in your game yet." : "";
 	} else if ( CL_Addon_Outdated( a ) ) {
@@ -237,11 +252,49 @@ static void CL_Addon_Show( void ) {
 	} else {
 		status = "What it built fits this version of jk2bonsai.";
 	}
+	Cvar_Set( "cl_addonStatus", status );		// (first: it may be in va's buffer)
 	Cvar_Set( "cl_addonTitle", a->title );
 	Cvar_Set( "cl_addonAbout", a->about );
 	Cvar_Set( "cl_addonVersion", a->version[0] ? va( "Version %s", a->version ) : "" );
-	Cvar_Set( "cl_addonStatus", status );
 }
+
+#ifdef _WIN32
+/*
+==================
+CL_Addon_ScanFolder
+
+The add-ons in a folder of addons ("" is addons itself). One without an addon.txt may be a download
+unpacked too deep: what is in it is looked at too (addons/addons/<folder>, addons/<any>/addons/<folder>).
+==================
+*/
+static void CL_Addon_ScanFolder( const char *inside, int depth ) {
+	WIN32_FIND_DATAA	found;
+	char				folder[MAX_OSPATH], deeper[MAX_OSPATH];
+	HANDLE				h;
+
+	Com_sprintf( folder, sizeof( folder ), "%s\\addons\\%s*", Cvar_VariableString( "fs_basepath" ), inside );
+	h = FindFirstFileA( folder, &found );
+	if ( h == INVALID_HANDLE_VALUE ) {
+		return;
+	}
+	do {
+		if ( !( found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) || found.cFileName[0] == '.' ) {
+			continue;
+		}
+		Com_sprintf( folder, sizeof( folder ), "%s%s", inside, found.cFileName );
+		if ( CL_Addon_Read( folder, &addons[addonCount] ) ) {
+			addonCount++;
+		} else if ( !Q_stricmp( found.cFileName, "addons" ) && depth < 2 ) {
+			Com_sprintf( deeper, sizeof( deeper ), "%s\\", folder );
+			CL_Addon_ScanFolder( deeper, depth + 1 );
+		} else if ( !inside[0] ) {
+			Com_sprintf( deeper, sizeof( deeper ), "%s\\addons\\", folder );
+			CL_Addon_ScanFolder( deeper, depth + 1 );
+		}
+	} while ( addonCount < ADDONS_MAX && FindNextFileA( h, &found ) );
+	FindClose( h );
+}
+#endif
 
 /*
 ==================
@@ -252,21 +305,39 @@ The add-ons beside the game, as they are now.
 */
 static void CL_Addon_Scan( void ) {
 #ifdef _WIN32
-	WIN32_FIND_DATAA	found;
-	HANDLE				h = FindFirstFileA( va( "%s\\addons\\*", Cvar_VariableString( "fs_basepath" ) ), &found );
-
 	addonCount = 0;
-	if ( h != INVALID_HANDLE_VALUE ) {
-		do {
-			if ( ( found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ) && found.cFileName[0] != '.'
-				&& CL_Addon_Read( found.cFileName, &addons[addonCount] ) ) {
-				addonCount++;
-			}
-		} while ( addonCount < ADDONS_MAX && FindNextFileA( h, &found ) );
-		FindClose( h );
-	}
+	CL_Addon_ScanFolder( "", 0 );
 #endif
 	CL_Addon_Show();
+}
+
+void CL_Addon_Rescan( void ) {
+	CL_Addon_Scan();
+}
+
+/*
+==================
+CL_Addon_Installed
+
+Whether an add-on of this folder name is beside the game; its version, and where in addons it is.
+==================
+*/
+qboolean CL_Addon_Installed( const char *id, char *version, int versionSize, char *folder, int folderSize ) {
+	for ( int i = 0; i < addonCount; i++ ) {
+		if ( !Q_stricmp( CL_Addon_Name( &addons[i] ), id ) ) {
+			Q_strncpyz( version, addons[i].version, versionSize );
+			if ( folder ) {
+				Q_strncpyz( folder, addons[i].folder, folderSize );
+			}
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// whether this start already had its pop-up about add-ons
+qboolean CL_Addon_NoticeShown( void ) {
+	return addonNoticeShown;
 }
 
 /*
@@ -356,10 +427,11 @@ void CL_Addon_Frame( void ) {
 	}
 	addonNoticeChecked = qtrue;
 	for ( i = 0; i < addonCount; i++ ) {
-		const char *notice = va( "%s %i %i", addons[i].folder, addons[i].built, cl_contentVersion->integer );
+		const char *notice = va( "%s %i %i", CL_Addon_Name( &addons[i] ), addons[i].built, cl_contentVersion->integer );
 
 		if ( CL_Addon_Outdated( &addons[i] ) && Q_stricmp( cl_addonNotice->string, notice ) ) {
 			Cvar_Set( "cl_addonNotice", notice );
+			addonNoticeShown = qtrue;
 			addonShown = i;
 			CL_Addon_Show();
 			Cbuf_ExecuteText( EXEC_NOW, "bonsaiAddonsPopup\n" );	// now: not behind commands already waiting
@@ -370,6 +442,11 @@ void CL_Addon_Frame( void ) {
 
 void CL_Addon_Init( void ) {
 	Cvar_Get( "cl_addons", "0", CVAR_ROM );
+#ifdef _WIN32
+	Cvar_Get( "cl_addonsMenu", "1", CVAR_ROM );		// the home has ADD-ONS (they are Windows programs)
+#else
+	Cvar_Get( "cl_addonsMenu", "0", CVAR_ROM );
+#endif
 	Cvar_Get( "cl_addonTitle", "", CVAR_ROM );
 	Cvar_Get( "cl_addonAbout", "", CVAR_ROM );
 	Cvar_Get( "cl_addonVersion", "", CVAR_ROM );
@@ -378,9 +455,11 @@ void CL_Addon_Init( void ) {
 	cl_addonNotice = Cvar_Get( "cl_addonNotice", "", CVAR_ARCHIVE );
 	Cmd_AddCommand( "bonsai_addons", CL_Addons_f );
 	CL_Addon_Scan();
+	CL_AddonGet_Init();
 }
 
 void CL_Addon_Shutdown( void ) {
+	CL_AddonGet_Shutdown();
 	Cmd_RemoveCommand( "bonsai_addons" );
 #ifdef _WIN32
 	if ( addonProcess ) {

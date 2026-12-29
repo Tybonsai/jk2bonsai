@@ -4,10 +4,23 @@ What changed in each version of jk2bonsai, newest first. The game shows a versio
 first time it starts after an update (What's New, in Setup, JK2BONSAI, or `changelog` in the console),
 and each release on GitHub carries its section.
 
+## 0.11.1
+
+- **Get add-ons from the menu.** ADD-ONS is now always in the main menu, and GET ADD-ONS in it shows
+  what there is: what each one does, how big it is and who made it. GET downloads it, checks that it
+  is the file listed and puts it in the right place. Nothing is downloaded or started until you
+  press the button, and only from the main menu.
+- **Updates for the ones you have.** If you have an add-on, the main menu tells you once when a newer
+  version is out, and UPDATE fetches it. What the add-on built stays. `cl_motd 0` turns the check
+  off, together with the check for jk2bonsai itself.
+- **The right folder.** The notes of 0.11.0 told you to unpack an add-on into the `addons` folder. Its
+  zip already has that folder in it: unpack it into jk2bonsai's own folder, the one with
+  `jk2bonsai.exe`. If you followed the old notes, jk2bonsai now finds it there too.
+
 ## 0.11.0
 
 - **Add-ons.** jk2bonsai can now have programs of others beside it that make things for the game.
-  Unpack one into the `addons` folder beside `jk2bonsai.exe` and the main menu shows ADD-ONS:
+  Unpack one into jk2bonsai's folder, where `jk2bonsai.exe` is, and the main menu shows ADD-ONS:
   what the add-on does, whether what it made still fits your version, and OPEN, which starts it.
 - **Updates keep them.** An update leaves your add-ons and what they made alone. When a new version
   needs something made again, the main menu says so once.

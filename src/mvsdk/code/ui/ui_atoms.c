@@ -405,6 +405,15 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	if ( Q_stricmp (cmd, "bonsaiAddonsGetPopup" ) == 0 )
+	{ // a newer version of an add-on the player has is out: on the main menu (src/client/cl_addon_get.cpp)
+		if ( !uiInfo.inGameLoad && Menus_FindByName( "bonsai_addons_get" ) )
+		{
+			Menus_ActivateByName( "bonsai_addons_get" );
+		}
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "ui_openmenu" ) == 0 )
 	{
 		if ( trap_Cvar_VariableValue ( "developer" ) )

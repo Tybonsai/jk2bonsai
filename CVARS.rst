@@ -164,9 +164,10 @@ Client-Side
       content 1
       about   "What it does, in a sentence or two."
 
-   ``program`` is a file of that same folder. With at least one, the main
-   menu has ADD-ONS, whose OPEN (``bonsai_addons open``) starts the
-   program with ``--base <folder>``, the folder its packages go into;
+   ``program`` is a file of that same folder. An add-on's zip already
+   has the ``addons`` folder in it: unpack it beside ``jk2bonsai.exe``
+   (one unpacked into ``addons`` itself is found too). OPEN, in the main
+   menu's ADD-ONS (``bonsai_addons open``), starts the program with ``--base <folder>``, the folder its packages go into;
    never during a game. ``content`` is what its packages are made for
    (``cl_contentVersion``). What it made it says in ``built.txt`` beside
    it: ``content <number>``, then ``package "<file>.pk3"`` for each.
@@ -174,7 +175,28 @@ Client-Side
    (``cl_addonNotice`` keeps that it was said). ``addons`` cannot be a
    mod folder (``fs_game``). ``cl_addonTitle``, ``cl_addonVersion``,
    ``cl_addonAbout`` and ``cl_addonStatus`` (read-only) hold what the
-   pop-up shows.
+   pop-up shows. ``cl_addonsMenu`` (read-only) is 1 where the menu has
+   ADD-ONS: on Windows.
+
+..
+
+:Name: cl_addonList
+:Values: web address
+:Default: the list named when jk2bonsai was built
+:Description:
+   The list of add-ons GET ADD-ONS offers (read-only; from the command
+   line only). It is read when GET ADD-ONS opens and, only if you have an
+   add-on and ``cl_motd`` is 1, once at each start, to say when a newer
+   version of yours is out (once for each version:
+   ``cl_addonUpdateNotice``). An add-on is downloaded only when you press
+   GET or UPDATE (``bonsai_addonlist get``), on the main menu: a zip of a
+   GitHub release, kept only if its SHA-256 is the list's, and unpacked
+   into ``addons``. Nothing is started. An update keeps ``built.txt`` and
+   files of your own beside the add-on's; what is inside its folders is
+   replaced. The requests carry nothing about you. ``cl_addonsListed``,
+   ``cl_addonGetTitle``, ``cl_addonGetVersion``, ``cl_addonGetAbout``,
+   ``cl_addonGetStatus`` and ``cl_addonGetState`` (read-only) hold what
+   the pop-up shows.
 
 ..
 
@@ -2063,6 +2085,9 @@ New Commands
 * ``bloominfo [reset]``: the state of the HDR bloom, and its timings (``r_bloomProfile``)
 * ``bonsai_addons``: lists the add-ons beside the game (``cl_addons``);
   ``refresh``, ``next`` and ``open`` are what the menu uses
+* ``bonsai_addonlist``: lists the add-ons that can be got
+  (``cl_addonList``); ``refresh``, ``next``, ``get`` and ``stop`` are what
+  the menu uses
 * ``changelog``: What's New, the changes in every version of jk2bonsai (``cl_whatsNew``)
 * ``charCreator menu``: opens the character creator. The menu drives it
   with the same command: ``next <slot>``, ``prev <slot>``, ``random``,

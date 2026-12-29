@@ -2512,6 +2512,7 @@ void CL_Frame ( int msec ) {
 	CL_AIPadawanRegistry_Frame();	// public AI Padawans: what the registry answered
 	CL_Report_Frame();				// the last run's crash report, a report on its way
 	CL_Addon_Frame();				// packages an add-on built for an older version
+	CL_AddonGet_Frame();			// the list of add-ons, and fetching one
 	CL_KillTracker_Frame();			// its records to the disk, a while after they changed
 	CL_Names_Frame();				// names in colours of their own, when a player's changed
 

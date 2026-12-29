@@ -20,6 +20,9 @@ set(ProjectURL "" CACHE STRING "Project URL")
 # The GitHub repository (owner/name) whose newest release the client compares itself with at start
 # (src/client/cl_update.cpp); empty: no check
 set(UpdateRepository "Tybonsai/jk2bonsai" CACHE STRING "GitHub repository the client checks for a newer release")
+# The list of add-ons the client offers in its menu (src/client/cl_addon_get.cpp), a text file in a
+# repository of its own; empty: none is offered
+set(AddonList "https://raw.githubusercontent.com/Tybonsai/jk2bonsai-addons/main/addons.txt" CACHE STRING "The list of add-ons the client offers; empty: none")
 # The report relay (a small web service that opens GitHub issues) the client sends
 # crash, error and bug reports to (src/client/cl_report.cpp); empty: no reports
 set(ReportURL "https://jk2bonsai-reports.tybonsai.workers.dev/report" CACHE STRING "The report relay crash and bug reports are sent to; empty: the client sends none")

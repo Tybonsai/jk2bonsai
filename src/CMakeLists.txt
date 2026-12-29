@@ -377,6 +377,7 @@ if (BuildMVMP)
 		"client/cl_ui.cpp"
 		"client/cl_update.cpp"
 		"client/cl_addon.cpp"
+		"client/cl_addon_get.cpp"
 		"client/cl_killtracker.cpp"
 		"client/cl_names.cpp"
 		"client/cl_report.cpp"

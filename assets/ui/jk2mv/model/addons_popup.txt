@@ -6,14 +6,37 @@
 screen bonsai_addons {
 	role panel
 	context main
-	onOpen { exec "bonsai_addons refresh" setFocus openText }
+	onOpen { exec "bonsai_addons refresh" setFocus closeText }
 	onEsc { close bonsai_addons }
 	text screenTitle { role title label "Add-ons" }
 	text addonTitle { cvar "cl_addonTitle" }
 	text addonVersion { cvar "cl_addonVersion" }
 	text about { cvar "cl_addonAbout" }
 	text status { cvar "cl_addonStatus" }
-	button openText { label "OPEN" do { exec "bonsai_addons open" } }
+	button openText { label "OPEN" cvarTest "cl_addons" hideCvar { "0" } do { exec "bonsai_addons open" } }
 	button nextText { label "NEXT" cvarTest "cl_addons" hideCvar { "0" , "1" } do { exec "bonsai_addons next" } }
+	// the list of add-ons to fetch (src/client/cl_addon_get.cpp); not in a build that names no list
+	button getText { label "GET ADD-ONS" cvarTest "cl_addonGetState" hideCvar { "off" } do { close bonsai_addons open bonsai_addons_get } }
 	button closeText { label "CLOSE" do { close bonsai_addons } }
+}
+
+// Get add-ons: what the list has, one at a time (src/client/cl_addon_get.cpp fills the cvars). Nothing is
+// fetched before the player presses GET or UPDATE. Opened from the pop-up above, and by the engine (the UI
+// command bonsaiAddonsGetPopup), once, when a newer version of an add-on the player has is out.
+screen bonsai_addons_get {
+	role panel
+	context main
+	onOpen { exec "bonsai_addonlist refresh" setFocus closeText }
+	onEsc { close bonsai_addons_get }
+	text screenTitle { role title label "Get add-ons" }
+	text addonTitle { cvar "cl_addonGetTitle" }
+	text addonVersion { cvar "cl_addonGetVersion" }
+	text about { cvar "cl_addonGetAbout" }
+	text status { cvar "cl_addonGetStatus" }
+	// one of these three, by what can be done
+	button getText { label "GET" cvarTest "cl_addonGetState" showCvar { "get" } do { exec "bonsai_addonlist get" } }
+	button updateText { label "UPDATE" cvarTest "cl_addonGetState" showCvar { "update" } do { exec "bonsai_addonlist get" } }
+	button stopText { label "STOP" cvarTest "cl_addonGetState" showCvar { "busy" } do { exec "bonsai_addonlist stop" } }
+	button nextText { label "NEXT" cvarTest "cl_addonsListed" hideCvar { "0" , "1" } do { exec "bonsai_addonlist next" } }
+	button closeText { label "CLOSE" do { close bonsai_addons_get } }
 }
